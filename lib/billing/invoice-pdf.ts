@@ -299,7 +299,7 @@ async function renderInvoice(db: Executor, { inv, lines, pays, refs, t, service,
     y -= 8;
     rule(y);
     y -= 16;
-    const method: Record<string, string> = { card: "Card", offline_cash: "Cash", offline_check: "Check", offline_other: "Other", credit: "Yalla Wallet credit" };
+    const method: Record<string, string> = { card: "Card", offline_cash: "Cash", offline_check: "Check", offline_other: "Other", credit: "Yalla Wallet credit", wallet: "Yalla Wallet" };
     for (const p of pays) {
       text(day(p.succeededAt ?? p.createdAt), M, y, { size: 10 });
       text(`Payment · ${method[p.method] ?? p.method}`, M + 150, y, { size: 10, color: SOFT });

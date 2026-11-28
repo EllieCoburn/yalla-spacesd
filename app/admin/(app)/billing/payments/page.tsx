@@ -33,6 +33,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             <option value="offline_check">Check</option>
             <option value="offline_cash">Cash</option>
             <option value="offline_other">Other offline</option>
+            <option value="wallet">Yalla Wallet</option>
             <option value="credit">Account credit</option>
           </select>
         </FilterField>
@@ -62,7 +63,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     {i.number}
                   </Link>
                 </td>
-                <td className="text-ink-soft">{p.method === "card" ? `Card (${p.provider})` : p.method.replace("offline_", "").replace("credit", "account credit")}</td>
+                <td className="text-ink-soft">{p.method === "card" ? `Card (${p.provider})` : p.method === "wallet" ? "Yalla Wallet" : p.method.replace("offline_", "").replace("credit", "account credit")}</td>
                 <td className="font-medium">
                   <Money cents={p.amountCents} />
                 </td>

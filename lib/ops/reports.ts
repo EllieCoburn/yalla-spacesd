@@ -279,7 +279,7 @@ async function paymentsCollected(db: Executor, f: ReportFilter): Promise<ReportR
     date: fmtDate(localDateOf(p.succeededAt!)),
     family: fam.name,
     invoice: i.number,
-    method: p.method === "card" ? `Card (${p.provider})` : p.method.replace("offline_", "Offline · "),
+    method: p.method === "card" ? `Card (${p.provider})` : p.method === "wallet" ? "Yalla Wallet" : p.method.replace("offline_", "Offline · "),
     reference: p.providerRef ?? "",
     amount: p.amountCents,
   }));

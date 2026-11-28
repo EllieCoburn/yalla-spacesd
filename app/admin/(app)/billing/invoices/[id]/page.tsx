@@ -16,7 +16,7 @@ export const metadata = { title: "Invoice" };
 
 const kindLabel: Record<string, string> = { charge: "Charge", discount: "Discount", fee: "Fee", tax: "Tax", adjustment: "Adjustment" };
 const methodLabel = (m: string, provider: string) =>
-  m === "card" ? `Card · ${provider === "test" ? "test checkout" : provider}` : m === "credit" ? "Account credit" : m === "offline_cash" ? "Cash" : m === "offline_check" ? "Check" : "Other offline";
+  m === "card" ? `Card · ${provider === "test" ? "test checkout" : provider}` : m === "wallet" ? "Yalla Wallet" : m === "credit" ? "Account credit" : m === "offline_cash" ? "Cash" : m === "offline_check" ? "Check" : "Other offline";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const staff = await requirePermission("billing.view");
@@ -131,7 +131,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                       </div>
                       {refund && p.status === "succeeded" && refundable > 0 ? (
                         <Disclosure label={`Refund this payment (up to $${(refundable / 100).toFixed(2)})`}>
-                          <RefundForm paymentId={p.id} maxCents={refundable} label={methodLabel(p.method, p.provider).toLowerCase()} />
+                          <RefundForm paymentId={p.id} maxCents={refundable} label={p.method === "wallet" ? "Yalla Wallet" : methodLabel(p.method, p.provider).toLowerCase()} />
                         </Disclosure>
                       ) : null}
                     </li>
