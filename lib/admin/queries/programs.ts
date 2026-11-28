@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Executor } from "@/lib/db";
 import {
   blackoutDates,
@@ -111,7 +111,20 @@ export async function blackoutList(db: Executor) {
     .orderBy(asc(blackoutDates.startsOn));
 }
 
-export async function waitlistRows(db: Executor, f: { programId?: string; sessionId?: string; status?: string }) {
+/**
+ * Waitlist entries for the admin page. `when: "upcoming"` (the default) is the active waitlist:
+ * waiting and offered entries for sessions that haven't ended, plus "any session" entries. `when: "past"`
+ * is sessions that ended without the family getting a spot, whether or not the daily job has
+ * closed them yet. A specific `status` shows that status for any date.
+ */
+export async function waitlistRows(db: Executor, f: { programId?: string; sessionId?: string; status?: string; when?: "upcoming" | "past" }) {
+  const now = new Date();
+  const open = inArray(waitlistEntries.status, ["waiting", "offered"]);
+  const scope = f.status
+    ? eq(waitlistEntries.status, f.status)
+    : f.when === "past"
+      ? or(eq(waitlistEntries.status, "lapsed"), and(open, lt(sessions.endsAt, now)))
+      : and(open, or(isNull(waitlistEntries.sessionId), gte(sessions.endsAt, now)));
   const rows = await db
     .select({ e: waitlistEntries, p: programs, s: sessions, f: families })
     .from(waitlistEntries)
@@ -122,7 +135,7 @@ export async function waitlistRows(db: Executor, f: { programId?: string; sessio
       and(
         f.programId ? eq(waitlistEntries.programId, f.programId) : undefined,
         f.sessionId ? eq(waitlistEntries.sessionId, f.sessionId) : undefined,
-        f.status ? eq(waitlistEntries.status, f.status) : inArray(waitlistEntries.status, ["waiting", "offered"]),
+        scope,
       ),
     )
     .orderBy(asc(waitlistEntries.createdAt));

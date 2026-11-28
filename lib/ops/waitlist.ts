@@ -4,7 +4,7 @@
  * charged or confirmed until the family completes checkout.
  */
 import { HALF_DAY } from "@/lib/booking/flex";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { FLEX_SLUG } from "@/lib/booking/flex";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB } from "@/lib/db";
@@ -22,6 +22,7 @@ export const WAITLIST_STATUS_LABEL: Record<string, string> = {
   expired: "Offer expired",
   declined: "Declined",
   removed: "Removed",
+  lapsed: "Date passed",
 };
 
 export async function joinWaitlist(db: DB, actor: Actor, input: { familyId: string; sessionId: string; childIds: string[]; notes?: string; dayLength?: string | null }) {
@@ -96,6 +97,20 @@ export async function expireOffers(db: DB, now = new Date()) {
     .where(and(eq(waitlistEntries.status, "offered"), isNull(waitlistEntries.chainId), sql`${waitlistEntries.offerExpiresAt} < ${now.toISOString()}::timestamptz`))
     .returning();
   return lapsed;
+}
+
+/**
+ * Closes waitlist entries whose session has ended without the family getting a spot, so
+ * they drop out of the active waitlist. Nothing is sent or charged; they stay visible under
+ * "Past dates" as "Date passed". Accepted, declined and removed entries are left alone.
+ */
+export async function closePastEntries(db: DB, now = new Date()) {
+  const past = db.select({ id: sessions.id }).from(sessions).where(lt(sessions.endsAt, now));
+  return db
+    .update(waitlistEntries)
+    .set({ status: "lapsed", updatedAt: new Date() })
+    .where(and(inArray(waitlistEntries.status, ["waiting", "offered"]), inArray(waitlistEntries.sessionId, past)))
+    .returning({ id: waitlistEntries.id });
 }
 
 /** Optional automation: offer freed spots to the next eligible waiting family. */

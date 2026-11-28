@@ -3,7 +3,7 @@
  * behind it. Money figures are kept separate: collected, refunded, unpaid and scheduled.
  */
 import { childDay } from "@/lib/booking/addons";
-import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Executor } from "@/lib/db";
 import { auditLog, bookingItems, bookings, children, families, invoices, payments, programs, refunds, scheduledCharges, sessions, waitlistEntries, attendanceRecords } from "@/lib/db/schema";
 import { addDaysISO, sessionPhase, todayLA, zonedDateTime } from "@/lib/time";
@@ -173,7 +173,9 @@ export async function dashboard(db: Executor, f: DashboardFilter, opts: { money:
   const [{ waiting }] = await db
     .select({ waiting: sql<number>`count(*)::int` })
     .from(waitlistEntries)
-    .where(inArray(waitlistEntries.status, ["waiting", "offered"]));
+    .leftJoin(sessions, eq(sessions.id, waitlistEntries.sessionId))
+    // Only sessions that haven't ended (or "any session"): a date that has passed isn't waiting any more.
+    .where(and(inArray(waitlistEntries.status, ["waiting", "offered"]), or(isNull(waitlistEntries.sessionId), gte(sessions.endsAt, new Date()))));
   const pendingRequests = await db.select({ b: bookings, f: families }).from(bookings).innerJoin(families, eq(families.id, bookings.familyId)).where(eq(bookings.status, "requested"));
   const needsAttention = await db.select({ b: bookings, f: families }).from(bookings).innerJoin(families, eq(families.id, bookings.familyId)).where(eq(bookings.status, "needs_attention"));
 

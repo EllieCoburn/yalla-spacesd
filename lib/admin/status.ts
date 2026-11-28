@@ -72,6 +72,7 @@ export const STATUS = {
     expired: { label: "Offer expired", tone: "muted", icon: "minus" },
     declined: { label: "Declined", tone: "muted", icon: "x" },
     removed: { label: "Removed", tone: "muted", icon: "x" },
+    lapsed: { label: "Date passed", tone: "muted", icon: "minus" },
   },
   program: {
     draft: { label: "Draft", tone: "muted", icon: "minus" },

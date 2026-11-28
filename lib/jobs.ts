@@ -12,7 +12,7 @@ import { notifyFamily } from "@/lib/notify";
 import { bookingLines, describeLine, expireHolds } from "@/lib/ops/bookings";
 import { availabilityFor } from "@/lib/ops/capacity";
 import { applyDueChanges } from "@/lib/ops/memberships";
-import { autoOffer, expireOffers } from "@/lib/ops/waitlist";
+import { autoOffer, closePastEntries, expireOffers } from "@/lib/ops/waitlist";
 import { expireSpaceHolds } from "@/lib/spaces/engine";
 import { expireCredits } from "@/lib/playpass/wallet";
 import { applyPlayPassSchedules } from "@/lib/playpass/changes";
@@ -52,6 +52,8 @@ export async function runHousekeeping(db: DB, opts: { baseUrl: string; now?: Dat
     await advanceWaitlistChains(db, { now, baseUrl: opts.baseUrl }).catch((e) => console.error("[flex waitlist]", (e as Error).message?.slice(0, 160)));
   }
   const expiredOffers = (await expireOffers(db, now)).length;
+  // Waitlists for dates that have passed are closed, so they leave the active waitlist.
+  await closePastEntries(db, now);
   // Wallet-credit emails not yet sent (e.g. delivery failed earlier): try again.
   try {
     const { sendWalletCreditEmails } = await import("@/lib/ops/wallet-credit-email");
