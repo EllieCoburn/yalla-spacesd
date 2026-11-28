@@ -9,7 +9,7 @@ import { can } from "@/lib/auth/staff";
 import { getDb } from "@/lib/db";
 import { programs, sessions, waitlistEntries } from "@/lib/db/schema";
 import { addDaysISO, fmtDate, fmtDateTime, fmtTime, localDateOf, todayLA } from "@/lib/time";
-import { expireAction, offerAction, removeAction } from "./actions";
+import { offerAction, removeAction } from "./actions";
 
 export const metadata = { title: "Waitlist" };
 
@@ -44,7 +44,6 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
         .limit(300)
     : [];
   const fams = canManage ? await familiesForPicker(db) : [];
-  const offeredLapsed = rows.filter((r) => r.e.status === "offered" && r.e.offerExpiresAt && r.e.offerExpiresAt < new Date()).length;
 
   // At a glance (upcoming only).
   const waiting = rows.filter((r) => r.e.status === "waiting");
@@ -62,17 +61,7 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader
-        title="Waitlist"
-        subtitle="Who is waiting, for which day, and who can be offered a spot. Offers hold the spot for an acceptance window; nothing is charged or confirmed until the family completes checkout."
-        actions={
-          canManage && view === "upcoming" ? (
-            <ActionForm action={expireAction} className="" submit={{ label: offeredLapsed ? `Expire ${offeredLapsed} lapsed offer${offeredLapsed === 1 ? "" : "s"}` : "Expire lapsed offers", variant: "secondary" }}>
-              <span />
-            </ActionForm>
-          ) : null
-        }
-      />
+      <PageHeader title="Waitlist" />
       {sp.offered ? (
         <div className="mb-5">
           <Notice tone="positive" title={`Offer sent · ${sp.offered}`}>
