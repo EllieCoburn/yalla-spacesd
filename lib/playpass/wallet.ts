@@ -1,117 +1,216 @@
 /**
- * The Play Pass wallet: a family's prepaid dollar balance, kept as an append-only ledger.
+ * Stored value: two separate financial accounts kept in one append-only ledger.
  *
- * - Money is integer cents. The balance is the sum of ledger entries; nothing is edited.
- * - Every credit belongs to an allocation (a month's funding, or an adjustment). Spending draws
- *   from the oldest allocation first and records which one, so each allocation's use is known.
- * - During checkout, funds are *reserved* against the booking. They're captured (spent) only when
- *   the booking is confirmed, and released if the hold ends unpaid. Reservations count against
- *   the available balance, so the same dollars can't be spent twice.
- * - All changes to one family's wallet run inside a transaction holding a lock on that family.
- * - Two pools share the wallet: Play Pass balance (spent only on eligible Happenings, never
- *   expires) and Yalla credits from cancellations (kind "credit": spent on any booking, each valid
- *   24 months from issue). Credits never pay membership dues.
+ * - **Play Pass** (`account = "play_pass"`): purchased membership value. Added only when a membership payment
+ *   succeeds (lib/playpass/membership.ts), once per paid provider invoice. Spent oldest grant first. Never
+ *   expires, and stays usable after the membership ends.
+ * - **Yalla Wallet** (`account = "wallet"`): every family has one, Play Pass or not. Holds returned booking value,
+ *   refunds taken as credit, Play Pass value returned from a cancelled booking, corrections, compensation and
+ *   (only when classified and disclosed) complimentary promotional credit.
+ *
+ * Rules that keep them apart:
+ * - Each grant (allocation) belongs to one account and records its source and paid/promotional provenance.
+ * - A balance payment is recorded per account: method `wallet` ("Paid from Yalla Wallet") or `play_pass`
+ *   ("Paid from Play Pass"). Labels always come from these postings, never from membership status.
+ * - Debits name the grant and the booking item they paid for, so returns trace back exactly.
+ * - Cancelling a booking returns Play Pass-funded value to the **Wallet** as paid credit (it never becomes
+ *   spendable Play Pass value again); Wallet-funded value returns to the grant it came from (same provenance).
+ *   A checkout hold that ends unpaid is only released: nothing was spent, so no credit is created.
+ * - Both accounts pay only for Camp Yalla and Yalla Happenings (lib/booking/balance-eligibility.ts), per item.
+ * - Only `promotional` Wallet grants issued with an approval basis and a disclosure can expire: 24 calendar months
+ *   after the later of issue and the family's latest successful Wallet redemption (America/Los_Angeles; the credit
+ *   is usable through the end of the displayed date). Paid, returned, compensation and unknown-origin value never
+ *   expires. No fees of any kind.
+ * - Money is integer cents; each family's changes run under a row lock on the family; every posting is idempotent.
  */
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
 import { bookingItems, bookings, families, invoiceLines, invoices, payments, programs, sessions, walletAllocations, walletEntries, walletReservations } from "@/lib/db/schema";
 import { refreshInvoiceStatus } from "@/lib/ops/billing";
+import { balanceEligible } from "@/lib/booking/balance-eligibility";
 import { addDaysISO, todayLA } from "@/lib/time";
 import { recordWalletCredit } from "./credit-notice";
 
-/** Cancellation credits are valid for 24 months from the date they're issued. */
-export const creditExpiry = (issued = todayLA()) => {
-  const [y, m, d] = issued.split("-").map(Number);
+export type Account = "play_pass" | "wallet";
+export type WalletSource = "booking_return" | "play_pass_return" | "refund_credit" | "paid_correction" | "compensation" | "promotional" | "legacy_unknown";
+export const PROMO_POLICY = "promo_inactivity_24m";
+/** Balances below this (in cents) of covered paid value can be redeemed for cash (Cal. Civ. Code § 1749.5(b)(2)). */
+export const CASH_REDEMPTION_LIMIT_CENTS = 1500;
+
+export const ACCOUNT_LABEL: Record<Account, string> = { play_pass: "Play Pass", wallet: "Yalla Wallet" };
+export const PAID_FROM: Record<Account, string> = { play_pass: "Paid from Play Pass", wallet: "Paid from Yalla Wallet" };
+export const SOURCE_LABEL: Record<string, string> = {
+  membership_payment: "Play Pass membership payment",
+  booking_return: "Returned booking payment",
+  play_pass_return: "Play Pass value returned from a cancelled booking",
+  refund_credit: "Refund taken as credit",
+  paid_correction: "Correction",
+  compensation: "Compensation",
+  promotional: "Promotional credit",
+  legacy_unknown: "Credit",
+};
+
+/** 24 calendar months after a local date (Feb 29 becomes Feb 28 when the later year has none). */
+export const creditExpiry = (from = todayLA()) => {
+  const [y, m, d] = from.split("-").map(Number);
   const target = `${y + 2}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-  // Feb 29 → Feb 28 when the later year isn't a leap year.
   return new Date(`${target}T12:00:00Z`).toISOString().slice(0, 10) === target ? target : addDaysISO(`${y + 2}-03-01`, -1);
 };
+
+/** Whole days from `today` to `date` (both local dates). */
+export const daysUntil = (date: string, today = todayLA()) => Math.round((Date.parse(`${date}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
 
 export const usd = (cents: number) => `${cents < 0 ? "−" : ""}$${(Math.abs(cents) / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 export type WalletSummary = {
+  /** Ledger balance of both accounts (before checkout holds). */
   balanceCents: number;
   reservedCents: number;
+  /** Play Pass + Yalla Wallet available now. */
   availableCents: number;
-  /** Play Pass balance and Yalla credits, each net of what's held for checkouts. */
+  /** Play Pass balance available (purchased value). */
   passCents: number;
+  /** Yalla Wallet balance available. */
   creditCents: number;
-  /** The soonest a credit expires (for "use by" reminders). */
+  /** Of the Wallet: paid (or unresolved) value, and promotional value. */
+  walletPaidCents: number;
+  walletPromoCents: number;
+  /** Promotional credit that can expire, grouped by deadline, soonest first. */
+  promoExpiries: { expiresOn: string; cents: number }[];
+  /** The soonest promotional deadline, if any. */
   nextCreditExpiry: string | null;
 };
 
 const LEFT = sql<number>`coalesce((select sum(e.amount_cents) from wallet_entries e where e.allocation_id = "wallet_allocations"."id"), 0)::int`;
-const live = (today: string) => sql`(${walletAllocations.expiresOn} is null or ${walletAllocations.expiresOn} >= ${today})`;
 
-/** Serialize wallet changes for one family. */
+/** Serialize stored-value changes for one family. */
 export async function lockFamily(tx: Executor, familyId: string) {
   await tx.select({ id: families.id }).from(families).where(eq(families.id, familyId)).for("update");
 }
 
-export async function walletSummary(db: Executor, familyId: string, today = todayLA()): Promise<WalletSummary> {
-  const open = await openAllocations(db, familyId, "any", today);
-  const pass = open.filter((o) => o.a.kind !== "credit").reduce((s, o) => s + o.left, 0);
-  const credit = open.filter((o) => o.a.kind === "credit").reduce((s, o) => s + o.left, 0);
-  const [r] = await db
-    .select({ n: sql<number>`coalesce(sum(${walletReservations.amountCents}), 0)::int`, c: sql<number>`coalesce(sum(${walletReservations.creditCents}), 0)::int` })
-    .from(walletReservations)
-    .where(and(eq(walletReservations.familyId, familyId), eq(walletReservations.status, "held")));
-  const balance = pass + credit;
-  const passCents = Math.max(0, pass - (r.n - r.c));
-  const creditCents = Math.max(0, credit - r.c);
-  const next = open.filter((o) => o.a.kind === "credit" && o.a.expiresOn).map((o) => o.a.expiresOn!).sort()[0] ?? null;
-  return { balanceCents: balance, reservedCents: r.n, availableCents: passCents + creditCents, passCents, creditCents, nextCreditExpiry: next };
-}
+type Grant = typeof walletAllocations.$inferSelect & { left: number };
+
+/** A promotional grant past its last day is no longer usable (paid value never is). */
+const usable = (a: typeof walletAllocations.$inferSelect, today: string) => !(a.expiryPolicy === PROMO_POLICY && a.expiresOn && a.expiresOn < today);
 
 /**
- * What's left of each live allocation. Play Pass funds oldest first; credits soonest-expiring
- * first. Expired credits are left out (the expiry job records them).
+ * Open grants in spending order.
+ * - Play Pass: oldest first (FIFO), even though purchased value never expires.
+ * - Yalla Wallet: promotional credit with the earliest deadline first, then the oldest non-expiring value.
  */
-async function openAllocations(db: Executor, familyId: string, pool: "pass" | "credit" | "any" = "any", today = todayLA()) {
+export async function openGrants(db: Executor, familyId: string, account: Account, today = todayLA()): Promise<Grant[]> {
   const rows = await db
     .select({ a: walletAllocations, left: LEFT })
     .from(walletAllocations)
-    .where(and(eq(walletAllocations.familyId, familyId), live(today)))
-    .orderBy(asc(walletAllocations.expiresOn), asc(walletAllocations.periodStart), asc(walletAllocations.createdAt));
-  const open = rows.filter((r) => r.left > 0);
-  const pass = open.filter((r) => r.a.kind !== "credit");
-  const credit = open.filter((r) => r.a.kind === "credit");
-  return pool === "pass" ? pass : pool === "credit" ? credit : [...pass, ...credit];
+    .where(and(eq(walletAllocations.familyId, familyId), eq(walletAllocations.account, account)))
+    .orderBy(asc(walletAllocations.periodStart), asc(walletAllocations.createdAt));
+  const open = rows.filter((r) => r.left > 0 && usable(r.a, today)).map((r) => ({ ...r.a, left: r.left }));
+  if (account === "wallet") {
+    const promo = open.filter((g) => g.expiryPolicy === PROMO_POLICY && g.expiresOn).sort((a, b) => a.expiresOn!.localeCompare(b.expiresOn!));
+    return [...promo, ...open.filter((g) => !(g.expiryPolicy === PROMO_POLICY && g.expiresOn))];
+  }
+  return open;
 }
 
+async function heldByAccount(db: Executor, familyId: string, exceptBookingId?: string) {
+  const rows = await db
+    .select({ bookingId: walletReservations.bookingId, amount: walletReservations.amountCents, wallet: walletReservations.creditCents })
+    .from(walletReservations)
+    .where(and(eq(walletReservations.familyId, familyId), eq(walletReservations.status, "held")));
+  let pass = 0;
+  let wallet = 0;
+  for (const r of rows) {
+    if (r.bookingId === exceptBookingId) continue;
+    wallet += r.wallet;
+    pass += r.amount - r.wallet;
+  }
+  return { pass, wallet, total: pass + wallet };
+}
+
+export async function walletSummary(db: Executor, familyId: string, today = todayLA()): Promise<WalletSummary> {
+  const [pass, wallet] = await Promise.all([openGrants(db, familyId, "play_pass", today), openGrants(db, familyId, "wallet", today)]);
+  const held = await heldByAccount(db, familyId);
+  const passLeft = pass.reduce((s, g) => s + g.left, 0);
+  const walletLeft = wallet.reduce((s, g) => s + g.left, 0);
+  const promo = wallet.filter((g) => g.expiryPolicy === PROMO_POLICY && g.expiresOn);
+  const byDate = new Map<string, number>();
+  for (const g of promo) byDate.set(g.expiresOn!, (byDate.get(g.expiresOn!) ?? 0) + g.left);
+  const promoExpiries = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([expiresOn, cents]) => ({ expiresOn, cents }));
+  const passCents = Math.max(0, passLeft - held.pass);
+  const creditCents = Math.max(0, walletLeft - held.wallet);
+  const walletPromoCents = promo.reduce((s, g) => s + g.left, 0);
+  return {
+    balanceCents: passLeft + walletLeft,
+    reservedCents: held.total,
+    availableCents: passCents + creditCents,
+    passCents,
+    creditCents,
+    walletPaidCents: Math.max(0, walletLeft - walletPromoCents),
+    walletPromoCents,
+    promoExpiries,
+    nextCreditExpiry: promoExpiries[0]?.expiresOn ?? null,
+  };
+}
+
+/* ── Adding value ── */
+
+type AllocateInput = {
+  familyId: string;
+  account: Account;
+  source: string;
+  amountCents: number;
+  sourceRef?: string | null;
+  createdBy: string;
+  note: string;
+  subscriptionId?: string | null;
+  planId?: string | null;
+  kind?: "initial" | "renewal" | "adjustment" | "credit";
+  periodStart?: string;
+  paidOrigin?: boolean;
+  promo?: { basis: string; approvedBy: string; disclosedAt: Date; expiresOn: string } | null;
+  origin?: { paymentId?: string | null; allocationId?: string | null; bookingId?: string | null; bookingItemId?: string | null; invoiceId?: string | null; refundId?: string | null };
+  restrictedProgramIds?: string[] | null;
+};
+
 /**
- * Add funds. Idempotent on `sourceRef` (e.g. the paid provider invoice): a second call with the
- * same source returns null and changes nothing.
+ * Add value to one account. Idempotent on `sourceRef`: a second call with the same source returns null.
+ * Play Pass value can only be `membership_payment` (or a documented paid correction). Promotional value
+ * must belong to the Wallet and carry an approval basis, an approver and a disclosure time.
  */
-export async function allocate(
-  tx: Executor,
-  input: {
-    familyId: string;
-    subscriptionId?: string | null;
-    planId?: string | null;
-    kind: "initial" | "renewal" | "adjustment" | "credit";
-    periodStart?: string;
-    amountCents: number;
-    sourceRef?: string | null;
-    expiresOn?: string | null;
-    createdBy: string;
-    note: string;
-  },
-) {
-  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new OpsError("invalid", "An allocation must be a positive whole number of cents.");
+export async function allocate(tx: Executor, input: AllocateInput) {
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new OpsError("invalid", "An amount must be a positive whole number of cents.");
+  if (input.account === "play_pass" && !["membership_payment", "paid_correction"].includes(input.source)) throw new OpsError("invalid", "Play Pass value comes only from a membership payment.");
+  const promo = input.source === "promotional" ? input.promo : null;
+  if (input.source === "promotional" && (input.account !== "wallet" || !promo?.basis?.trim() || !promo.approvedBy || !promo.disclosedAt)) throw new OpsError("invalid", "Promotional credit needs an approval basis and a shown expiry disclosure.");
   await lockFamily(tx, input.familyId);
   const [a] = await tx
     .insert(walletAllocations)
     .values({
       familyId: input.familyId,
+      account: input.account,
+      source: input.source,
+      kind: input.kind ?? (input.account === "play_pass" ? "renewal" : "credit"),
       subscriptionId: input.subscriptionId ?? null,
       planId: input.planId ?? null,
-      kind: input.kind,
       periodStart: input.periodStart ?? todayLA(),
       amountCents: input.amountCents,
       sourceRef: input.sourceRef ?? null,
-      expiresOn: input.expiresOn ?? null,
+      paidOrigin: promo ? false : (input.paidOrigin ?? true),
+      expiryPolicy: promo ? PROMO_POLICY : "none",
+      expiresOn: promo ? promo.expiresOn : null,
+      promoBasis: promo?.basis ?? null,
+      promoApprovedBy: promo?.approvedBy ?? null,
+      promoDisclosedAt: promo?.disclosedAt ?? null,
+      reason: input.note,
+      createdBy: input.createdBy,
+      originPaymentId: input.origin?.paymentId ?? null,
+      originAllocationId: input.origin?.allocationId ?? null,
+      originBookingId: input.origin?.bookingId ?? null,
+      originBookingItemId: input.origin?.bookingItemId ?? null,
+      originInvoiceId: input.origin?.invoiceId ?? null,
+      originRefundId: input.origin?.refundId ?? null,
+      restrictedProgramIds: input.restrictedProgramIds ?? null,
     })
     .onConflictDoNothing({ target: walletAllocations.sourceRef })
     .returning();
@@ -119,7 +218,8 @@ export async function allocate(
   await tx.insert(walletEntries).values({
     familyId: input.familyId,
     allocationId: a.id,
-    kind: input.kind === "adjustment" ? "adjustment" : input.kind === "credit" ? "credit" : "allocation",
+    account: input.account,
+    kind: input.account === "play_pass" ? "allocation" : "credit",
     amountCents: input.amountCents,
     note: input.note,
     createdBy: input.createdBy,
@@ -129,79 +229,243 @@ export async function allocate(
 }
 
 /**
- * Spend: Play Pass funds first (up to `passMax`), then credits. Caller holds the family lock and
- * has checked funds.
+ * Wallet credit. Non-expiring paid value unless it is a classified `promotional` grant with its approval and
+ * disclosure, in which case the 24-month inactivity deadline starts now. Idempotent on `sourceRef`.
  */
-async function debit(
+export async function issueCredit(
   tx: Executor,
-  input: { familyId: string; amountCents: number; passMax?: number; kind: "booking_debit" | "adjustment" | "expiration"; key: string; bookingId?: string; invoiceId?: string; paymentId?: string; reservationId?: string; note: string; createdBy: string },
+  input: {
+    familyId: string;
+    amountCents: number;
+    sourceRef: string;
+    note: string;
+    createdBy: string;
+    source?: WalletSource;
+    promo?: { basis: string; approvedBy: string; disclosedAt?: Date } | null;
+    origin?: AllocateInput["origin"];
+    restrictedProgramIds?: string[] | null;
+  },
 ) {
-  let left = input.amountCents;
-  let passLeft = input.passMax ?? Number.POSITIVE_INFINITY;
-  let i = 0;
-  for (const { a, left: room } of await openAllocations(tx, input.familyId)) {
-    if (left <= 0) break;
-    const isPass = a.kind !== "credit";
-    const take = Math.min(room, left, isPass ? passLeft : Number.POSITIVE_INFINITY);
-    if (take <= 0) continue;
-    if (isPass) passLeft -= take;
-    await tx.insert(walletEntries).values({
-      familyId: input.familyId,
-      allocationId: a.id,
-      kind: input.kind,
-      amountCents: -take,
-      bookingId: input.bookingId ?? null,
-      invoiceId: input.invoiceId ?? null,
-      paymentId: input.paymentId ?? null,
-      reservationId: input.reservationId ?? null,
-      note: input.note,
-      createdBy: input.createdBy,
-      idempotencyKey: `${input.key}:${i++}`,
-    });
-    left -= take;
-  }
-  if (left > 0) throw new OpsError("insufficient", "There isn’t enough in the Yalla Wallet for that.");
+  const source = input.source ?? "booking_return";
+  const today = todayLA();
+  return allocate(tx, {
+    familyId: input.familyId,
+    account: "wallet",
+    source,
+    amountCents: input.amountCents,
+    sourceRef: input.sourceRef,
+    createdBy: input.createdBy,
+    note: input.note,
+    origin: input.origin,
+    restrictedProgramIds: input.restrictedProgramIds,
+    promo: source === "promotional" && input.promo ? { basis: input.promo.basis, approvedBy: input.promo.approvedBy, disclosedAt: input.promo.disclosedAt ?? new Date(), expiresOn: creditExpiry(today) } : null,
+  });
 }
 
-/* ── Eligibility ── */
+/* ── What a balance may pay for ── */
 
-/** Sessions on which Play Pass funds may be spent: the session's own setting, else its program's. */
+/** Sessions Play Pass and Wallet may pay for (Camp Yalla and Yalla Happenings). */
 export async function eligibleSessionIds(db: Executor, sessionIds: string[]) {
   if (!sessionIds.length) return new Set<string>();
-  const rows = await db
-    .select({ id: sessions.id, own: sessions.playPassEligible, eligible: programs.playPassEligible, redeem: programs.walletRedemptionAllowed })
-    .from(sessions)
-    .innerJoin(programs, eq(programs.id, sessions.programId))
-    .where(inArray(sessions.id, sessionIds));
-  return new Set(rows.filter((r) => r.redeem && (r.own ?? r.eligible)).map((r) => r.id));
+  const rows = await db.select({ id: sessions.id, kind: programs.kind }).from(sessions).innerJoin(programs, eq(programs.id, sessions.programId)).where(inArray(sessions.id, sessionIds));
+  return new Set(rows.filter((r) => balanceEligible(r.kind)).map((r) => r.id));
 }
 
-/** The part of a booking's invoice that Play Pass funds may cover (eligible items, net of their discounts). */
-export async function eligibleInvoiceCents(db: Executor, bookingId: string, invoiceId: string) {
-  const items = await db.select({ id: bookingItems.id, sessionId: bookingItems.sessionId }).from(bookingItems).where(eq(bookingItems.bookingId, bookingId));
-  const ok = await eligibleSessionIds(
-    db,
-    items.map((i) => i.sessionId),
-  );
-  const okItems = new Set(items.filter((i) => ok.has(i.sessionId)).map((i) => i.id));
+/** One fundable piece of an invoice: a booking item (net of its discounts), or a standalone program line. */
+export type Unit = { key: string; bookingItemId: string | null; programId: string | null; eligible: boolean; cents: number };
+
+/**
+ * Split an invoice into the pieces a balance could pay for. Item lines (and item discounts) stay with their
+ * item; invoice-wide discounts, tax and adjustments are shared across charges in proportion. A line with no
+ * booking item uses its own `programId`; with neither it is never eligible. Each unit's remaining value is
+ * net of what balances have already paid for it on this invoice.
+ */
+export async function fundableUnits(db: Executor, invoiceId: string, opts: { gross?: boolean } = {}): Promise<Unit[]> {
   const lines = await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId));
-  let eligible = 0;
-  let allCharges = 0;
-  let untied = 0;
-  for (const l of lines) {
-    const charge = l.kind === "charge" || l.kind === "fee";
-    if (charge) allCharges += l.amountCents;
-    if (l.bookingItemId) {
-      if (okItems.has(l.bookingItemId)) eligible += l.amountCents;
-    } else if (!charge) untied += l.amountCents;
+  const itemIds = [...new Set(lines.map((l) => l.bookingItemId).filter(Boolean) as string[])];
+  const itemKinds = new Map<string, { programId: string; kind: string }>();
+  if (itemIds.length) {
+    const rows = await db
+      .select({ id: bookingItems.id, programId: programs.id, kind: programs.kind })
+      .from(bookingItems)
+      .innerJoin(sessions, eq(sessions.id, bookingItems.sessionId))
+      .innerJoin(programs, eq(programs.id, sessions.programId))
+      .where(inArray(bookingItems.id, itemIds));
+    for (const r of rows) itemKinds.set(r.id, { programId: r.programId, kind: r.kind });
   }
-  const eligibleCharges = lines.filter((l) => (l.kind === "charge" || l.kind === "fee") && l.bookingItemId && okItems.has(l.bookingItemId)).reduce((s, l) => s + l.amountCents, 0);
-  // Discounts on the whole booking (e.g. the After Hours family rate) are shared in proportion.
-  if (untied && allCharges > 0) eligible += Math.round((untied * eligibleCharges) / allCharges);
-  return Math.max(0, eligible);
+  const lineProgramIds = [...new Set(lines.map((l) => l.programId).filter(Boolean) as string[])];
+  const programKinds = new Map<string, string>();
+  if (lineProgramIds.length) for (const p of await db.select({ id: programs.id, kind: programs.kind }).from(programs).where(inArray(programs.id, lineProgramIds))) programKinds.set(p.id, p.kind);
+
+  const units = new Map<string, Unit & { charge: number }>();
+  let shared = 0;
+  for (const l of lines) {
+    const isCharge = l.kind === "charge" || l.kind === "fee";
+    let key: string | null = null;
+    let programId: string | null = null;
+    let kind: string | null = null;
+    if (l.bookingItemId) {
+      key = `item:${l.bookingItemId}`;
+      programId = itemKinds.get(l.bookingItemId)?.programId ?? null;
+      kind = itemKinds.get(l.bookingItemId)?.kind ?? null;
+    } else if (isCharge) {
+      key = `line:${l.id}`;
+      programId = l.programId;
+      kind = l.programId ? (programKinds.get(l.programId) ?? null) : null;
+    }
+    if (!key) {
+      shared += l.amountCents;
+      continue;
+    }
+    const u = units.get(key) ?? { key, bookingItemId: l.bookingItemId ?? null, programId, eligible: balanceEligible(kind), cents: 0, charge: 0 };
+    u.cents += l.amountCents;
+    if (isCharge) u.charge += l.amountCents;
+    units.set(key, u);
+  }
+  const list = [...units.values()];
+  const charges = list.reduce((s, u) => s + Math.max(0, u.charge), 0);
+  if (shared && charges > 0) {
+    let given = 0;
+    list.forEach((u, i) => {
+      const part = i === list.length - 1 ? shared - given : Math.round((shared * Math.max(0, u.charge)) / charges);
+      given += part;
+      u.cents += part;
+    });
+  }
+  if (opts.gross) return list.map(({ charge: _c, ...u }) => ({ ...u, cents: Math.max(0, u.cents) }));
+  // Less what balances already paid for each piece on this invoice (net of anything returned).
+  const paid = await db
+    .select({ item: walletEntries.bookingItemId, n: sql<number>`-sum(${walletEntries.amountCents})::int` })
+    .from(walletEntries)
+    .where(and(eq(walletEntries.invoiceId, invoiceId), inArray(walletEntries.kind, ["booking_debit", "booking_refund"])))
+    .groupBy(walletEntries.bookingItemId);
+  const already = new Map(paid.map((p) => [p.item ?? "", p.n]));
+  return list.map(({ charge: _c, ...u }) => ({ ...u, cents: Math.max(0, u.cents - (u.bookingItemId ? (already.get(u.bookingItemId) ?? 0) : 0)) }));
 }
 
-/* ── Reservations: during checkout ── */
+/** What a booked item actually cost on its invoice: its lines, its discounts and its share of invoice-wide ones. */
+export async function itemNetCents(db: Executor, invoiceId: string, bookingItemId: string) {
+  return (await fundableUnits(db, invoiceId, { gross: true })).find((u) => u.bookingItemId === bookingItemId)?.cents ?? 0;
+}
+
+/** The part of an invoice either balance may cover. */
+export async function eligibleInvoiceCents(db: Executor, _bookingId: string | null, invoiceId: string) {
+  return (await fundableUnits(db, invoiceId)).filter((u) => u.eligible).reduce((s, u) => s + u.cents, 0);
+}
+
+type Piece = { allocationId: string; account: Account; bookingItemId: string | null; cents: number };
+
+/**
+ * Decide which grants pay for which eligible pieces. Yalla Wallet first (so promotional credit with a deadline
+ * is used before it could lapse), then Play Pass; within each account, the order of `openGrants`. Grants with a
+ * narrower program restriction only pay for those programs. `skip` is value already held by other checkouts,
+ * taken from the front of each account's order. Never more than `cap` in total or per-account `max`.
+ */
+async function plan(
+  db: Executor,
+  familyId: string,
+  units: Unit[],
+  opts: { cap: number; wallet: boolean; playPass: boolean; max?: { wallet?: number; playPass?: number }; skip?: { wallet: number; pass: number } },
+) {
+  const pieces: Piece[] = [];
+  let cap = opts.cap;
+  const room = new Map(units.filter((u) => u.eligible && u.cents > 0).map((u) => [u.key, u.cents]));
+  for (const account of ["wallet", "play_pass"] as Account[]) {
+    if (account === "wallet" ? !opts.wallet : !opts.playPass) continue;
+    let limit = (account === "wallet" ? opts.max?.wallet : opts.max?.playPass) ?? Number.POSITIVE_INFINITY;
+    let skip = account === "wallet" ? (opts.skip?.wallet ?? 0) : (opts.skip?.pass ?? 0);
+    for (const g of await openGrants(db, familyId, account)) {
+      let left = g.left;
+      const skipped = Math.min(left, skip);
+      left -= skipped;
+      skip -= skipped;
+      for (const u of units) {
+        if (left <= 0 || cap <= 0 || limit <= 0) break;
+        const r = room.get(u.key) ?? 0;
+        if (r <= 0) continue;
+        if (g.restrictedProgramIds?.length && (!u.programId || !g.restrictedProgramIds.includes(u.programId))) continue;
+        const take = Math.min(left, r, cap, limit);
+        pieces.push({ allocationId: g.id, account, bookingItemId: u.bookingItemId, cents: take });
+        room.set(u.key, r - take);
+        left -= take;
+        cap -= take;
+        limit -= take;
+      }
+    }
+  }
+  const total = (a: Account) => pieces.filter((p) => p.account === a).reduce((s, p) => s + p.cents, 0);
+  return { pieces, wallet: total("wallet"), playPass: total("play_pass") };
+}
+
+/** What each balance could pay toward an invoice right now (for checkout and staff screens). */
+export async function balancePreview(db: Executor, familyId: string, invoiceId: string, dueCents: number, opts: { wallet?: boolean; playPass?: boolean; exceptBookingId?: string } = {}) {
+  const units = await fundableUnits(db, invoiceId);
+  const held = await heldByAccount(db, familyId, opts.exceptBookingId);
+  const p = await plan(db, familyId, units, { cap: dueCents, wallet: opts.wallet !== false, playPass: opts.playPass !== false, skip: { wallet: held.wallet, pass: held.pass } });
+  return { wallet: p.wallet, playPass: p.playPass, eligibleCents: units.filter((u) => u.eligible).reduce((s, u) => s + u.cents, 0), ineligibleCents: units.filter((u) => !u.eligible).reduce((s, u) => s + u.cents, 0) };
+}
+
+/** Write the debits for a plan: one balance payment per account used, with entries per grant and item. */
+async function post(tx: Executor, actor: Actor, input: { familyId: string; invoiceId: string; bookingId: string | null; pieces: Piece[]; keyBase: string; reservationId?: string; note: string }) {
+  const byAccount = new Map<Account, Piece[]>();
+  for (const p of input.pieces) byAccount.set(p.account, [...(byAccount.get(p.account) ?? []), p]);
+  let total = 0;
+  for (const [account, pieces] of byAccount) {
+    const amount = pieces.reduce((s, p) => s + p.cents, 0);
+    if (amount <= 0) continue;
+    const [pay] = await tx
+      .insert(payments)
+      .values({
+        invoiceId: input.invoiceId,
+        familyId: input.familyId,
+        amountCents: amount,
+        method: account,
+        status: "succeeded",
+        provider: account,
+        idempotencyKey: `${account === "wallet" ? "wallet" : "play-pass"}:${input.keyBase}`,
+        recordedBy: actor.name,
+        succeededAt: new Date(),
+      })
+      .onConflictDoNothing({ target: payments.idempotencyKey })
+      .returning();
+    if (!pay) continue;
+    let i = 0;
+    for (const p of pieces)
+      await tx.insert(walletEntries).values({
+        familyId: input.familyId,
+        allocationId: p.allocationId,
+        account,
+        kind: "booking_debit",
+        amountCents: -p.cents,
+        bookingId: input.bookingId,
+        bookingItemId: p.bookingItemId,
+        invoiceId: input.invoiceId,
+        paymentId: pay.id,
+        reservationId: input.reservationId ?? null,
+        note: input.note,
+        createdBy: actor.name,
+        idempotencyKey: `debit:${account}:${input.keyBase}:${i++}`,
+      });
+    total += amount;
+    if (account === "wallet") await extendPromoDeadlines(tx, input.familyId);
+    await audit(tx, actor, { action: account === "wallet" ? "wallet.spent" : "playpass.spent", entityType: "invoice", entityId: input.invoiceId, summary: `${usd(amount)} ${account === "wallet" ? "paid from the Yalla Wallet" : "paid from Play Pass"} (${input.note})` });
+  }
+  return total;
+}
+
+/**
+ * A successful, nonzero Wallet redemption restarts the 24-month inactivity period for the family's remaining
+ * promotional credit: each deadline becomes 24 months after today if that's later. Deadlines never move earlier.
+ */
+export async function extendPromoDeadlines(tx: Executor, familyId: string, today = todayLA()) {
+  const next = creditExpiry(today);
+  await tx
+    .update(walletAllocations)
+    .set({ expiresOn: next })
+    .where(and(eq(walletAllocations.familyId, familyId), eq(walletAllocations.account, "wallet"), eq(walletAllocations.expiryPolicy, PROMO_POLICY), isNotNull(walletAllocations.expiresOn), lt(walletAllocations.expiresOn, next), sql`${walletAllocations.expiresOn} >= ${today}`));
+}
+
+/* ── Checkout: hold, then spend on confirmation ── */
 
 export async function heldReservation(db: Executor, bookingId: string) {
   const [r] = await db
@@ -211,35 +475,38 @@ export async function heldReservation(db: Executor, bookingId: string) {
   return r ?? null;
 }
 
+export type BalanceChoice = { wallet?: boolean; playPass?: boolean };
+
 /**
- * Set aside Play Pass funds for a held booking: as much of the eligible amount as the family has
- * available (never more than the invoice still owes). Returns the reserved amount (0 if none).
+ * Hold balance for a booking being paid for: what the chosen accounts can pay toward its eligible items, never
+ * more than is owed. Held value can't be spent by another checkout. Returns the amount held (0 if none).
  */
-export async function reserveForBooking(db: DB, bookingId: string, invoiceId: string, outstandingCents: number) {
+export async function reserveForBooking(db: DB, bookingId: string, invoiceId: string, outstandingCents: number, choice: BalanceChoice = {}) {
   return db.transaction(async (tx) => {
     const [b] = await tx.select().from(bookings).where(eq(bookings.id, bookingId));
     if (!b || !b.holdExpiresAt) return 0;
     await lockFamily(tx, b.familyId);
     const existing = await heldReservation(tx, bookingId);
     if (existing) return existing.amountCents;
-    const w = await walletSummary(tx, b.familyId);
-    if (w.availableCents <= 0) return 0;
-    // Play Pass funds cover eligible items; credits cover anything that's left.
-    const eligible = w.passCents ? await eligibleInvoiceCents(tx, bookingId, invoiceId) : 0;
-    const pass = Math.min(w.passCents, eligible, outstandingCents);
-    const credit = Math.min(w.creditCents, outstandingCents - pass);
-    const amount = pass + credit;
+    const held = await heldByAccount(tx, b.familyId);
+    const p = await plan(tx, b.familyId, await fundableUnits(tx, invoiceId), { cap: outstandingCents, wallet: choice.wallet !== false, playPass: choice.playPass !== false, skip: { wallet: held.wallet, pass: held.pass } });
+    const amount = p.wallet + p.playPass;
     if (amount <= 0) return 0;
-    await tx.insert(walletReservations).values({ familyId: b.familyId, bookingId, invoiceId, amountCents: amount, creditCents: credit, status: "held", expiresAt: b.holdExpiresAt });
+    await tx.insert(walletReservations).values({ familyId: b.familyId, bookingId, invoiceId, amountCents: amount, creditCents: p.wallet, status: "held", expiresAt: b.holdExpiresAt });
     return amount;
   });
 }
 
+/** The held amounts for a booking, split by account. */
+export async function heldSplit(db: Executor, bookingId: string) {
+  const r = await heldReservation(db, bookingId);
+  return r ? { wallet: r.creditCents, playPass: r.amountCents - r.creditCents } : { wallet: 0, playPass: 0 };
+}
+
 /**
- * Spend the reserved funds: a "wallet" payment on the invoice plus the matching ledger debits.
- * Called when the booking is confirmed (it's idempotent). If the reservation had already been
- * released (the hold lapsed before a card payment landed), it tries to take the same amount again
- * from what's available now; anything it can't cover stays on the invoice for staff to follow up.
+ * Spend the held value when the booking is confirmed: a "Paid from Yalla Wallet" and/or "Paid from Play Pass"
+ * payment with matching debits. Idempotent. If the hold had already been released (a card payment landed late),
+ * it takes what it can of the same amounts from what's available now; anything uncovered stays owed.
  */
 export async function captureForBooking(tx: Executor, actor: Actor, bookingId: string) {
   const [b] = await tx.select().from(bookings).where(eq(bookings.id, bookingId));
@@ -251,54 +518,37 @@ export async function captureForBooking(tx: Executor, actor: Actor, bookingId: s
       .select()
       .from(walletReservations)
       .where(and(eq(walletReservations.bookingId, bookingId), eq(walletReservations.status, "released")))
-      .orderBy(sql`${walletReservations.createdAt} desc`)
+      .orderBy(desc(walletReservations.createdAt))
       .limit(1);
     const captured = await tx.select({ id: walletReservations.id }).from(walletReservations).where(and(eq(walletReservations.bookingId, bookingId), eq(walletReservations.status, "captured")));
     if (!released || captured.length) return 0;
-    const w = await walletSummary(tx, b.familyId);
-    const pass = Math.min(released.amountCents - released.creditCents, w.passCents);
-    const credit = Math.min(released.amountCents - pass, w.creditCents);
-    const amount = pass + credit;
-    if (amount <= 0) return 0;
-    [r] = await tx.insert(walletReservations).values({ familyId: b.familyId, bookingId, invoiceId: released.invoiceId, amountCents: amount, creditCents: credit, status: "held", expiresAt: new Date() }).returning();
+    const held = await heldByAccount(tx, b.familyId);
+    const p = await plan(tx, b.familyId, await fundableUnits(tx, released.invoiceId), {
+      cap: released.amountCents,
+      wallet: released.creditCents > 0,
+      playPass: released.amountCents - released.creditCents > 0,
+      max: { wallet: released.creditCents, playPass: released.amountCents - released.creditCents },
+      skip: { wallet: held.wallet, pass: held.pass },
+    });
+    if (p.wallet + p.playPass <= 0) return 0;
+    [r] = await tx.insert(walletReservations).values({ familyId: b.familyId, bookingId, invoiceId: released.invoiceId, amountCents: p.wallet + p.playPass, creditCents: p.wallet, status: "held", expiresAt: new Date() }).returning();
   }
   const [inv] = await tx.select().from(invoices).where(eq(invoices.id, r.invoiceId));
-  const [pay] = await tx
-    .insert(payments)
-    .values({
-      invoiceId: r.invoiceId,
-      familyId: b.familyId,
-      amountCents: r.amountCents,
-      method: "wallet",
-      status: "succeeded",
-      provider: "wallet",
-      idempotencyKey: `wallet:${r.id}`,
-      recordedBy: actor.name,
-      succeededAt: new Date(),
-    })
-    .onConflictDoNothing({ target: payments.idempotencyKey })
-    .returning();
-  if (pay) {
-    await debit(tx, {
-      familyId: b.familyId,
-      amountCents: r.amountCents,
-      passMax: r.amountCents - r.creditCents,
-      kind: "booking_debit",
-      key: `debit:${r.id}`,
-      bookingId,
-      invoiceId: r.invoiceId,
-      paymentId: pay.id,
-      reservationId: r.id,
-      note: `Booking ${b.reference}${inv ? ` (${inv.number})` : ""}`,
-      createdBy: actor.name,
-    });
-    await audit(tx, actor, { action: "playpass.wallet_spent", entityType: "booking", entityId: bookingId, summary: `${usd(r.amountCents)} from the Yalla Wallet applied to ${b.reference}` });
-  }
+  const held = await heldByAccount(tx, b.familyId, bookingId);
+  const p = await plan(tx, b.familyId, await fundableUnits(tx, r.invoiceId), {
+    cap: r.amountCents,
+    wallet: r.creditCents > 0,
+    playPass: r.amountCents - r.creditCents > 0,
+    max: { wallet: r.creditCents, playPass: r.amountCents - r.creditCents },
+    skip: { wallet: held.wallet, pass: held.pass },
+  });
+  const spent = await post(tx, actor, { familyId: b.familyId, invoiceId: r.invoiceId, bookingId, pieces: p.pieces, keyBase: r.id, reservationId: r.id, note: `Booking ${b.reference}${inv ? ` (${inv.number})` : ""}` });
   await tx.update(walletReservations).set({ status: "captured", settledAt: new Date() }).where(eq(walletReservations.id, r.id));
   await refreshInvoiceStatus(tx, r.invoiceId);
-  return r.amountCents;
+  return spent;
 }
 
+/** A checkout that didn't complete: the held value simply becomes available again. No credit is created. */
 export async function releaseForBooking(db: Executor, bookingId: string) {
   await db
     .update(walletReservations)
@@ -306,7 +556,7 @@ export async function releaseForBooking(db: Executor, bookingId: string) {
     .where(and(eq(walletReservations.bookingId, bookingId), eq(walletReservations.status, "held")));
 }
 
-/** Release reservations whose checkout hold has ended (run with the hold expiry job). */
+/** Release holds whose checkout time has ended (run with the hold expiry job). */
 export async function releaseExpiredReservations(db: Executor, now = new Date()) {
   const rows = await db
     .update(walletReservations)
@@ -316,95 +566,34 @@ export async function releaseExpiredReservations(db: Executor, now = new Date())
   return rows.length;
 }
 
-/* ── Restores, reversals and adjustments ── */
-
 /**
- * Return spent funds to the wallet (a cancelled booking, or a refund of a wallet payment). The
- * money goes back to the allocations it came from. Idempotent on `key`.
+ * Pay what an invoice owes from the family's balances (staff, or automatically when an invoice is created):
+ * eligible items only, never more than is owed or held. Idempotent per `idempotencyKey`.
  */
-export async function restoreWalletPayment(tx: Executor, input: { paymentId: string; amountCents: number; key: string; note: string; createdBy: string }) {
-  const [p] = await tx.select().from(payments).where(eq(payments.id, input.paymentId));
-  if (!p || p.method !== "wallet") throw new OpsError("invalid", "That isn’t a Play Pass payment.");
-  await lockFamily(tx, p.familyId);
-  const debits = await tx.select().from(walletEntries).where(and(eq(walletEntries.paymentId, p.id), eq(walletEntries.kind, "booking_debit")));
-  const restored = await tx
-    .select({ allocationId: walletEntries.allocationId, n: sql<number>`sum(${walletEntries.amountCents})::int` })
-    .from(walletEntries)
-    .where(and(eq(walletEntries.paymentId, p.id), eq(walletEntries.kind, "booking_refund")))
-    .groupBy(walletEntries.allocationId);
-  const backAlready = new Map(restored.map((r) => [r.allocationId, r.n]));
-  const totalBack = [...backAlready.values()].reduce((a, b) => a + b, 0);
-  const spent = -debits.reduce((s, d) => s + d.amountCents, 0);
-  if (input.amountCents <= 0 || input.amountCents > spent - totalBack) throw new OpsError("invalid", `Up to ${usd(spent - totalBack)} of this Play Pass payment can be returned.`);
-  // Newest allocation first, so the freshest funds come back.
-  let left = input.amountCents;
-  let i = 0;
-  for (const d of [...debits].reverse()) {
-    if (left <= 0) break;
-    const room = -d.amountCents - (backAlready.get(d.allocationId) ?? 0);
-    if (room <= 0) continue;
-    const give = Math.min(room, left);
-    const [row] = await tx
-      .insert(walletEntries)
-      .values({
-        familyId: p.familyId,
-        allocationId: d.allocationId,
-        kind: "booking_refund",
-        amountCents: give,
-        bookingId: d.bookingId,
-        invoiceId: p.invoiceId,
-        paymentId: p.id,
-        note: input.note,
-        createdBy: input.createdBy,
-        idempotencyKey: `${input.key}:${i++}`,
-      })
-      .onConflictDoNothing({ target: walletEntries.idempotencyKey })
-      .returning();
-    if (!row) return; // already restored under this key
-    backAlready.set(d.allocationId, (backAlready.get(d.allocationId) ?? 0) + give);
-    left -= give;
-  }
-}
-
-/**
- * Staff paying what's owed on an invoice from the family's Yalla Wallet (e.g. care extended in person).
- * Yalla credit covers anything; Play Pass funds only the parts of a booking they're eligible for. Never more
- * than the invoice owes or the wallet holds; anything left stays owed. Idempotent per `idempotencyKey`.
- */
-export async function payInvoiceFromWallet(db: Executor, actor: Actor, input: { invoiceId: string; idempotencyKey: string; maxCents?: number }) {
+export async function payInvoiceFromWallet(db: Executor, actor: Actor, input: { invoiceId: string; idempotencyKey: string; maxCents?: number } & BalanceChoice) {
   return (db as DB).transaction(async (tx) => {
     const [inv] = await tx.select().from(invoices).where(eq(invoices.id, input.invoiceId));
     if (!inv || inv.status === "void") throw new OpsError("invalid", "Invoice not found.");
+    if (inv.membershipId) return 0; // Club Yalla dues are never paid from a balance.
     await lockFamily(tx, inv.familyId);
-    const key = `wallet-pay:${input.idempotencyKey}`;
-    const [done] = await tx.select().from(payments).where(eq(payments.idempotencyKey, key));
-    if (done) return done.amountCents;
+    const keyBase = `pay:${input.idempotencyKey}`;
+    const done = await tx.select().from(payments).where(inArray(payments.idempotencyKey, [`wallet:${keyBase}`, `play-pass:${keyBase}`]));
+    if (done.length) return done.reduce((s, p) => s + p.amountCents, 0);
     const { invoiceTotals } = await import("@/lib/ops/billing");
     const t = (await invoiceTotals(tx, [inv.id])).get(inv.id)!;
     const due = Math.min(t.balance, input.maxCents ?? t.balance);
     if (due <= 0) return 0;
-    const w = await walletSummary(tx, inv.familyId);
-    const passEligible = inv.bookingId && w.passCents ? await eligibleInvoiceCents(tx, inv.bookingId, inv.id) : 0;
-    const pass = Math.min(w.passCents, passEligible, due);
-    const credit = Math.min(w.creditCents, due - pass);
-    const amount = pass + credit;
-    if (amount <= 0) return 0;
-    const [pay] = await tx
-      .insert(payments)
-      .values({ invoiceId: inv.id, familyId: inv.familyId, amountCents: amount, method: "wallet", status: "succeeded", provider: "wallet", idempotencyKey: key, recordedBy: actor.name, succeededAt: new Date() })
-      .returning();
-    await debit(tx, { familyId: inv.familyId, amountCents: amount, passMax: pass, kind: "booking_debit", key: `debit:${key}`, bookingId: inv.bookingId ?? undefined, invoiceId: inv.id, paymentId: pay.id, note: inv.description ? `${inv.description} (${inv.number})` : inv.number, createdBy: actor.name });
-    await audit(tx, actor, { action: "playpass.wallet_spent", entityType: "invoice", entityId: inv.id, summary: `${usd(amount)} from the Yalla Wallet applied to ${inv.number}` });
-    await refreshInvoiceStatus(tx, inv.id);
-    return amount;
+    const held = await heldByAccount(tx, inv.familyId);
+    const p = await plan(tx, inv.familyId, await fundableUnits(tx, inv.id), { cap: due, wallet: input.wallet !== false, playPass: input.playPass !== false, skip: { wallet: held.wallet, pass: held.pass } });
+    const spent = await post(tx, actor, { familyId: inv.familyId, invoiceId: inv.id, bookingId: inv.bookingId, pieces: p.pieces, keyBase, note: inv.description ? `${inv.description} (${inv.number})` : inv.number });
+    if (spent) await refreshInvoiceStatus(tx, inv.id);
+    return spent;
   });
 }
 
 /**
- * Wallet first, automatically: whatever the family has in their Yalla Wallet goes toward what an invoice owes
- * the moment it's created (or added to); only what's left is ever charged by card. Not for Club Yalla dues
- * (membership invoices), which are handled manually. Skipped while a card checkout for the invoice is open, so
- * nothing is collected twice. Idempotent per invoice total.
+ * Balances first, automatically, for eligible items on a new invoice (Club Yalla dues excluded). Skipped while a
+ * card checkout for the invoice is open, so nothing is collected twice. Idempotent per invoice total.
  */
 export async function autoApplyWallet(db: Executor, actor: Actor, invoiceId: string) {
   const [inv] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
@@ -419,49 +608,199 @@ export async function autoApplyWallet(db: Executor, actor: Actor, invoiceId: str
   return payInvoiceFromWallet(db, actor, { invoiceId: inv.id, idempotencyKey: `auto:${inv.id}:${t.total}` });
 }
 
-/** A documented correction by an administrator. Positive adds funds; negative removes available funds. */
-export async function adjustWallet(db: DB, actor: Actor, input: { familyId: string; amountCents: number; note: string; idempotencyKey: string }) {
+/* ── Returning balance payments (cancellations and refunds) ── */
+
+/** How much of each debit on a balance payment has already been returned, per debit entry. */
+async function debitsWithReturns(tx: Executor, paymentId: string) {
+  const debits = await tx.select().from(walletEntries).where(and(eq(walletEntries.paymentId, paymentId), eq(walletEntries.kind, "booking_debit"))).orderBy(asc(walletEntries.createdAt), asc(walletEntries.idempotencyKey));
+  // Wallet debits come back as booking_refund entries on the same grant; Play Pass debits come back as new
+  // Wallet grants linked to the payment and grant they came from.
+  const walletBack = await tx
+    .select({ allocationId: walletEntries.allocationId, item: walletEntries.bookingItemId, n: sql<number>`sum(${walletEntries.amountCents})::int` })
+    .from(walletEntries)
+    .where(and(eq(walletEntries.paymentId, paymentId), eq(walletEntries.kind, "booking_refund")))
+    .groupBy(walletEntries.allocationId, walletEntries.bookingItemId);
+  const passBack = await tx
+    .select({ allocationId: walletAllocations.originAllocationId, item: walletAllocations.originBookingItemId, n: sql<number>`sum(${walletAllocations.amountCents})::int` })
+    .from(walletAllocations)
+    .where(and(eq(walletAllocations.originPaymentId, paymentId), eq(walletAllocations.source, "play_pass_return")))
+    .groupBy(walletAllocations.originAllocationId, walletAllocations.originBookingItemId);
+  const back = new Map<string, number>();
+  for (const r of [...walletBack, ...passBack]) back.set(`${r.allocationId}|${r.item ?? ""}`, (back.get(`${r.allocationId}|${r.item ?? ""}`) ?? 0) + r.n);
+  return debits.map((d) => {
+    const k = `${d.allocationId}|${d.bookingItemId ?? ""}`;
+    const already = Math.min(-d.amountCents, back.get(k) ?? 0);
+    back.set(k, (back.get(k) ?? 0) - already);
+    return { d, left: -d.amountCents - already };
+  });
+}
+
+/** What can still be returned of a balance payment, optionally only for some booking items. */
+export async function returnableBalance(tx: Executor, paymentId: string, bookingItemIds?: string[]) {
+  return (await debitsWithReturns(tx, paymentId)).filter((x) => !bookingItemIds || (x.d.bookingItemId && bookingItemIds.includes(x.d.bookingItemId))).reduce((s, x) => s + x.left, 0);
+}
+
+/**
+ * Return value paid from a balance (a cancelled booking, or a refund of a balance payment). Traces each cent to the
+ * grant that paid it, newest first:
+ * - from a Yalla Wallet grant: back to that grant (paid stays paid; promotional keeps its conditions). If that
+ *   promotional grant has since lapsed, a new promotional grant with a fresh 24 months is created instead.
+ * - from a Play Pass grant: a new Yalla Wallet credit (`play_pass_return`, paid, never expires) linked to the payment
+ *   and grant. Play Pass history keeps the original spend; no spendable Play Pass value is restored.
+ * Idempotent on `key`. Never returns more than was spent.
+ */
+export async function restoreWalletPayment(tx: Executor, input: { paymentId: string; amountCents: number; key: string; note: string; createdBy: string; bookingItemIds?: string[] }) {
+  const [p] = await tx.select().from(payments).where(eq(payments.id, input.paymentId));
+  if (!p || (p.method !== "wallet" && p.method !== "play_pass")) throw new OpsError("invalid", "That isn’t a Play Pass or Yalla Wallet payment.");
+  await lockFamily(tx, p.familyId);
+  const rows = (await debitsWithReturns(tx, p.id)).filter((x) => !input.bookingItemIds || (x.d.bookingItemId && input.bookingItemIds.includes(x.d.bookingItemId)));
+  const can = rows.reduce((s, x) => s + x.left, 0);
+  if (input.amountCents <= 0 || input.amountCents > can) throw new OpsError("invalid", `Up to ${usd(can)} of this payment can be returned.`);
+  const today = todayLA();
+  let left = input.amountCents;
+  let i = 0;
+  const out = { toWallet: 0, fromPlayPass: 0, fromWallet: 0 };
+  for (const { d, left: room } of [...rows].reverse()) {
+    if (left <= 0) break;
+    const give = Math.min(room, left);
+    if (give <= 0) continue;
+    const key = `${input.key}:${i++}`;
+    const [g] = await tx.select().from(walletAllocations).where(eq(walletAllocations.id, d.allocationId!));
+    if (g.account === "play_pass") {
+      const credit = await allocate(tx, {
+        familyId: p.familyId,
+        account: "wallet",
+        source: "play_pass_return",
+        amountCents: give,
+        sourceRef: key,
+        createdBy: input.createdBy,
+        note: input.note,
+        origin: { paymentId: p.id, allocationId: g.id, bookingId: d.bookingId, bookingItemId: d.bookingItemId, invoiceId: p.invoiceId },
+      });
+      if (!credit) return out; // already returned under this key
+      // The Play Pass history keeps its spend and shows where the value went (no change to the balance).
+      await tx.insert(walletEntries).values({ familyId: p.familyId, allocationId: g.id, account: "play_pass", kind: "returned_to_wallet", amountCents: 0, bookingId: d.bookingId, bookingItemId: d.bookingItemId, invoiceId: p.invoiceId, paymentId: p.id, note: `${usd(give)} returned to the Yalla Wallet as credit (${input.note})`, createdBy: input.createdBy, idempotencyKey: `${key}:note` }).onConflictDoNothing({ target: walletEntries.idempotencyKey });
+      out.fromPlayPass += give;
+    } else if (g.expiryPolicy === PROMO_POLICY && g.expiresOn && g.expiresOn < today) {
+      const credit = await allocate(tx, {
+        familyId: p.familyId,
+        account: "wallet",
+        source: "promotional",
+        amountCents: give,
+        sourceRef: key,
+        createdBy: input.createdBy,
+        note: input.note,
+        promo: { basis: g.promoBasis ?? "Restored promotional credit", approvedBy: g.promoApprovedBy ?? input.createdBy, disclosedAt: new Date(), expiresOn: creditExpiry(today) },
+        origin: { paymentId: p.id, allocationId: g.id, bookingId: d.bookingId, bookingItemId: d.bookingItemId, invoiceId: p.invoiceId },
+        restrictedProgramIds: g.restrictedProgramIds,
+      });
+      if (!credit) return out;
+      // Count it against the original debit, so it can't be returned twice.
+      await tx.insert(walletEntries).values({ familyId: p.familyId, allocationId: g.id, account: "wallet", kind: "booking_refund", amountCents: give, bookingId: d.bookingId, bookingItemId: d.bookingItemId, invoiceId: p.invoiceId, paymentId: p.id, note: `Moved to a new promotional grant (${input.note})`, createdBy: input.createdBy, idempotencyKey: `${key}:returned` });
+      await tx.insert(walletEntries).values({ familyId: p.familyId, allocationId: g.id, account: "wallet", kind: "expiration", amountCents: -give, note: "Lapsed promotional grant: returned value moved to a new grant", createdBy: input.createdBy, idempotencyKey: `${key}:lapsed` });
+      out.fromWallet += give;
+    } else {
+      const [row] = await tx
+        .insert(walletEntries)
+        .values({ familyId: p.familyId, allocationId: g.id, account: "wallet", kind: "booking_refund", amountCents: give, bookingId: d.bookingId, bookingItemId: d.bookingItemId, invoiceId: p.invoiceId, paymentId: p.id, note: input.note, createdBy: input.createdBy, idempotencyKey: key })
+        .onConflictDoNothing({ target: walletEntries.idempotencyKey })
+        .returning();
+      if (!row) return out;
+      out.fromWallet += give;
+    }
+    left -= give;
+  }
+  out.toWallet = out.fromPlayPass + out.fromWallet;
+  return out;
+}
+
+/* ── Staff corrections, cash redemption and expiry ── */
+
+/**
+ * A documented correction by an administrator, to one account. Positive adds value (Play Pass: a paid-value
+ * correction only; Wallet: a classified credit), negative removes available value from that account only.
+ */
+export async function adjustWallet(db: DB, actor: Actor, input: { familyId: string; amountCents: number; note: string; idempotencyKey: string; account?: Account; source?: WalletSource }) {
+  const account: Account = input.account ?? "wallet";
   if (!input.note.trim()) throw new OpsError("invalid", "Say why the balance is being adjusted.");
   if (!Number.isInteger(input.amountCents) || input.amountCents === 0) throw new OpsError("invalid", "Enter an amount other than zero.");
   return db.transaction(async (tx) => {
     await lockFamily(tx, input.familyId);
     const [done] = await tx.select().from(walletEntries).where(sql`${walletEntries.idempotencyKey} like ${`adjust:${input.idempotencyKey}%`}`);
-    if (done) return;
+    const [doneAlloc] = await tx.select().from(walletAllocations).where(eq(walletAllocations.sourceRef, `adjust:${input.idempotencyKey}`));
+    if (done || doneAlloc) return;
     if (input.amountCents > 0) {
-      const added = await allocate(tx, { familyId: input.familyId, kind: "adjustment", amountCents: input.amountCents, sourceRef: `adjust:${input.idempotencyKey}`, createdBy: actor.name, note: input.note });
-      if (!added) return; // the same adjustment was already recorded
-      // The family is emailed that money was added, with this reason.
-      await recordWalletCredit(tx, { familyId: input.familyId, transactionKey: `adjust:${input.idempotencyKey}`, amountCents: input.amountCents, reason: input.note });
+      const source = account === "play_pass" ? "paid_correction" : (input.source ?? "paid_correction");
+      if (source === "promotional") throw new OpsError("invalid", "Promotional credit is issued from Give Yalla Wallet credit, with its approval and disclosure.");
+      const added = await allocate(tx, { familyId: input.familyId, account, source, amountCents: input.amountCents, sourceRef: `adjust:${input.idempotencyKey}`, createdBy: actor.name, note: input.note, kind: "adjustment" });
+      if (!added) return;
+      if (account === "wallet") await recordWalletCredit(tx, { familyId: input.familyId, transactionKey: `adjust:${input.idempotencyKey}`, amountCents: input.amountCents, reason: input.note });
     } else {
-      const { availableCents } = await walletSummary(tx, input.familyId);
-      if (-input.amountCents > availableCents) throw new OpsError("invalid", `Only ${usd(availableCents)} is available to remove.`);
-      await debit(tx, { familyId: input.familyId, amountCents: -input.amountCents, kind: "adjustment", key: `adjust:${input.idempotencyKey}`, note: input.note, createdBy: actor.name });
+      const grants = await openGrants(tx, input.familyId, account);
+      const held = await heldByAccount(tx, input.familyId);
+      const available = Math.max(0, grants.reduce((s, g) => s + g.left, 0) - (account === "wallet" ? held.wallet : held.pass));
+      if (-input.amountCents > available) throw new OpsError("invalid", `Only ${usd(available)} of ${ACCOUNT_LABEL[account]} is available to remove.`);
+      let left = -input.amountCents;
+      let i = 0;
+      for (const g of [...grants].reverse()) {
+        if (left <= 0) break;
+        const take = Math.min(g.left, left);
+        await tx.insert(walletEntries).values({ familyId: input.familyId, allocationId: g.id, account, kind: "adjustment", amountCents: -take, note: input.note, createdBy: actor.name, idempotencyKey: `adjust:${input.idempotencyKey}:${i++}` });
+        left -= take;
+      }
     }
-    await audit(tx, actor, { action: "playpass.wallet_adjusted", entityType: "family", entityId: input.familyId, summary: `Play Pass balance adjusted by ${usd(input.amountCents)}: ${input.note}` });
+    await audit(tx, actor, { action: account === "wallet" ? "wallet.adjusted" : "playpass.adjusted", entityType: "family", entityId: input.familyId, summary: `${ACCOUNT_LABEL[account]} adjusted by ${usd(input.amountCents)}: ${input.note}` });
+  });
+}
+
+/** Covered value a family could take as cash: Play Pass purchased value plus paid Wallet value (not promotional). */
+export async function cashRedeemable(db: Executor, familyId: string) {
+  const w = await walletSummary(db, familyId);
+  return w.passCents + w.walletPaidCents;
+}
+
+/**
+ * Pay out a covered balance under $15 in cash, as California requires for covered balances (Civ. Code
+ * § 1749.5(b)(2)). Records the payout against the paid grants; promotional credit isn't cash value and stays.
+ */
+export async function redeemForCash(db: DB, actor: Actor, input: { familyId: string; method: string; idempotencyKey: string; note?: string }) {
+  return db.transaction(async (tx) => {
+    await lockFamily(tx, input.familyId);
+    const [done] = await tx.select().from(walletEntries).where(sql`${walletEntries.idempotencyKey} like ${`cash:${input.idempotencyKey}%`}`);
+    if (done) return 0;
+    const covered = await cashRedeemable(tx, input.familyId);
+    if (covered <= 0) throw new OpsError("invalid", "There’s no paid balance to redeem.");
+    if (covered >= CASH_REDEMPTION_LIMIT_CENTS) throw new OpsError("invalid", `Cash redemption applies to balances under ${usd(CASH_REDEMPTION_LIMIT_CENTS)}. This family has ${usd(covered)}.`);
+    let i = 0;
+    for (const account of ["play_pass", "wallet"] as Account[]) {
+      for (const g of await openGrants(tx, input.familyId, account)) {
+        if (account === "wallet" && g.expiryPolicy === PROMO_POLICY) continue;
+        await tx.insert(walletEntries).values({ familyId: input.familyId, allocationId: g.id, account, kind: "cash_redemption", amountCents: -g.left, note: `Redeemed for cash (${input.method})${input.note ? `: ${input.note}` : ""}`, createdBy: actor.name, idempotencyKey: `cash:${input.idempotencyKey}:${i++}` });
+      }
+    }
+    await audit(tx, actor, { action: "wallet.cash_redemption", entityType: "family", entityId: input.familyId, summary: `${usd(covered)} balance redeemed for cash (${input.method})` });
+    return covered;
   });
 }
 
 /**
- * A cancellation credit: added to the wallet, valid 24 months. Idempotent on `sourceRef`.
+ * Record lapsed promotional credit (daily job). Only `promo_inactivity_24m` grants past their last day expire;
+ * paid, returned, compensation and unknown-origin value is never touched.
  */
-export async function issueCredit(tx: Executor, input: { familyId: string; amountCents: number; sourceRef: string; note: string; createdBy: string; issuedOn?: string }) {
-  return allocate(tx, { familyId: input.familyId, kind: "credit", amountCents: input.amountCents, sourceRef: input.sourceRef, expiresOn: creditExpiry(input.issuedOn), createdBy: input.createdBy, note: input.note });
-}
-
-/** Record expired credits in the ledger (daily job). Balances already leave them out. */
 export async function expireCredits(db: DB, today = todayLA()) {
   const due = await db
     .select({ a: walletAllocations, left: LEFT })
     .from(walletAllocations)
-    .where(and(eq(walletAllocations.kind, "credit"), lt(walletAllocations.expiresOn, today)));
+    .where(and(eq(walletAllocations.account, "wallet"), eq(walletAllocations.expiryPolicy, PROMO_POLICY), eq(walletAllocations.paidOrigin, false), isNotNull(walletAllocations.expiresOn), lt(walletAllocations.expiresOn, today)));
   let n = 0;
-  for (const { a, left } of due) {
-    if (left <= 0) continue;
+  for (const { a } of due) {
     await db.transaction(async (tx) => {
       await lockFamily(tx, a.familyId);
+      const [{ left }] = await tx.select({ left: sql<number>`coalesce(sum(${walletEntries.amountCents}), 0)::int` }).from(walletEntries).where(eq(walletEntries.allocationId, a.id));
+      if (left <= 0) return;
       const inserted = await tx
         .insert(walletEntries)
-        .values({ familyId: a.familyId, allocationId: a.id, kind: "expiration", amountCents: -left, note: `Credit expired ${a.expiresOn}`, createdBy: "system", idempotencyKey: `expire:${a.id}` })
+        .values({ familyId: a.familyId, allocationId: a.id, account: "wallet", kind: "expiration", amountCents: -left, note: `Promotional credit expired after ${a.expiresOn}`, createdBy: "system", idempotencyKey: `expire:${a.id}:${a.expiresOn}` })
         .onConflictDoNothing({ target: walletEntries.idempotencyKey })
         .returning();
       if (inserted.length) n++;
@@ -470,17 +809,62 @@ export async function expireCredits(db: DB, today = todayLA()) {
   return n;
 }
 
-/** Recent ledger activity for a family, newest first. */
+/* ── Reading ── */
+
+/** Recent ledger activity for a family, newest first (both accounts, each entry labelled by account). */
 export async function walletActivity(db: Executor, familyId: string, limit = 50) {
-  return db.select().from(walletEntries).where(eq(walletEntries.familyId, familyId)).orderBy(sql`${walletEntries.createdAt} desc`).limit(limit);
+  return db
+    .select()
+    .from(walletEntries)
+    .where(eq(walletEntries.familyId, familyId))
+    .orderBy(desc(walletEntries.createdAt))
+    .limit(limit);
 }
 
-/** Each allocation with what's been used and what's left (for rollover review). */
+/** Each grant with what's been used and what's left. */
 export async function allocationsWithUse(db: Executor, familyId: string) {
-  const rows = await db
-    .select({ a: walletAllocations, left: sql<number>`coalesce((select sum(e.amount_cents) from wallet_entries e where e.allocation_id = "wallet_allocations"."id"), 0)::int` })
-    .from(walletAllocations)
-    .where(eq(walletAllocations.familyId, familyId))
-    .orderBy(sql`${walletAllocations.periodStart} desc`);
+  const rows = await db.select({ a: walletAllocations, left: LEFT }).from(walletAllocations).where(eq(walletAllocations.familyId, familyId)).orderBy(desc(walletAllocations.periodStart), desc(walletAllocations.createdAt));
   return rows.map((r) => ({ ...r.a, leftCents: r.left, usedCents: r.a.amountCents - r.left }));
 }
+
+/**
+ * How much of each balance payment came from each account, per invoice and per payment, from the ledger
+ * (so a legacy payment that drew from both is shown as two amounts).
+ */
+export async function balanceSources(db: Executor, invoiceIds: string[]) {
+  const out = { byInvoice: new Map<string, { wallet: number; playPass: number }>(), byPayment: new Map<string, { wallet: number; playPass: number }>() };
+  if (!invoiceIds.length) return out;
+  const pays = await db
+    .select()
+    .from(payments)
+    .where(and(inArray(payments.invoiceId, invoiceIds), eq(payments.status, "succeeded"), inArray(payments.method, ["wallet", "play_pass"])));
+  if (!pays.length) return out;
+  const debits = await db
+    .select({ paymentId: walletEntries.paymentId, account: walletEntries.account, n: sql<number>`-sum(${walletEntries.amountCents})::int` })
+    .from(walletEntries)
+    .where(and(inArray(walletEntries.paymentId, pays.map((p) => p.id)), eq(walletEntries.kind, "booking_debit")))
+    .groupBy(walletEntries.paymentId, walletEntries.account);
+  for (const p of pays) {
+    const rows = debits.filter((d) => d.paymentId === p.id);
+    let wallet = rows.filter((r) => r.account === "wallet").reduce((s, r) => s + r.n, 0);
+    let playPass = rows.filter((r) => r.account === "play_pass").reduce((s, r) => s + r.n, 0);
+    // No ledger detail: fall back to the payment's own method (it records the account it posted to).
+    if (!rows.length) p.method === "play_pass" ? (playPass = p.amountCents) : (wallet = p.amountCents);
+    out.byPayment.set(p.id, { wallet, playPass });
+    const t = out.byInvoice.get(p.invoiceId) ?? { wallet: 0, playPass: 0 };
+    t.wallet += wallet;
+    t.playPass += playPass;
+    out.byInvoice.set(p.invoiceId, t);
+  }
+  return out;
+}
+
+/** Families with promotional credit whose deadline is within `days` (for reminders). */
+export async function promoDeadlines(db: Executor, today = todayLA(), days = 60) {
+  const rows = await db
+    .select({ a: walletAllocations, left: LEFT })
+    .from(walletAllocations)
+    .where(and(eq(walletAllocations.account, "wallet"), eq(walletAllocations.expiryPolicy, PROMO_POLICY), isNotNull(walletAllocations.expiresOn), sql`${walletAllocations.expiresOn} >= ${today}`, sql`${walletAllocations.expiresOn} <= ${addDaysISO(today, days)}`));
+  return rows.filter((r) => r.left > 0);
+}
+

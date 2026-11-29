@@ -45,7 +45,7 @@ import { FAMILY_RATE, familyRateKey, familyRateTotal } from "@/lib/booking/famil
 import { addonsFor, childDay, validAddons } from "@/lib/booking/addons";
 import { FLEX_SLUG, flexGroupFor } from "@/lib/booking/flex";
 import { earlyBirdByDate } from "./flex";
-import { captureForBooking, eligibleSessionIds, releaseExpiredReservations, releaseForBooking, reserveForBooking, walletSummary } from "@/lib/playpass/wallet";
+import { captureForBooking, eligibleSessionIds, heldSplit, releaseExpiredReservations, releaseForBooking, reserveForBooking, walletSummary, type BalanceChoice } from "@/lib/playpass/wallet";
 import { bookingStatusPath } from "@/lib/links";
 import { site } from "@/content/site";
 
@@ -464,7 +464,7 @@ function groupHours(group: { program: ProgramRow; session: SessionRow; item: { a
  * How a booking reads at checkout: a name families recognize ("Weekend Play Session · Sat, Nov 21")
  * and the details (each session and child), with the reference last.
  */
-export async function checkoutLabel(db: Executor, bookingId: string, opts: { walletCents?: number } = {}) {
+export async function checkoutLabel(db: Executor, bookingId: string, opts: { walletCents?: number; passCents?: number } = {}) {
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   const rows = (await bookingLines(db, bookingId)).filter((r) => r.item.status !== "cancelled" && r.item.status !== "moved");
   const sessionsBooked = [...new Map(rows.map((r) => [r.session.id, r])).values()];
@@ -503,7 +503,8 @@ export async function checkoutLabel(db: Executor, bookingId: string, opts: { wal
   const details = [
     lines.join(" · "),
     children.length && sessionsBooked.length > 1 ? `For ${children.join(" and ")}` : null,
-    opts.walletCents ? `$${(opts.walletCents / 100).toFixed(2)} applied from your Yalla Wallet` : null,
+    opts.walletCents ? `$${(opts.walletCents / 100).toFixed(2)} paid from your Yalla Wallet` : null,
+    opts.passCents ? `$${(opts.passCents / 100).toFixed(2)} paid from your Play Pass` : null,
     `Reference ${b.reference}`,
   ]
     .filter(Boolean)
@@ -541,7 +542,7 @@ async function invoiceForBooking(db: Executor, actor: Actor, bookingId: string, 
 
 /* ── Checkout (public & payment links) ── */
 
-export async function startCheckout(db: DB, actor: Actor, bookingId: string, urls: { base: string }) {
+export async function startCheckout(db: DB, actor: Actor, bookingId: string, urls: { base: string }, choice: BalanceChoice = {}) {
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   if (!b) throw new OpsError("not_found", "Booking not found.");
   if (!["held", "pending_payment"].includes(b.status)) throw new OpsError("invalid", `This booking is ${BOOKING_STATUS_LABEL[b.status]?.toLowerCase()}.`);
@@ -570,11 +571,13 @@ export async function startCheckout(db: DB, actor: Actor, bookingId: string, url
   // At checkout the wallet is set aside (below) and only spent once the booking is paid, so not applied here.
   if (!inv) inv = await invoiceForBooking(db, actor, b.id, { applyWallet: false });
   const t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
-  // The Yalla Wallet is set aside first, for every booking (including ones staff make); the card pays only what's left.
-  const fromWallet = t.balance > 0 ? await reserveForBooking(db, b.id, inv.id, t.balance) : 0;
+  // Chosen balances are held first, for eligible items only (Camp Yalla and Yalla Happenings); the card pays the rest.
+  const fromWallet = t.balance > 0 ? await reserveForBooking(db, b.id, inv.id, t.balance, choice) : 0;
   const due = t.balance - fromWallet;
   if (due <= 0) {
-    await confirmBooking(db, actor, b.id, { reason: fromWallet ? "Paid from Play Pass" : "No payment due" });
+    const split = await heldSplit(db, b.id);
+    const reason = !fromWallet ? "No payment due" : [split.wallet ? "Paid from Yalla Wallet" : "", split.playPass ? "Paid from Play Pass" : ""].filter(Boolean).join(" and ");
+    await confirmBooking(db, actor, b.id, { reason });
     return { url: `${urls.base}${bookingStatusPath(b.reference)}`, free: true };
   }
   const [primary] = await db.select().from(guardians).where(and(eq(guardians.familyId, b.familyId), eq(guardians.isPrimary, true)));
@@ -587,7 +590,8 @@ export async function startCheckout(db: DB, actor: Actor, bookingId: string, url
   if (existing[0]?.checkoutRef && existing[0].status === "pending") {
     return { url: provider.name === "test" ? `${urls.base}/pay/test/${existing[0].checkoutRef}` : existing[0].providerRef ?? `${urls.base}${bookingStatusPath(b.reference)}`, free: false };
   }
-  const label = await checkoutLabel(db, b.id, { walletCents: fromWallet });
+  const held = await heldSplit(db, b.id);
+  const label = await checkoutLabel(db, b.id, { walletCents: held.wallet, passCents: held.playPass });
   const checkout = await provider.createCheckout({
     paymentId,
     amountCents: due,
@@ -619,15 +623,18 @@ export async function startCheckout(db: DB, actor: Actor, bookingId: string, url
 
 /* ── Confirmation ── */
 
-/** How a booking was paid, for messages: Play Pass funds and card, when both apply. */
+/** How a booking was paid, for messages: each balance actually used (from the ledger) and card. */
 async function paymentSummary(db: Executor, bookingId: string) {
   const invs = await db.select().from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
   if (!invs.length) return "";
   const t = [...(await invoiceTotals(db, invs.map((i) => i.id))).values()];
-  const wallet = t.reduce((s, x) => s + x.walletApplied, 0);
-  if (!wallet) return "";
+  const { balanceSources } = await import("@/lib/playpass/wallet");
+  const src = [...(await balanceSources(db, invs.map((i) => i.id))).byInvoice.values()];
+  const wallet = src.reduce((s, x) => s + x.wallet, 0);
+  const pass = src.reduce((s, x) => s + x.playPass, 0);
+  if (!wallet && !pass) return "";
   const card = t.reduce((s, x) => s + x.paid, 0);
-  return `\n\nTotal: ${usd(t.reduce((s, x) => s + x.total, 0))}\nPaid from your Play Pass: ${usd(wallet)}${card ? `\nPaid by card: ${usd(card)}` : ""}`;
+  return `\n\nTotal: ${usd(t.reduce((s, x) => s + x.total, 0))}${wallet ? `\nPaid from your Yalla Wallet: ${usd(wallet)}` : ""}${pass ? `\nPaid from your Play Pass: ${usd(pass)}` : ""}${card ? `\nPaid by card: ${usd(card)}` : ""}`;
 }
 
 type LineRow = Awaited<ReturnType<typeof bookingLines>>[number];
@@ -721,7 +728,7 @@ export async function cancellationVars(db: Executor, bookingId: string, itemIds:
   const rows = (await bookingLines(db, bookingId)).filter((r) => itemIds.includes(r.item.id));
   const base = await siteBase();
   const credit = refund.walletCents
-    ? `!! ${usd(refund.walletCents)} | has been returned to your Yalla Wallet. Use it toward any Yalla booking within 24 months.`
+    ? `!! ${usd(refund.walletCents)} | has been returned to your Yalla Wallet. Use it toward Camp Yalla or Yalla Happenings; returned credit doesn’t expire.`
     : `~~ ${refund.note ?? "If a refund or credit applies, we’ll confirm it separately."}`;
   return {
     reference: b.reference,
@@ -729,7 +736,7 @@ export async function cancellationVars(db: Executor, bookingId: string, itemIds:
     date: rows[0] ? fmtDate(rows[0].session.localDate) : "",
     booking_details: rows.map((r) => `• ${describeLine(r)}`).join("\n"),
     booking_summary: [...sessionBlocks(rows, { cancelled: true }), `Reference: ${b.reference}\nStatus: Cancelled`].join("\n\n"),
-    refund_note: refund.walletCents ? `${usd(refund.walletCents)} has been returned to your Yalla Wallet. Credit from a cancellation can be used toward any Yalla booking for 24 months.` : (refund.note ?? "If a refund or credit applies, we’ll confirm it separately."),
+    refund_note: refund.walletCents ? `${usd(refund.walletCents)} has been returned to your Yalla Wallet. Credit from a cancellation can be used toward Camp Yalla and Yalla Happenings, and it doesn’t expire.` : (refund.note ?? "If a refund or credit applies, we’ll confirm it separately."),
     refund_summary: credit,
     book_link: `${base}/book`,
     policy_link: `${base}/policies#cancellation-refund`,

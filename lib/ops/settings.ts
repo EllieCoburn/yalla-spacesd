@@ -63,7 +63,7 @@ export const POLICIES = {
   "booking.creditCutoffHours": {
     group: "Booking",
     label: "Cancellation credit cutoff (hours)",
-    help: "Families who cancel at least this many hours before a reservation begins get the amount paid back as Yalla Wallet credit (valid 24 months). Later cancellations and no-shows aren’t credited; staff can still add a courtesy credit for illness.",
+    help: "Families who cancel at least this many hours before a reservation begins get the amount paid back as Yalla Wallet credit (paid value: it doesn’t expire). Later cancellations and no-shows aren’t credited; staff can still add a courtesy credit for illness.",
     default: 24,
     decision: false,
   } as PolicyDef<number>,
@@ -176,24 +176,6 @@ export const POLICIES = {
     label: "Automatic waitlist offers",
     help: "When a spot opens, automatically offer it to the next eligible family (programs can override).",
     default: false,
-    decision: true,
-  } as PolicyDef<boolean>,
-  "playpass.rollover": {
-    group: "Play Passes",
-    label: "Unused Play Pass balance",
-    help: "What happens to wallet funds a family hasn’t used. Expiry is never applied automatically until Yalla has reviewed California’s rules on prepaid balances; until then every option keeps the funds.",
-    default: "keep",
-    decision: true,
-    options: [
-      { value: "keep", label: "Keep all unused funds (no expiry)" },
-      { value: "one_month_review", label: "Intended policy: roll over one month, up to one month’s allocation (shown for review only; nothing expires)" },
-    ],
-  } as PolicyDef<string>,
-  "playpass.restoreOnFamilyCancel": {
-    group: "Play Passes",
-    label: "Return Play Pass funds when a family cancels online",
-    help: "When a family cancels a booking in the portal (within the program’s cancellation window), the Play Pass part of what they paid goes back to their wallet automatically. Card payments still follow the booking refund policy.",
-    default: true,
     decision: true,
   } as PolicyDef<boolean>,
   "playpass.siblingDiscountWithWallet": {

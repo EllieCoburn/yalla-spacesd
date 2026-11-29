@@ -26,6 +26,6 @@ describe("Checkout label", () => {
     const hold = await createHold(db(), owner, { familyId: f.family.id, items: [{ sessionId: a.id, childId: f.children[0].id }, { sessionId: b.id, childId: f.children[0].id }], source: "public", acknowledgePaperwork: true });
     const label = await checkoutLabel(db(), hold.booking.id, { walletCents: 2500 });
     expect(label.name).toBe("Yalla Flex · 2 sessions");
-    expect(label.details).toContain("$25.00 applied from your Yalla Wallet");
+    expect(label.details).toContain("$25.00 paid from your Yalla Wallet");
   });
 });

@@ -293,7 +293,7 @@ export const DEFAULT_FAQS: Faq[] = [
     status: "published",
     question: "What is a Play Pass membership?",
     answer:
-      "A Play Pass is a monthly membership that adds a balance to your family’s Yalla Wallet. Your Play Pass balance works like a spending wallet: use it toward eligible Yalla experiences, share it between your children, and book whatever fits your family’s schedule.",
+      "A Play Pass is a monthly membership. Each successful monthly payment adds your tier’s purchased value to your Play Pass balance, which you can use toward Camp Yalla and Yalla Happenings (including Immersive Play), share between your children, and book whatever fits your family’s schedule. Your Play Pass balance is separate from your [Yalla Wallet](/policies#yalla-wallet), which every family has.",
   },
   {
     id: "play-pass-options",
@@ -339,8 +339,8 @@ export const DEFAULT_FAQS: Faq[] = [
     pages: { "play-pass": 4 },
     order: 60,
     status: "published",
-    question: "Do unused membership benefits roll over?",
-    answer: "Unused balance carries into the next month. We’ll always tell you ahead of time before any change to how unused balance is handled.",
+    question: "Does unused Play Pass balance roll over?",
+    answer: "Yes. Purchased Play Pass value never expires: unused balance carries forward month to month with no deadline, and it stays yours if you cancel your membership. It’s spent oldest first. See [the fine print](/policies#stored-value-fine-print).",
   },
   {
     id: "play-pass-change",
@@ -349,7 +349,7 @@ export const DEFAULT_FAQS: Faq[] = [
     order: 70,
     status: "published",
     question: "Can I change my Play Pass membership tier?",
-    answer: "Yes. You can upgrade anytime, without advance notice. Downgrades need 30 days’ notice and take effect once the notice period ends. See [upgrades, downgrades and pauses](/policies#membership-changes).",
+    answer: "Yes. You can upgrade anytime, without advance notice. A downgrade starts at your next renewal on the 1st. See [upgrades, downgrades and pauses](/policies#membership-changes).",
   },
   {
     id: "play-pass-cancel",
@@ -358,7 +358,7 @@ export const DEFAULT_FAQS: Faq[] = [
     order: 80,
     status: "published",
     question: "How do I cancel my Play Pass membership?",
-    answer: "Play Pass memberships require 30 days’ notice to cancel, submitted through your Family Portal or by email to [membership@yallaspacesd.com](mailto:membership@yallaspacesd.com). Regular billing continues through the notice period. See [canceling a membership](/policies#canceling-a-membership), including how the final payment works.",
+    answer: "Cancel online anytime in your Family Portal (My Play Pass → End my Play Pass), or by email to [membership@yallaspacesd.com](mailto:membership@yallaspacesd.com). Automatic renewal stops right away and there are no further charges; your pass stays active through the period you’ve paid for, and your Play Pass balance stays yours. See [canceling a membership](/policies#canceling-a-membership).",
   },
 
   /* ── Bookings & Happenings ── */
@@ -515,7 +515,7 @@ export const DEFAULT_FAQS: Faq[] = [
     order: 70,
     status: "published",
     question: "How do I change or cancel a reservation?",
-    answer: `Cancel through your Family Portal, by phone at 619.775.4008, or by email at [hello@yallaspacesd.com](mailto:hello@yallaspacesd.com). Cancel at least 24 hours before your reservation begins and the amount paid is returned to your family’s Yalla Wallet as a credit; no-shows aren’t eligible for credit. If your child is unwell, please let us know as soon as you can: illness and other extenuating circumstances may be exempt from the 24-hour requirement. Read our full ${POLICY_LINK}.`,
+    answer: `Cancel through your Family Portal, by phone at 619.775.4008, or by email at [hello@yallaspacesd.com](mailto:hello@yallaspacesd.com). Cancel at least 24 hours before your reservation begins and the amount paid is returned to your family’s Yalla Wallet as a credit with no expiration date; no-shows aren’t eligible for credit. If your child is unwell, please let us know as soon as you can: illness and other extenuating circumstances may be exempt from the 24-hour requirement. Read our full ${POLICY_LINK}.`,
   },
   {
     id: "multiple-children",
@@ -610,15 +610,15 @@ export const DEFAULT_FAQS: Faq[] = [
     status: "published",
     question: "What is the Yalla Wallet?",
     answer:
-      "Your Yalla Wallet keeps your family’s cancellation credits together so you can use them toward future Yalla bookings. Credits can be used for any Yalla service or experience except recurring membership dues, are nontransferable, and stay in your wallet even if you cancel your membership. When you’re signed in, your wallet is applied automatically at checkout.\n\nPlay Pass members also see their monthly Play Pass balance here. Membership benefits are kept separate from cancellation credits.",
+      "Every Yalla family has a Yalla Wallet, with or without a Play Pass. It holds credit from cancelled reservations, refunds taken as credit, corrections and compensation. You can choose to apply it at checkout for Camp Yalla and Yalla Happenings (including Immersive Play); it can’t be used for Yalla Flex or Club Yalla. Credit is nontransferable and stays in your Wallet if you cancel a membership.\n\nA Play Pass balance is a separate account: using Wallet credit doesn’t make you a member, and invoices show “Paid from Yalla Wallet” or “Paid from Play Pass” for whichever you used. See [your Yalla Wallet](/policies#yalla-wallet).",
   },
   {
     id: "wallet-credit-length",
     category: "billing",
     order: 30,
     status: "published",
-    question: "How long do Yalla Wallet credits last?",
-    answer: "Each cancellation credit is valid for 24 months from the date it’s issued. The 24-month period applies to cancellation credits, not to unused membership benefits. See [your Yalla Wallet](/policies#yalla-wallet).",
+    question: "Do Yalla Wallet credits expire?",
+    answer: "Credit that represents money you paid, including returned bookings, value returned from your Play Pass, refunds taken as credit and compensation, doesn’t expire. Only complimentary promotional credit may expire, after 24 months without using your Wallet, and its date is shown in capital letters when it’s issued and in reminders 60 and 30 days ahead. No fees, ever. See [your Yalla Wallet](/policies#yalla-wallet).",
   },
   {
     id: "cash-refunds",
@@ -626,7 +626,7 @@ export const DEFAULT_FAQS: Faq[] = [
     order: 40,
     status: "published",
     question: "Can I receive a cash refund?",
-    answer: "Yalla doesn’t provide cash refunds for family-initiated cancellations, except where required by law; the amount paid is returned to your Yalla Wallet as a credit instead. If Yalla cancels your reservation, you can choose a full refund to your original payment method or a Yalla Wallet credit plus 5%. See [if Yalla cancels or changes your reservation](/policies#yalla-cancels).",
+    answer: "Yalla doesn’t provide cash refunds for family-initiated cancellations, except where required by law (a covered balance under $15 can be redeemed for cash; see [the fine print](/policies#stored-value-fine-print)); the amount paid is returned to your Yalla Wallet as a credit instead. If Yalla cancels your reservation, you can choose a full refund to your original payment method or a Yalla Wallet credit plus 5%. See [if Yalla cancels or changes your reservation](/policies#yalla-cancels).",
   },
   {
     id: "prorated-billing",
@@ -634,7 +634,7 @@ export const DEFAULT_FAQS: Faq[] = [
     order: 50,
     status: "published",
     question: "How does prorated membership billing work?",
-    answer: `When you join a Play Pass partway through a month, your first payment and your first balance both cover just the days left in that month, and you’ll see both amounts before you confirm.\n\nWhen a Club Yalla or Play Pass membership ends partway through a month, a prorated final payment is charged on the 1st of that month. We divide your monthly fee by the number of days in that month, then multiply by the days up to and including your membership end date. See [your final payment](/policies#canceling-a-membership).`,
+    answer: `When you join a Play Pass partway through a month, your first payment and your first balance both cover just the days left in that month, and you’ll see both amounts before you confirm.\n\nWhen you cancel a Play Pass, there’s no final or prorated charge: renewal simply stops and your pass runs through the period you’ve paid for. For Club Yalla, see [canceling a membership](/policies#canceling-a-membership).`,
   },
   {
     id: "yalla-cancels",

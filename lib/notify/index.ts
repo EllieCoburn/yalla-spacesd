@@ -65,13 +65,14 @@ export type TemplateKey =
   | "cohort_drop_in"
   | "cohort_drop_in_cancelled"
   | "day_feed_message"
-  | "wallet_credit";
+  | "wallet_credit"
+  | "wallet_promo_expiry";
 
 export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: string; body: string; essential: boolean; audience: "family" | "billing" | "staff" }> = {
   playpass_welcome: {
     name: "Play Pass welcome",
     subject: "Welcome to your {{plan}} Play Pass",
-    body: "Hi {{guardian_first_name}},\n\nWelcome to Yalla Play Passes. Your {{plan}} Play Pass is active.\n\nPaid today: {{amount}}\nAdded to your Play Pass: {{added}}\nAvailable to spend: {{balance}}\n\nFrom {{next_renewal}}, your Play Pass renews on the 1st of each month: {{monthly_price}}, with {{monthly_allocation}} to spend on Yalla experiences.\n\nYour balance is applied automatically when you book eligible experiences, for any of your children. You can see your balance, upgrade, pause or give notice to cancel under My Play Pass in the Family Portal.\n\nWe can’t wait to play,\nTeam Yalla",
+    body: "Hi {{guardian_first_name}},\n\nWelcome to Yalla Play Passes. Your {{plan}} Play Pass is active.\n\nPaid today: {{amount}}\nAdded to your Play Pass: {{added}}\nAvailable to spend: {{balance}}\n\nFrom {{next_renewal}}, your Play Pass renews on the 1st of each month: {{monthly_price}}, with {{monthly_allocation}} to spend on Yalla experiences.\n\nYou can apply your Play Pass balance at checkout for Camp Yalla and Yalla Happenings (including Immersive Play), for any of your children. Play Pass balance you’ve paid for never expires, even if you cancel, and it’s separate from your Yalla Wallet.\n\n**Automatic renewal terms:** your Play Pass renews automatically on the 1st of each month at {{monthly_price}} until you cancel. Cancel anytime online under My Play Pass in the Family Portal: renewal stops right away, with no further charges, and your pass stays active through the period you’ve paid for. Please keep this email for your records.\n\nWe can’t wait to play,\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
@@ -134,7 +135,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   yalla_cancellation: {
     name: "Yalla cancelled a reservation",
     subject: "We’ve had to cancel your reservation. Choose how you’d like your {{amount}} back",
-    body: "Hi {{guardian_first_name}},\n\nWe’re sorry: we’ve had to cancel the following reservation.\n\n{{booking_details}}\nReason: {{reason}}\n\nYou paid {{amount}}. Please choose how you’d like it back in your Family Portal, under Yalla Wallet:\n\n- Yalla Wallet credit of {{credit_amount}} (the full amount plus {{bonus_percent}}% as a thank-you for your flexibility), usable on any Yalla booking for 24 months, or\n- A full refund of {{amount}} to your original payment method. We process refunds within 7 business days; when the funds appear depends on your bank or card issuer.\n\nThank you for understanding,\nTeam Yalla",
+    body: "Hi {{guardian_first_name}},\n\nWe’re sorry: we’ve had to cancel the following reservation.\n\n{{booking_details}}\nReason: {{reason}}\n\nYou paid {{amount}}. Please choose how you’d like it back in your Family Portal, under Yalla Wallet:\n\n- Yalla Wallet credit of {{credit_amount}} (the full amount plus {{bonus_percent}}% as a thank-you for your flexibility), usable toward Camp Yalla and Yalla Happenings, with no expiration date, or\n- A full refund of {{amount}} to your original payment method. We process refunds within 7 business days; when the funds appear depends on your bank or card issuer.\n\nThank you for understanding,\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
@@ -169,7 +170,14 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   wallet_credit: {
     name: "Money added to the Yalla Wallet (to families)",
     subject: "${{credit_amount}} was added to your Yalla Wallet",
-    body: "Hi {{parent_first_name}},\n\nWe added ${{credit_amount}} to your Yalla Wallet. It’s available to use at checkout the next time you book.\n\n**Why we added this credit**\n\n{{credit_reason}}\n\n**Your available wallet balance** · ${{wallet_balance}}\n\nWhen you’re signed in to your Family Portal, your wallet balance is applied automatically at checkout.\n\n{{link}}\n\nSee you at Yalla!\nTeam Yalla",
+    body: "Hi {{parent_first_name}},\n\nWe added ${{credit_amount}} to your Yalla Wallet. It’s available to use at checkout the next time you book.\n\n**Why we added this credit**\n\n{{credit_reason}}\n\n**How you can use it**\n\n{{credit_terms}}\n\n**Your available wallet balance** · ${{wallet_balance}}\n\nWhen you’re signed in to your Family Portal, you can choose to apply your wallet balance at checkout.\n\n{{link}}\n\nSee you at Yalla!\nTeam Yalla",
+    essential: true,
+    audience: "family",
+  },
+  wallet_promo_expiry: {
+    name: "Promotional Yalla Wallet credit is expiring (to families)",
+    subject: "Use your Yalla Wallet: ${{promo_amount}} in promotional credit expires {{expires_on}}",
+    body: "Hi {{parent_first_name}},\n\nA friendly reminder: ${{promo_amount}} of promotional credit in your Yalla Wallet is set to expire on {{expires_on}} ({{days_left}}).\n\n|| ${{promo_amount}} OF PROMOTIONAL CREDIT EXPIRES ON {{expires_on_caps}} UNLESS YOUR YALLA WALLET IS USED BEFORE THEN.\n\nThis credit expires only because your Yalla Wallet hasn’t been used on a booking for 24 months. Book a Camp Yalla day or a Yalla Happening (including Immersive Play) and choose to apply your Yalla Wallet at checkout: using it moves the date for your remaining promotional credit to 24 months later.\n\n{{other_balance_note}}\n\n{{link}}\n\nSee you at Yalla!\nTeam Yalla",
     essential: true,
     audience: "family",
   },
@@ -583,7 +591,8 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   camp_welcome: ["guardian_first_name", "when", "camp_letter", "camp_details"],
   flex_thank_you: ["guardian_first_name", "child_names", "coupon_code", "coupon_link", "book_link"],
   day_feed_message: ["guardian_first_name", "child_name", "author_name", "message", "link"],
-  wallet_credit: ["parent_first_name", "credit_amount", "credit_reason", "wallet_balance", "link"],
+  wallet_credit: ["parent_first_name", "credit_amount", "credit_reason", "credit_terms", "wallet_balance", "link"],
+  wallet_promo_expiry: ["parent_first_name", "promo_amount", "expires_on", "expires_on_caps", "days_left", "other_balance_note", "link"],
   cohort_drop_in: ["team", "cohort", "child_name", "when", "details", "link"],
   cohort_drop_in_cancelled: ["team", "cohort", "child_name", "when", "details", "link"],
   application_received: ["name", "details", "explore"],
@@ -594,8 +603,14 @@ const SAMPLE_CAMPER: CampChild = { childId: "sample", name: "Ava", group: CAMP_G
 const SAMPLE_CHILD: WelcomeChild = { childId: "sample", name: "Ava", cohort: FLEX_GROUPS[3], half: false, arrives: "8:30am", pickup: "4:30pm" };
 
 export const SAMPLE_VARIABLES: Record<string, string> = {
+  credit_terms: "Use it toward Camp Yalla and Yalla Happenings (including Immersive Play). This credit doesn’t expire.",
+  promo_amount: "60.00",
+  expires_on: "January 27, 2027",
+  expires_on_caps: "JANUARY 27, 2027",
+  days_left: "in 60 days",
+  other_balance_note: "The rest of your Yalla Wallet ($140) is not promotional credit and doesn’t expire.",
   booking_summary: ">> Camp Yalla · 4 – 6 years\nWednesday, November 25, 2026 · 9:00am–3:00pm\n\nWho’s coming: Robin Sample\nExtras: Early Bird (8:00 – 9:00am)\n\nTotal: $180.00\nPaid by card: $180.00\n\nWhere: Yalla Bankers Hill\nReference: YL-SAMPLE",
-  refund_summary: "!! $180.00 | has been returned to your Yalla Wallet. Use it toward any Yalla booking within 24 months.",
+  refund_summary: "!! $180.00 | has been returned to your Yalla Wallet. Use it toward Camp Yalla or Yalla Happenings; returned credit doesn’t expire.",
   book_link: "https://www.yallaspacesd.com/book",
   policy_link: "https://www.yallaspacesd.com/policies#cancellation-refund",
   purchase_summary: "Your booking is confirmed",

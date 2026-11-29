@@ -52,7 +52,7 @@ export function ConfirmPass({ tier, terms, label }: { tier: string; terms: strin
       </ul>
       <label className="mt-6 flex cursor-pointer items-start gap-3 text-[0.92rem]">
         <input type="checkbox" name="accept" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--color-blue)]" />
-        <span>I agree to these monthly billing terms and authorize Yalla to charge my saved card on the 1st of each month until my membership ends (30 days’ notice to cancel).</span>
+        <span>I agree to these automatic renewal terms and authorize Yalla to charge my saved card on the 1st of each month until I cancel. I can cancel online anytime, and renewal stops right away.</span>
       </label>
       <div className="mt-6">
         <Submit pending="Opening secure payment…" disabled={!ok}>
@@ -158,7 +158,7 @@ export function GuestPass({ tier, terms, label }: { tier: string; terms: string[
         </ul>
         <label className="mt-6 flex cursor-pointer items-start gap-3 text-[0.92rem]">
           <input type="checkbox" name="accept" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--color-blue)]" />
-          <span>I agree to these monthly billing terms and authorize Yalla to charge my saved card on the 1st of each month until my membership ends (30 days’ notice to cancel).</span>
+          <span>I agree to these automatic renewal terms and authorize Yalla to charge my saved card on the 1st of each month until I cancel. I can cancel online anytime, and renewal stops right away.</span>
         </label>
       </div>
       <Submit pending="Opening secure payment…" disabled={!ok}>
@@ -208,7 +208,7 @@ export function ChangePlanForm({ options, current }: { options: TierOption[]; cu
       {chosen && chosen.tier !== current ? <p className="mt-3 text-[0.85rem] text-ink-soft">{chosen.detail}</p> : null}
       <div className="mt-4">
         <Submit pending="Saving…" variant="outline" disabled={tier === current}>
-          {chosen?.kind === "upgrade" ? "Upgrade now" : chosen?.kind === "downgrade" ? "Give notice to downgrade" : "Save"}
+          {chosen?.kind === "upgrade" ? "Upgrade now" : chosen?.kind === "downgrade" ? "Downgrade at next renewal" : "Save"}
         </Submit>
       </div>
       <Note state={state} />

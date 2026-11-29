@@ -58,7 +58,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
           detail: up
             ? `Upgrades right away: ${usd(up.chargeCents)} now for the rest of this month, and ${usd(up.allocationCents)} more to spend. ${usd(p.priceCents)} a month from the 1st.`
             : down
-              ? `With 30 days’ notice, ${p.name} starts ${fmtDate(down.startsOn, "MMMM d")}: ${usd(p.priceCents)} a month with ${usd(p.allocationCents)} to spend.`
+              ? `${p.name} starts at your next renewal, ${fmtDate(down.startsOn, "MMMM d")}: ${usd(p.priceCents)} a month with ${usd(p.allocationCents)} to spend.`
               : "",
         } satisfies TierOption;
       })
@@ -85,9 +85,10 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
           <p className="display mt-3 text-[2rem]">{plan && live ? `${plan.name} Membership` : sub?.status === "pending" ? "Setting up your pass" : "No active pass"}</p>
           <p className="mt-6 text-[0.8rem] tracking-[0.12em] text-ink-soft uppercase">Play Pass balance</p>
           <p className="display text-[clamp(2.6rem,2rem+2vw,3.6rem)]">{usd(wallet.passCents)}</p>
+          <p className="text-[0.85rem] text-ink-soft">Purchased value: it never expires and stays yours if you cancel. For Camp Yalla and Yalla Happenings.</p>
           {wallet.creditCents ? (
             <p className="text-[0.85rem] text-ink-soft">
-              Plus {usd(wallet.creditCents)} in Yalla credits.{" "}
+              Your Yalla Wallet is separate: {usd(wallet.creditCents)}.{" "}
               <Link href="/portal/wallet" className="underline underline-offset-4 hover:text-blue">
                 See your Yalla Wallet
               </Link>
@@ -149,14 +150,14 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               {sub!.pauseStartsOn && sub!.resumeOn ? (
                 <div className="flex flex-wrap items-center justify-between gap-4 border border-line bg-paper p-5 text-[0.92rem]">
                   <p className="max-w-xl">
-                    Paused {fmtDate(sub!.pauseStartsOn, "MMMM d")} through {fmtDate(addDaysISO(sub!.resumeOn, -1), "MMMM d")}. It reactivates on {fmtDate(sub!.resumeOn, "MMMM d")}, when the rest of that month is charged. To end instead of reactivating, give notice by {fmtDate(addDaysISO(sub!.resumeOn, -30), "MMMM d")}.
+                    Paused {fmtDate(sub!.pauseStartsOn, "MMMM d")} through {fmtDate(addDaysISO(sub!.resumeOn, -1), "MMMM d")}. It reactivates on {fmtDate(sub!.resumeOn, "MMMM d")}, when the rest of that month is charged. To end it instead, cancel below anytime before then and it won’t reactivate.
                   </p>
                   {!pausedNow ? <PassButton kind="undoPause" label="Cancel the pause" /> : null}
                 </div>
               ) : null}
               {nextPlan && sub!.downgradeEffectiveOn ? (
                 <p className="border border-line bg-paper p-5 text-[0.92rem]">
-                  Changing to {nextPlan.name} after your 30 days’ notice ({usd(nextPlan.priceCents)} a month from the first renewal on or after {fmtDate(sub!.downgradeEffectiveOn, "MMMM d")}). Choose {plan!.name} below to keep your current pass.
+                  Changing to {nextPlan.name} at your next renewal ({usd(nextPlan.priceCents)} a month from the first renewal on or after {fmtDate(sub!.downgradeEffectiveOn, "MMMM d")}). Choose {plan!.name} below to keep your current pass.
                 </p>
               ) : null}
             </div>
@@ -164,7 +165,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
           <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
             <div>
               <p className="display text-[1.4rem]">Change your pass</p>
-              <p className="mt-1 text-[0.85rem] text-ink-soft">Upgrade anytime, right away. Downgrades need 30 days’ notice.</p>
+              <p className="mt-1 text-[0.85rem] text-ink-soft">Upgrade anytime, right away. Downgrades start at your next renewal.</p>
               <div className="mt-5">
                 <ChangePlanForm current={plan!.tier} options={tierOptions} />
               </div>
@@ -177,17 +178,16 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
             <div>
               <p className="display text-[1.4rem]">Cancel</p>
               <p className="mt-1 text-[0.85rem] text-ink-soft">
-                With 30 days’ notice, your Play Pass ends {fmtDate(opts.cancel.endOn, "MMMM d")}
-                {opts.cancel.final ? ` with a prorated final payment of ${usd(opts.cancel.final.chargeCents)}` : ""}. Your balance stays in your wallet.
+                Cancel online anytime. Automatic renewal stops right away, with no further charges; your Play Pass stays active through {fmtDate(opts.cancel.endOn, "MMMM d")}. Your Play Pass balance stays yours and doesn’t expire.
               </p>
               <div className="mt-5">
                 {sub!.cancelEffectiveOn ? (
-                  <p className="text-[0.85rem] text-ink-soft">Notice received.</p>
+                  <p className="text-[0.85rem] text-ink-soft">Cancelled{sub!.cancelRequestedAt ? ` on ${fmtDate(sub!.cancelRequestedAt.toISOString().slice(0, 10), "MMMM d")}` : ""}. Active through {fmtDate(sub!.cancelEffectiveOn, "MMMM d")}; no further charges.</p>
                 ) : (
                   <PassButton
                     kind="cancel"
-                    label="Give 30 days’ notice"
-                    confirmText={`Cancel your Play Pass? It stays active until ${fmtDate(opts.cancel.endOn, "MMMM d")}, and regular billing continues until then${opts.cancel.final ? `, with a final prorated payment of ${usd(opts.cancel.final.chargeCents)}` : ""}.`}
+                    label="End my Play Pass"
+                    confirmText={`End your Play Pass? Automatic renewal stops now and you won’t be charged again. It stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}, and your Play Pass balance stays yours.`}
                   />
                 )}
               </div>

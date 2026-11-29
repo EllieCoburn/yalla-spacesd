@@ -1,5 +1,6 @@
+import { CreditFields } from "@/components/admin/wallet/CreditFields";
 import Link from "next/link";
-import { ActionForm, MoneyField, SelectField, TextArea } from "@/components/admin/forms";
+import { ActionForm, SelectField } from "@/components/admin/forms";
 import { Card, Empty, Money, PageHeader, Table } from "@/components/admin/ui";
 import { creditLedger, familyOptions } from "@/lib/admin/queries/billing";
 import { requirePermission } from "@/lib/auth/session";
@@ -18,7 +19,7 @@ export default async function CreditsPage() {
     <>
       <PageHeader
         title="Credit"
-        subtitle="Give a family Yalla Wallet credit for any reason. It shows in their Family Portal and is used at checkout, like cancellation credit. You can also add it from the family’s page."
+        subtitle="Give a family Yalla Wallet credit, classified by what it is. It shows in their Family Portal and they can apply it at checkout for Camp Yalla and Yalla Happenings. You can also add it from the family’s page."
       />
       <div className="grid gap-6 xl:grid-cols-[1fr_1.4fr]">
         <div className="space-y-6">
@@ -26,10 +27,9 @@ export default async function CreditsPage() {
             <Card title="Add Yalla Wallet credit">
               <ActionForm action={courtesyCreditAction} submit={{ label: "Add to their wallet" }} resetOnSuccess confirm={{ title: "Add this credit to their Yalla Wallet?", body: "They’ll see it in their Family Portal with your reason.", confirmLabel: "Add credit" }}>
                 <SelectField name="familyId" label="Family" required options={[{ value: "", label: "Choose a family…" }, ...fams.map((f) => ({ value: f.id, label: f.name }))]} />
-                <MoneyField name="amount" label="Amount" required />
-                <TextArea name="note" label="Reason shared with the family" required rows={4} hint="Emailed to the family exactly as you write it, with your line breaks." />
+                <CreditFields />
               </ActionForm>
-              <p className="mt-2 text-[0.75rem] text-ink-soft">Valid 24 months.</p>
+              <p className="mt-2 text-[0.75rem] text-ink-soft">Wallet credit can be used for Camp Yalla and Yalla Happenings. Only a classified complimentary promotion can expire.</p>
             </Card>
           ) : null}
           <p className="text-[0.8rem] text-ink-soft">Below: older account credit, from before the Yalla Wallet. It’s applied by staff from an invoice and doesn’t show in families’ wallets.</p>

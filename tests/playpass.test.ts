@@ -59,7 +59,8 @@ async function join(f: Awaited<ReturnType<typeof family>>, tier = "gather") {
 
 /** Give a family an exact balance with a documented adjustment (keeps tests independent of today's date). */
 async function fund(familyId: string, cents: number) {
-  await adjustWallet(db(), owner, { familyId, amountCents: cents, note: "Test funding", idempotencyKey: `fund-${familyId}-${cents}-${Math.random()}` });
+  // Play Pass value (a documented paid-value correction stands in for a membership payment here).
+  await adjustWallet(db(), owner, { familyId, amountCents: cents, note: "Test funding", idempotencyKey: `fund-${familyId}-${cents}-${Math.random()}`, account: "play_pass" });
 }
 
 async function eligibleProgram(overrides: Partial<typeof s.programs.$inferInsert> = {}) {
@@ -232,7 +233,7 @@ describe("Play Pass in booking checkout", () => {
     expect(r.card).toBeNull();
     expect(await bookingStatus(r.booking.id)).toBe("confirmed");
     const t = await totals(r.invoice.id);
-    expect(t).toMatchObject({ total: 6500, walletApplied: 6500, balance: 0 });
+    expect(t).toMatchObject({ total: 6500, playPassApplied: 6500, walletApplied: 0, balance: 0 });
     expect(await walletSummary(db(), f.family.id)).toMatchObject({ balanceCents: 13500, reservedCents: 0, availableCents: 13500 });
   });
 
@@ -247,7 +248,7 @@ describe("Play Pass in booking checkout", () => {
     expect(await walletSummary(db(), f.family.id)).toMatchObject({ balanceCents: 4000, reservedCents: 4000, availableCents: 0 });
     await processEvent(db(), "test", { id: evtId(), type: "payment.succeeded", checkoutRef: r.card!.checkoutRef!, providerRef: "pi_p", amountCents: 2500 });
     expect(await bookingStatus(r.booking.id)).toBe("confirmed");
-    expect(await totals(r.invoice.id)).toMatchObject({ total: 6500, paid: 2500, walletApplied: 4000, balance: 0 });
+    expect(await totals(r.invoice.id)).toMatchObject({ total: 6500, paid: 2500, playPassApplied: 4000, walletApplied: 0, balance: 0 });
     expect(await walletSummary(db(), f.family.id)).toMatchObject({ balanceCents: 0, reservedCents: 0, availableCents: 0 });
   });
 
@@ -294,7 +295,7 @@ describe("Play Pass in booking checkout", () => {
     expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
   });
 
-  it("12 · a family's online cancellation returns the Play Pass funds", async () => {
+  it("12 · a family's online cancellation returns Play Pass-funded value to the Yalla Wallet, not to Play Pass", async () => {
     const p = await eligibleProgram();
     const sess = await session(p.id, { capacity: 4 }, 10);
     const f = await family("Undo");
@@ -303,9 +304,12 @@ describe("Play Pass in booking checkout", () => {
     expect((await walletSummary(db(), f.family.id)).balanceCents).toBe(0);
     const [item] = await db().select().from(s.bookingItems).where(eq(s.bookingItems.bookingId, r.booking.id));
     await familyCancelItem(db(), guardianCtx(f), item.id);
-    expect((await walletSummary(db(), f.family.id)).balanceCents).toBe(6500);
-    const refunds = await db().select().from(s.walletEntries).where(and(eq(s.walletEntries.familyId, f.family.id), eq(s.walletEntries.kind, "booking_refund")));
-    expect(refunds).toHaveLength(1);
+    expect(await walletSummary(db(), f.family.id)).toMatchObject({ balanceCents: 6500, passCents: 0, creditCents: 6500 });
+    // One paid Wallet credit, linked to the Play Pass payment it came from; no Play Pass value restored.
+    const credits = await db().select().from(s.walletAllocations).where(and(eq(s.walletAllocations.familyId, f.family.id), eq(s.walletAllocations.source, "play_pass_return")));
+    expect(credits).toHaveLength(1);
+    expect(credits[0]).toMatchObject({ account: "wallet", amountCents: 6500, paidOrigin: true, expiryPolicy: "none", expiresOn: null });
+    expect(await db().select().from(s.walletEntries).where(and(eq(s.walletEntries.familyId, f.family.id), eq(s.walletEntries.kind, "booking_refund")))).toHaveLength(0);
     // Nothing is owed on the cancelled booking.
     expect((await totals(r.invoice.id)).balance).toBe(0);
   });
@@ -319,12 +323,12 @@ describe("Play Pass in booking checkout", () => {
     expect((await walletSummary(db(), f.family.id)).balanceCents).toBe(1500);
     await expect(adjustWallet(db(), owner, { familyId: f.family.id, amountCents: -5000, note: "Too much", idempotencyKey: "adj-3" })).rejects.toThrow(/available to remove/);
     await expect(adjustWallet(db(), owner, { familyId: f.family.id, amountCents: 500, note: " ", idempotencyKey: "adj-4" })).rejects.toThrow(/why/);
-    const log = await db().select().from(s.auditLog).where(eq(s.auditLog.action, "playpass.wallet_adjusted"));
+    const log = await db().select().from(s.auditLog).where(eq(s.auditLog.action, "wallet.adjusted"));
     expect(log).toHaveLength(2);
   });
 
-  it("16 · an ineligible program can't use Play Pass funds", async () => {
-    const p = await program({ kind: "camp", priceCents: 16000 });
+  it("16 · an ineligible program (Yalla Flex) can't use Play Pass funds", async () => {
+    const p = await program({ kind: "drop_in", priceCents: 16000 });
     const sess = await session(p.id, { capacity: 4 });
     const f = await family("Camp");
     await fund(f.family.id, 27000);
@@ -394,7 +398,9 @@ describe("Play Pass administration", () => {
     const sub = await join(f, "gather");
     const p = await eligibleProgram();
     const sess = await session(p.id, { capacity: 4 });
-    await book(f.family.id, [{ sessionId: sess.id, childId: f.children[0].id }]);
+    const b = await book(f.family.id, [{ sessionId: sess.id, childId: f.children[0].id }]);
+    // Near the end of a month the prorated first balance doesn't cover the session: finish the card part too.
+    if (b.card) await processEvent(db(), "test", { id: evtId(), type: "payment.succeeded", checkoutRef: b.card.checkoutRef!, providerRef: "pi_report", amountCents: b.card.amountCents });
     const r = await financialReport(db());
     expect(r.membershipCashCents).toBe(sub.initialChargeCents);
     expect(r.allocatedCents).toBe(sub.initialAllocationCents);

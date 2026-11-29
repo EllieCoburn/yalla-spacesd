@@ -18,7 +18,7 @@ import { activeProvider } from "@/lib/payments/provider";
 import { invoiceStatusPath } from "@/lib/links";
 import { ageInMonths, fmtDate, fmtTime } from "@/lib/time";
 import { createInvoice, invoiceTotals, usd } from "./billing";
-import { payInvoiceFromWallet, walletSummary } from "@/lib/playpass/wallet";
+import { balancePreview, payInvoiceFromWallet } from "@/lib/playpass/wallet";
 
 export type ExtraOffer = { key: string; label: string; time: string; priceCents: number; perFamily: boolean; prompt?: string; note?: string };
 export type DayExtras = {
@@ -131,8 +131,9 @@ export async function startExtrasCheckout(db: DB, actor: Actor, input: { familyI
   });
   await db.insert(bookingExtras).values(lines.map((l) => ({ bookingItemId: l.bookingItemId, addonKey: l.key, priceCents: l.unitCents, invoiceId: inv.id })));
   let t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
-  // Their Yalla Wallet pays when it covers everything: the extras are added straight away, no card.
-  if (t.balance > 0 && (await walletSummary(db, input.familyId)).creditCents >= t.balance) {
+  // Their balances pay when they cover everything (eligible programs only): the extras are added straight away, no card.
+  const cover = t.balance > 0 ? await balancePreview(db, input.familyId, inv.id, t.balance) : null;
+  if (cover && cover.wallet + cover.playPass >= t.balance) {
     await payInvoiceFromWallet(db, actor, { invoiceId: inv.id, idempotencyKey: `extras:${inv.id}` });
     await applyPaidExtras(db, inv.id);
     t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;

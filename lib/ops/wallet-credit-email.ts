@@ -16,10 +16,12 @@
  */
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { DB } from "@/lib/db";
-import { guardians, messages, walletCreditNotices } from "@/lib/db/schema";
+import { guardians, messages, walletAllocations, walletCreditNotices, walletExpiryReminders } from "@/lib/db/schema";
 import { notifyFamily } from "@/lib/notify";
 import { verbatim } from "@/lib/notify/html";
-import { issueCredit, walletSummary } from "@/lib/playpass/wallet";
+import { daysUntil, issueCredit, PROMO_POLICY, promoDeadlines, usd, walletSummary, type WalletSource } from "@/lib/playpass/wallet";
+import { ELIGIBLE_LABEL } from "@/lib/booking/balance-eligibility";
+import { fmtDate, todayLA } from "@/lib/time";
 import { recordWalletCredit } from "@/lib/playpass/credit-notice";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 
@@ -30,22 +32,46 @@ const amount = (cents: number) => (cents / 100).toLocaleString("en-US", { minimu
 
 export { recordWalletCredit } from "@/lib/playpass/credit-notice";
 
+export { STAFF_CREDIT_SOURCES } from "@/lib/playpass/credit-sources";
+import { STAFF_CREDIT_SOURCES } from "@/lib/playpass/credit-sources";
+
 /**
- * Staff giving a family Yalla Wallet credit, for any reason (valid 24 months). The reason is required and
- * is emailed to the family exactly as written. A resubmitted form has the same key: no second credit or email.
+ * Staff giving a family Yalla Wallet credit. The staff member chooses what it is: compensation, a paid-value
+ * correction or a refund taken as credit (none of which expire), or a genuinely complimentary promotion (which
+ * needs an approval basis and the shown expiry disclosure, and then expires after 24 months without Wallet use).
+ * The reason is required and is emailed to the family exactly as written. A resubmitted form has the same key:
+ * no second credit or email.
  */
-export async function giveWalletCredit(db: DB, actor: Actor, input: { familyId: string; amountCents: number; reason: string; idempotencyKey: string }) {
+export async function giveWalletCredit(
+  db: DB,
+  actor: Actor,
+  input: { familyId: string; amountCents: number; reason: string; idempotencyKey: string; source?: WalletSource; promoBasis?: string; disclosureShown?: boolean },
+) {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new OpsError("invalid", "Enter the credit amount.");
   const reason = input.reason.replace(/\r/g, "").trim();
   if (!reason) throw new OpsError("invalid", "Enter the reason shared with the family. It’s in the email they get.");
+  const source = input.source ?? "compensation";
+  if (!STAFF_CREDIT_SOURCES.some((x) => x.value === source)) throw new OpsError("invalid", "Choose what this credit is.");
+  if (source === "promotional") {
+    if (!input.promoBasis?.trim()) throw new OpsError("invalid", "Enter the approval basis for this promotional credit (the promotion or campaign it belongs to).");
+    if (!input.disclosureShown) throw new OpsError("invalid", "Confirm the family is shown the expiry disclosure, or choose a classification that doesn’t expire.");
+  }
   const key = `courtesy:${input.idempotencyKey}`;
   const added = await db.transaction(async (tx) => {
-    const a = await issueCredit(tx, { familyId: input.familyId, amountCents: input.amountCents, sourceRef: key, note: reason, createdBy: actor.name });
+    const a = await issueCredit(tx, {
+      familyId: input.familyId,
+      amountCents: input.amountCents,
+      sourceRef: key,
+      note: reason,
+      createdBy: actor.name,
+      source,
+      promo: source === "promotional" ? { basis: input.promoBasis!.trim(), approvedBy: actor.name } : null,
+    });
     // Same transaction: the email is recorded only if the credit is saved.
     if (a) await recordWalletCredit(tx, { familyId: input.familyId, transactionKey: key, amountCents: input.amountCents, reason });
     return a;
   });
-  if (added) await audit(db, actor, { action: "billing.courtesy_credit", entityType: "family", entityId: input.familyId, summary: `Courtesy credit of $${(input.amountCents / 100).toFixed(2)}: ${reason}` });
+  if (added) await audit(db, actor, { action: "billing.courtesy_credit", entityType: "family", entityId: input.familyId, summary: `Yalla Wallet credit of $${(input.amountCents / 100).toFixed(2)} (${STAFF_CREDIT_SOURCES.find((x) => x.value === source)!.label}${source === "promotional" ? `, basis: ${input.promoBasis!.trim()}, expires ${added.expiresOn}` : ""}): ${reason}` });
   return added;
 }
 
@@ -56,8 +82,13 @@ export async function sendWalletCreditEmails(db: DB, opts: { baseUrl: string; no
   const claimed = await db
     .update(walletCreditNotices)
     .set({ claimedAt: now, attempts: sql`${walletCreditNotices.attempts} + 1` })
+    // The claim conditions are repeated on the row itself: Postgres re-checks them after waiting for a concurrent
+    // claim, so two runs at once can't both claim (and send) the same notice.
     .where(
-      inArray(
+      and(
+        isNull(walletCreditNotices.sentAt),
+        or(isNull(walletCreditNotices.claimedAt), lt(walletCreditNotices.claimedAt, new Date(now.getTime() - CLAIM_MS))),
+        inArray(
         walletCreditNotices.id,
         db
           .select({ id: walletCreditNotices.id })
@@ -71,6 +102,7 @@ export async function sendWalletCreditEmails(db: DB, opts: { baseUrl: string; no
           )
           .orderBy(asc(walletCreditNotices.createdAt))
           .limit(opts.limit ?? 25),
+        ),
       ),
     )
     .returning();
@@ -84,7 +116,8 @@ export async function sendWalletCreditEmails(db: DB, opts: { baseUrl: string; no
         .orderBy(sql`${guardians.isPrimary} desc`, asc(guardians.createdAt))
         .limit(1);
       if (!primary) throw new Error("No guardian on file");
-      const balance = (await walletSummary(db, n.familyId)).availableCents;
+      const balance = (await walletSummary(db, n.familyId)).creditCents;
+      const terms = await creditTerms(db, n.transactionKey);
       const [messageId] = await notifyFamily(db, {
         key: "wallet_credit",
         familyId: n.familyId,
@@ -93,6 +126,7 @@ export async function sendWalletCreditEmails(db: DB, opts: { baseUrl: string; no
           parent_first_name: primary.firstName,
           credit_amount: amount(n.amountCents),
           credit_reason: verbatim(n.reason),
+          credit_terms: terms,
           wallet_balance: amount(balance),
           link: `${opts.baseUrl}/portal/wallet`,
         },
@@ -155,4 +189,69 @@ export async function flushWalletCreditEmails(db: DB, baseUrl: string) {
   } catch (e) {
     console.error("[wallet credit email flush failed]", (e as Error).message?.slice(0, 160));
   }
+}
+
+/** The family-facing terms for a credit: where it can be used and, only for promotional credit, its deadline. */
+async function creditTerms(db: DB, transactionKey: string) {
+  const [g] = await db.select().from(walletAllocations).where(eq(walletAllocations.sourceRef, transactionKey));
+  const use = `Use it toward ${ELIGIBLE_LABEL}.`;
+  if (g && g.expiryPolicy === PROMO_POLICY && g.expiresOn) {
+    const d = fmtDate(g.expiresOn, "MMMM d, yyyy");
+    return `${use}\n\n${verbatim(`THIS PROMOTIONAL CREDIT EXPIRES ON ${d.toUpperCase()} IF YOUR YALLA WALLET IS NOT USED BEFORE THEN.`)}\n\nIt expires only after 24 months without using your Yalla Wallet on a booking; each time you use it, the date moves to 24 months later.`;
+  }
+  return `${use} This credit doesn’t expire.`;
+}
+
+const THRESHOLDS = [60, 30];
+
+/**
+ * 60- and 30-day reminders about promotional Wallet credit that can expire (daily job). Facts are worked out at
+ * send time: the amount still left and the current deadline. Sent once per family, deadline and threshold; a
+ * deadline that moved later (the Wallet was used) gets its own reminders when they fall due. Nothing is sent for
+ * paid, spent or non-expiring credit, and only the promotional amount is named.
+ */
+export async function sendPromoExpiryReminders(db: DB, opts: { baseUrl: string; today?: string }) {
+  const today = opts.today ?? todayLA();
+  const rows = await promoDeadlines(db, today, Math.max(...THRESHOLDS));
+  const families = [...new Set(rows.map((r) => r.a.familyId))];
+  let sent = 0;
+  for (const familyId of families) {
+    const w = await walletSummary(db, familyId, today);
+    for (const { expiresOn, cents } of w.promoExpiries) {
+      const days = daysUntil(expiresOn, today);
+      // The tightest threshold reached (30 before 60). A window already passed isn't sent late.
+      const threshold = THRESHOLDS.filter((t) => days <= t).sort((a, b) => a - b)[0];
+      if (threshold == null || cents <= 0) continue;
+      const [claim] = await db.insert(walletExpiryReminders).values({ familyId, expiresOn, thresholdDays: threshold, amountCents: cents }).onConflictDoNothing().returning();
+      if (!claim) continue;
+      const [primary] = await db.select().from(guardians).where(eq(guardians.familyId, familyId)).orderBy(sql`${guardians.isPrimary} desc`, asc(guardians.createdAt)).limit(1);
+      if (!primary) continue;
+      const other = w.creditCents - cents;
+      const d = fmtDate(expiresOn, "MMMM d, yyyy");
+      const [messageId] = await notifyFamily(db, {
+        key: "wallet_promo_expiry",
+        familyId,
+        guardianIds: [primary.id],
+        vars: {
+          parent_first_name: primary.firstName,
+          promo_amount: amount(cents),
+          expires_on: d,
+          expires_on_caps: d.toUpperCase(),
+          days_left: countdown(expiresOn, today) === "expires today" ? "it expires today" : `in ${countdown(expiresOn, today)}`,
+          other_balance_note: other > 0 ? `The rest of your Yalla Wallet (${usd(other)}) is not promotional credit and doesn’t expire.` : "",
+          link: `${opts.baseUrl}/portal/wallet`,
+        },
+        related: { type: "wallet_expiry", id: claim.id },
+      });
+      await db.update(walletExpiryReminders).set({ messageId: messageId ?? null, sentAt: new Date() }).where(eq(walletExpiryReminders.id, claim.id));
+      sent++;
+    }
+  }
+  return sent;
+}
+
+/** The countdown wording for a deadline: "expires today", "1 day", "42 days". */
+export function countdown(expiresOn: string, today = todayLA()) {
+  const d = daysUntil(expiresOn, today);
+  return d <= 0 ? "expires today" : `${d} ${d === 1 ? "day" : "days"}`;
 }

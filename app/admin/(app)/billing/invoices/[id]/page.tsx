@@ -16,7 +16,7 @@ export const metadata = { title: "Invoice" };
 
 const kindLabel: Record<string, string> = { charge: "Charge", discount: "Discount", fee: "Fee", tax: "Tax", adjustment: "Adjustment" };
 const methodLabel = (m: string, provider: string) =>
-  m === "card" ? `Card · ${provider === "test" ? "test checkout" : provider}` : m === "wallet" ? "Yalla Wallet" : m === "credit" ? "Account credit" : m === "offline_cash" ? "Cash" : m === "offline_check" ? "Check" : "Other offline";
+  m === "card" ? `Card · ${provider === "test" ? "test checkout" : provider}` : m === "wallet" ? "Paid from Yalla Wallet" : m === "play_pass" ? "Paid from Play Pass" : m === "credit" ? "Account credit" : m === "offline_cash" ? "Cash" : m === "offline_check" ? "Check" : "Other offline";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const staff = await requirePermission("billing.view");
@@ -131,7 +131,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                       </div>
                       {refund && p.status === "succeeded" && refundable > 0 ? (
                         <Disclosure label={`Refund this payment (up to $${(refundable / 100).toFixed(2)})`}>
-                          <RefundForm paymentId={p.id} maxCents={refundable} label={p.method === "wallet" ? "Yalla Wallet" : methodLabel(p.method, p.provider).toLowerCase()} />
+                          <RefundForm paymentId={p.id} maxCents={refundable} label={p.method === "wallet" ? "Yalla Wallet (returned to the Wallet)" : p.method === "play_pass" ? "Play Pass (returned to the Yalla Wallet as credit)" : methodLabel(p.method, p.provider).toLowerCase()} />
                         </Disclosure>
                       ) : null}
                     </li>
@@ -196,17 +196,25 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                   <Money cents={t.paid} />
                 </dd>
               </div>
+              {t.creditApplied - t.walletApplied - t.playPassApplied ? (
+                <div className="flex justify-between">
+                  <dt className="text-ink-soft">Paid from account credit</dt>
+                  <dd>
+                    <Money cents={t.creditApplied - t.walletApplied - t.playPassApplied} />
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex justify-between">
-                <dt className="text-ink-soft">Credit applied</dt>
+                <dt className="text-ink-soft">Paid from Yalla Wallet</dt>
                 <dd>
-                  <Money cents={t.creditApplied - t.walletApplied} />
+                  <Money cents={t.walletApplied} />
                 </dd>
               </div>
-              {t.walletApplied ? (
+              {t.playPassApplied ? (
                 <div className="flex justify-between">
-                  <dt className="text-ink-soft">Play Pass applied</dt>
+                  <dt className="text-ink-soft">Paid from Play Pass</dt>
                   <dd>
-                    <Money cents={t.walletApplied} />
+                    <Money cents={t.playPassApplied} />
                   </dd>
                 </div>
               ) : null}

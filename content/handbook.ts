@@ -379,10 +379,10 @@ See [canceling a membership](/policies#canceling-a-membership) for how final pay
       {
         id: "cancellations",
         title: "Cancellations and your Yalla Wallet",
-        summary: "Cancel at least 24 hours ahead and the amount paid goes to your Yalla Wallet as credit, valid for 24 months. No-shows aren’t eligible.",
-        facts: [{value: "24 hours", label: "Notice for a Wallet credit"}, {value: "24 months", label: "How long credits last"}, {value: "+5%", label: "Extra credit if Yalla cancels"}],
+        summary: "Cancel at least 24 hours ahead and the amount paid goes to your Yalla Wallet as credit that doesn’t expire. No-shows aren’t eligible.",
+        facts: [{value: "24 hours", label: "Notice for a Wallet credit"}, {value: "No expiry", label: "Returned paid credit"}, {value: "+5%", label: "Extra credit if Yalla cancels"}],
         appliesTo: ["flex", "camp", "happenings"],
-        body: `**Cancel at least 24 hours ahead**: the amount paid goes back to your family’s **Yalla Wallet** as a credit, to use on any future Yalla booking for up to 24 months. Later cancellations and no-shows aren’t eligible for credit, and Yalla doesn’t give cash refunds for family cancellations, except where required by law.
+        body: `**Cancel at least 24 hours ahead**: the amount paid goes back to your family’s **Yalla Wallet** as a credit, to use on Camp Yalla and Yalla Happenings, with no expiration date. Later cancellations and no-shows aren’t eligible for credit, and Yalla doesn’t give cash refunds for family cancellations, except where required by law.
 
 > We would always rather a child stay home and rest than come to Yalla unwell. Illness and other extenuating circumstances may be exempt from the 24-hour rule, so just contact us as soon as you can.
 

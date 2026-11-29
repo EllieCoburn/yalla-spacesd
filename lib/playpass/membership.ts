@@ -6,8 +6,8 @@
  *   month, counting the day they join. Both amounts are rounded to the cent the same way.
  * - Wallet funds are allocated only from verified provider events (invoice paid), once per paid
  *   invoice. A success page never changes anything.
- * - Plan changes take effect at the next renewal; cancelling stops future renewals. Funds already
- *   paid for stay in the wallet (see Settings → Play Passes for the unused-balance policy).
+ * - Plan changes take effect at the next renewal; cancelling stops future renewals. Purchased Play Pass
+ *   value never expires and stays usable after the membership ends (it is separate from the Yalla Wallet).
  */
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { audit, OpsError, type Actor } from "@/lib/audit";
@@ -24,7 +24,7 @@ import { allocate, lockFamily, usd, walletSummary } from "./wallet";
 import { finalMonth } from "./changes";
 
 /** Bump when the recurring-billing summary families agree to changes. */
-export const TERMS_VERSION = "2026-11-notice";
+export const TERMS_VERSION = "2026-11-29-cancel-online";
 const WEBHOOK: Actor = { type: "webhook", name: "Payment provider" };
 
 export type Plan = typeof playPassPlans.$inferSelect;
@@ -334,7 +334,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
         if (special) planId = special.planId!;
         const plan = (await planById(tx, planId))!;
         const initial = evt.reason === "initial";
-        // The final month after 30 days' notice is prorated through the end date; renewals that
+        // (Only if 30-day notice billing is ever enabled) the final month is prorated through the end date; renewals that
         // fall in a pause add nothing.
         const final = evt.reason === "renewal" && sub.cancelEffectiveOn && sub.cancelEffectiveOn.slice(0, 7) === today.slice(0, 7) ? finalMonth(plan, sub.cancelEffectiveOn) : null;
         const inPause = evt.reason === "renewal" && !!sub.pauseStartsOn && !!sub.resumeOn && today >= sub.pauseStartsOn && today < sub.resumeOn;
@@ -363,6 +363,9 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
         if (allocation > 0)
           await allocate(tx, {
             familyId: sub.familyId,
+            // Purchased Play Pass value: only from this verified, successful membership payment (once per invoice).
+            account: "play_pass",
+            source: "membership_payment",
             subscriptionId: sub.id,
             planId,
             kind: initial ? "initial" : "renewal",
@@ -417,7 +420,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
           plan: res.plan.name,
           amount: usd(evt.amountCents),
           added: usd(res.allocation),
-          balance: usd(w.availableCents),
+          balance: usd(w.passCents),
           monthly_price: usd(res.plan.priceCents),
           monthly_allocation: usd(res.plan.allocationCents),
           next_renewal: fmtDate(firstOfNextMonth(todayLA()), "EEEE d MMMM"),

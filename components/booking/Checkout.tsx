@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ineligibleReason } from "@/lib/booking/balance-eligibility";
 import {
   agreementsAction,
   checkCouponAction,
@@ -219,6 +220,9 @@ export function Checkout({
   const [mustSignIn, setMustSignIn] = useState(false);
   const [checkingEmail, setCheckingEmail] = useState(false);
   const [step, setStep] = useState(0);
+  // The family's explicit choice to apply each balance (eligible items only; the server enforces it).
+  const [useWallet, setUseWallet] = useState(true);
+  const [usePass, setUsePass] = useState(true);
   const [kids, setKids] = useState<ChildDraft[]>(() =>
     savedChildren.length
       ? savedChildren.map((c): ChildDraft => ({
@@ -519,10 +523,15 @@ export function Checkout({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sorted.length]);
-  // Play Pass balance covers eligible experiences; Yalla credits cover anything left.
-  const passUse = Math.min(wallet?.passCents ?? 0, Math.max(0, eligibleTotal - siblingSavingEligible), total);
-  const fromPass = passUse + Math.min(wallet?.creditCents ?? 0, total - passUse);
+  // Both balances pay only for Camp Yalla and Yalla Happenings (an estimate here; the server decides the real
+  // amounts). Order: Yalla Wallet first, then Play Pass, as on the invoice.
+  const eligibleNet = Math.min(total, Math.max(0, eligibleTotal - siblingSavingEligible));
+  const walletUse = useWallet ? Math.min(wallet?.creditCents ?? 0, eligibleNet) : 0;
+  const passUse = usePass ? Math.min(wallet?.passCents ?? 0, eligibleNet - walletUse) : 0;
+  const fromPass = walletUse + passUse;
   const walletCents = wallet ? wallet.passCents + wallet.creditCents : null;
+  const hasBalance = (wallet?.creditCents ?? 0) > 0 || (wallet?.passCents ?? 0) > 0;
+  const ineligibleInCart = sorted.filter((s) => !s.playPassEligible && (lines.find((l) => l.sessionId === s.id)?.childKeys.length ?? 0) > 0);
   const sigKey = (a: Agreement) => `${a.templateId}:${a.childKey ?? "family"}`;
 
   // Load the agreements that must be signed before booking.
@@ -781,6 +790,7 @@ export function Checkout({
           answers: a.fields ? formAnswers[sigKey(a)] : undefined,
         })),
         couponCode: coupon && couponSaving > 0 ? coupon.code : null,
+        balances: { wallet: useWallet, playPass: usePass },
       });
       if (res.ok) {
         if (coupon && couponSaving > 0) clearSavedCoupon();
@@ -1469,23 +1479,61 @@ export function Checkout({
                   ) : null}
                 </dl>
               ) : null}
+              {hasBalance ? (
+                <fieldset className="mt-6 space-y-2 border-t border-line pt-4 text-[0.92rem]">
+                  <legend className="eyebrow pt-4 text-[0.6rem] text-ink-soft">Pay with your balances</legend>
+                  {(wallet?.creditCents ?? 0) > 0 ? (
+                    <label className="flex items-start gap-3">
+                      <input type="checkbox" className="mt-1" checked={useWallet} disabled={eligibleNet <= 0} onChange={(e) => setUseWallet(e.target.checked)} />
+                      <span>
+                        Apply my Yalla Wallet{eligibleNet > 0 ? <> · <strong className="font-medium">{usd(walletUse)}</strong> of {usd(wallet!.creditCents)}</> : <> ({usd(wallet!.creditCents)})</>}
+                      </span>
+                    </label>
+                  ) : null}
+                  {(wallet?.passCents ?? 0) > 0 ? (
+                    <label className="flex items-start gap-3">
+                      <input type="checkbox" className="mt-1" checked={usePass} disabled={eligibleNet <= 0} onChange={(e) => setUsePass(e.target.checked)} />
+                      <span>
+                        Apply my Play Pass balance{eligibleNet > 0 ? <> · <strong className="font-medium">{usd(passUse)}</strong> of {usd(wallet!.passCents)}</> : <> ({usd(wallet!.passCents)})</>}
+                      </span>
+                    </label>
+                  ) : null}
+                  {eligibleNet <= 0 ? (
+                    <p className="text-[0.82rem] text-ink-soft">{ineligibleReason(ineligibleInCart[0]?.kind)} Your balance stays in your account for a Camp Yalla or Yalla Happenings booking.</p>
+                  ) : ineligibleInCart.length ? (
+                    <p className="text-[0.82rem] text-ink-soft">Balances apply to the Camp Yalla and Yalla Happenings items only; {ineligibleInCart.some((s) => s.kind === "drop_in") ? "Yalla Flex" : "the other items"} is paid by card.</p>
+                  ) : null}
+                </fieldset>
+              ) : null}
               {fromPass > 0 ? (
-                <dl className="mt-6 space-y-1.5 text-[0.95rem]">
+                <dl className="mt-4 space-y-1.5 text-[0.95rem]">
                   <div className="flex justify-between">
                     <dt className="text-ink-soft">Booking subtotal</dt>
                     <dd>{usd(total)}</dd>
                   </div>
-                  <div className="flex justify-between text-blue">
-                    <dt>Applied from Yalla Wallet</dt>
-                    <dd>−{usd(fromPass)}</dd>
-                  </div>
+                  {walletUse > 0 ? (
+                    <div className="flex justify-between text-blue">
+                      <dt>Paid from Yalla Wallet</dt>
+                      <dd>−{usd(walletUse)}</dd>
+                    </div>
+                  ) : null}
+                  {passUse > 0 ? (
+                    <div className="flex justify-between text-blue">
+                      <dt>Paid from Play Pass</dt>
+                      <dd>−{usd(passUse)}</dd>
+                    </div>
+                  ) : null}
                   <div className="flex items-baseline justify-between border-t border-line pt-3">
                     <dt className="text-ink-soft">Due today</dt>
                     <dd className="display text-[1.6rem]">{usd(total - fromPass)}</dd>
                   </div>
                   <div className="flex justify-between text-[0.82rem] text-ink-soft">
-                    <dt>Remaining in your Yalla Wallet</dt>
-                    <dd>{usd((walletCents ?? 0) - fromPass)}</dd>
+                    <dt>Left afterwards</dt>
+                    <dd>
+                      {(wallet?.creditCents ?? 0) > 0 ? `Yalla Wallet ${usd((wallet?.creditCents ?? 0) - walletUse)}` : ""}
+                      {(wallet?.creditCents ?? 0) > 0 && (wallet?.passCents ?? 0) > 0 ? " · " : ""}
+                      {(wallet?.passCents ?? 0) > 0 ? `Play Pass ${usd((wallet?.passCents ?? 0) - passUse)}` : ""}
+                    </dd>
                   </div>
                 </dl>
               ) : (

@@ -30,8 +30,10 @@ export async function receiptVars(db: Executor, invoiceId: string, opts: { paidC
   for (const l of discounts) out.push(`$$- ${row(l)}`);
   for (const l of other) out.push(`$$ ${row(l)}`);
   out.push(`$$= Total | ${money(t.total)}`);
-  if (t.walletApplied) out.push(`$$- Paid from your Play Pass | ${money(-t.walletApplied)}`);
-  if (t.creditApplied - t.walletApplied > 0) out.push(`$$- Paid from your Yalla Wallet credit | ${money(-(t.creditApplied - t.walletApplied))}`);
+  // Labelled by the account each balance payment actually drew from (the ledger), never by membership.
+  if (t.walletApplied) out.push(`$$- Paid from Yalla Wallet | ${money(-t.walletApplied)}`);
+  if (t.playPassApplied) out.push(`$$- Paid from Play Pass | ${money(-t.playPassApplied)}`);
+  if (t.creditApplied - t.walletApplied - t.playPassApplied > 0) out.push(`$$- Paid from account credit | ${money(-(t.creditApplied - t.walletApplied - t.playPassApplied))}`);
   if (opts.paidCents) out.push(`$$- Paid by card | ${money(-opts.paidCents)}`);
   if (t.paid - opts.paidCents > 0) out.push(`$$- Paid earlier | ${money(-(t.paid - opts.paidCents))}`);
   if (t.refunded) out.push(`$$ Refunded | ${money(t.refunded)}`);

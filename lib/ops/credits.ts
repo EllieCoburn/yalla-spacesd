@@ -1,9 +1,9 @@
 /**
  * Returning money when a reservation is cancelled (Policies & Terms → Canceling a reservation).
  *
- * - Family cancels 24+ hours ahead: what they paid comes back to their Yalla Wallet. Play Pass and
- *   credit funds return to where they came from; card payments become Yalla credit (24 months).
- *   No cash refunds.
+ * - Family cancels within the credit window: what they paid comes back to their Yalla Wallet as paid credit that
+ *   doesn't expire. Yalla Wallet value returns to the grant it came from; Play Pass value becomes Yalla Wallet
+ *   credit (never spendable Play Pass value again); card payments become Yalla Wallet credit.
  * - Yalla cancels: the family chooses Yalla credit plus 5%, or a full refund to the original
  *   payment method (lib/ops/yalla-cancellations.ts).
  */
@@ -14,6 +14,10 @@ import { bookingItems, invoices, payments, refunds } from "@/lib/db/schema";
 import { addonsFor } from "@/lib/booking/addons";
 import { refundPayment } from "./billing";
 import { recordWalletCredit } from "@/lib/playpass/credit-notice";
+import { returnableBalance } from "@/lib/playpass/wallet";
+
+/** Payments made from stored value (returned to the Yalla Wallet, never to a card). */
+const stored = (method: string) => method === "wallet" || method === "play_pass" || method === "credit";
 
 /** What one booked item cost: its price plus its add-ons. */
 export function itemValue(item: Pick<typeof bookingItems.$inferSelect, "priceCents" | "addons">, kind: string, slug: string) {
@@ -38,7 +42,7 @@ async function returnablePayments(db: Executor, opts: { bookingId?: string; invo
     if (p.amountCents - back > 0) out.push({ p, left: p.amountCents - back });
   }
   // Wallet and credit payments go back first; then card and offline payments.
-  return out.sort((a, b) => Number(a.p.method !== "wallet" && a.p.method !== "credit") - Number(b.p.method !== "wallet" && b.p.method !== "credit"));
+  return out.sort((a, b) => Number(!stored(a.p.method)) - Number(!stored(b.p.method)));
 }
 
 /** The total still returnable on a booking (or set of invoices). */
@@ -65,30 +69,59 @@ export async function returnPaid(
     familyReason?: string | null;
     /** False when the caller sends one combined wallet email itself. */
     walletEmail?: boolean;
+    /**
+     * The booking items being cancelled. Balance-funded value is then returned exactly as those items were paid
+     * (grant by grant); only the rest comes from other payments.
+     */
+    bookingItemIds?: string[];
   },
 ) {
   let want = input.amountCents;
   let familyId: string | null = null;
   let toWallet = 0;
   let toCard = 0;
-  for (const { p, left } of await returnablePayments(db, input)) {
-    if (want <= 0) break;
-    const amount = Math.min(want, left);
-    const walletish = p.method === "wallet" || p.method === "credit";
+  const pays = await returnablePayments(db, input);
+  const give = async (p: (typeof pays)[number]["p"], amount: number, step: string, items?: string[]) => {
+    const isStored = stored(p.method);
     familyId ??= p.familyId;
     await refundPayment(db, actor, {
       paymentId: p.id,
       amountCents: amount,
       reason: input.reason,
       reduceAmountOwed: true,
-      idempotencyKey: `${input.key}:${p.id}`,
-      toWallet: !walletish && input.to === "wallet",
+      idempotencyKey: `${input.key}:${p.id}${step}`,
+      toWallet: !isStored && input.to === "wallet",
+      creditSource: "booking_return",
+      bookingItemIds: items,
+      adjustmentItemId: input.bookingItemIds?.length === 1 ? input.bookingItemIds[0] : null,
       // One email for the whole return (below), however many payments it came from.
       walletEmail: false,
     });
-    if (walletish || input.to === "wallet") toWallet += amount;
+    if (isStored || input.to === "wallet") toWallet += amount;
     else toCard += amount;
     want -= amount;
+  };
+  const used = new Map<string, number>();
+  // 1. What paid for the cancelled items from a balance, traced to those items.
+  if (input.bookingItemIds?.length) {
+    for (const { p, left } of pays) {
+      if (want <= 0) break;
+      if (p.method !== "wallet" && p.method !== "play_pass") continue;
+      const traced = Math.min(left, await returnableBalance(db, p.id, input.bookingItemIds));
+      const amount = Math.min(want, traced);
+      if (amount <= 0) continue;
+      await give(p, amount, ":items", input.bookingItemIds);
+      used.set(p.id, amount);
+    }
+  }
+  // 2. The rest, card and other payments first when items were named (their balance part is already back).
+  const rest = input.bookingItemIds?.length ? [...pays].sort((a, b) => Number(a.p.method === "wallet" || a.p.method === "play_pass") - Number(b.p.method === "wallet" || b.p.method === "play_pass")) : pays;
+  for (const { p, left } of rest) {
+    if (want <= 0) break;
+    const room = left - (used.get(p.id) ?? 0);
+    const amount = Math.min(want, room);
+    if (amount <= 0) continue;
+    await give(p, amount, "");
   }
   if (toWallet > 0 && familyId && input.walletEmail !== false)
     await recordWalletCredit(db, { familyId, transactionKey: `return:${input.key}`, amountCents: toWallet, reason: input.familyReason?.trim() || input.reason });

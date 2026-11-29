@@ -8,6 +8,7 @@
  * - Capacity, age and paperwork problems surface before payment.
  * - Payment status only changes through verified provider webhooks.
  */
+import { balanceEligible } from "@/lib/booking/balance-eligibility";
 import { and, asc, desc, eq, gt, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
@@ -89,7 +90,7 @@ export type PublicSession = {
   bookAsSeries: boolean;
   bookingUnit: string;
   approvalRequired: boolean;
-  /** Play Pass funds can be spent on it (program setting, or the session's own override). */
+  /** Play Pass balance and Yalla Wallet credit can pay for it (Camp Yalla and Yalla Happenings, by program category). */
   playPassEligible: boolean;
 };
 
@@ -192,7 +193,7 @@ export async function listPublicSessions(db: Executor, q: { from: string; to: st
       bookAsSeries: !!series?.bookAsSeries || p.seriesMode === "full_series",
       bookingUnit: p.bookingUnit,
       approvalRequired: p.bookingMode === "request",
-      playPassEligible: p.walletRedemptionAllowed && (s.playPassEligible ?? p.playPassEligible),
+      playPassEligible: balanceEligible(p.kind),
     };
   });
 }
@@ -375,6 +376,8 @@ export type PublicBookingInput = {
   baseUrl: string;
   /** A coupon code entered at checkout (optional). */
   couponCode?: string | null;
+  /** Whether to apply the family's Yalla Wallet and Play Pass balances (each defaults to yes). Eligibility is enforced on the server. */
+  balances?: { wallet?: boolean; playPass?: boolean };
 };
 
 export type PublicBookingResult =
@@ -563,7 +566,7 @@ export async function submitPublicBooking(db: DB, input: PublicBookingInput): Pr
     if (hold.booking.status === "requested") return { ok: true, url: `${input.baseUrl}${bookingStatusPath(hold.booking.reference)}`, reference: hold.booking.reference };
     let checkout: Awaited<ReturnType<typeof startCheckout>>;
     try {
-      checkout = await startCheckout(db, actor, hold.booking.id, { base: input.baseUrl });
+      checkout = await startCheckout(db, actor, hold.booking.id, { base: input.baseUrl }, { wallet: input.balances?.wallet !== false, playPass: input.balances?.playPass !== false });
     } catch (e) {
       // The payment page couldn't be opened: let the spots go, so "nothing was booked" is true.
       console.error("[public booking: checkout failed]", (e as Error).message?.slice(0, 200));
@@ -653,14 +656,16 @@ export async function retryCheckout(db: DB, reference: string, baseUrl: string) 
   const provider = activeProvider();
   if (pending[0]?.checkoutRef) return { url: provider.name === "test" ? `${baseUrl}/pay/test/${pending[0].checkoutRef}` : (pending[0].providerRef ?? `${baseUrl}${bookingStatusPath(b.reference)}`), free: false };
   const t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
-  // Play Pass funds already set aside for this booking stay applied; the card covers the rest.
+  // Balances already set aside for this booking stay applied; the card covers the rest.
   const due = t.balance - ((await heldReservation(db, b.id))?.amountCents ?? 0);
   if (due <= 0) return startCheckout(db, PUBLIC, b.id, { base: baseUrl });
   const attempts = (await db.select({ id: payments.id }).from(payments).where(eq(payments.invoiceId, inv.id))).length;
   const [primary] = await db.select().from(guardians).where(and(eq(guardians.familyId, b.familyId), eq(guardians.isPrimary, true)));
   const paymentId = crypto.randomUUID();
   const idem = `checkout:${b.id}:${inv.id}:attempt-${attempts + 1}`;
-  const label = await checkoutLabel(db, b.id, { walletCents: t.balance - due });
+  const { heldSplit } = await import("@/lib/playpass/wallet");
+  const held = await heldSplit(db, b.id);
+  const label = await checkoutLabel(db, b.id, { walletCents: held.wallet, passCents: held.playPass });
   const checkout = await provider.createCheckout({
     paymentId,
     amountCents: due,
@@ -726,6 +731,7 @@ export async function bookingStatusView(db: Executor, reference: string) {
     totalCents: total,
     balanceCents: balance,
     walletCents: [...totals.values()].reduce((s, t) => s + t.walletApplied, 0),
+    passCents: [...totals.values()].reduce((s, t) => s + t.playPassApplied, 0),
     cardCents: [...totals.values()].reduce((s, t) => s + t.paid, 0),
     latestPayment: pays[0] ? { status: pays[0].status, failureReason: pays[0].failureReason, provider: pays[0].provider } : null,
   };
@@ -980,10 +986,20 @@ export async function familyUpdateCare(db: Executor, g: GuardianContext, childId
 }
 
 /**
- * A family cancels one booked child-session from the portal, any time before it starts. Cancelling
- * 24+ hours ahead returns what was paid to their Yalla Wallet (Play Pass funds to their balance,
- * card payments as credit valid 24 months); later cancellations aren't credited. No cash refunds.
+ * A family cancels one booked child-session from the portal, any time before it starts. Cancelling within the
+ * credit window returns exactly what was paid for that item (net of its discounts) to their Yalla Wallet as
+ * paid credit that doesn't expire: Wallet value back to the grant it came from, Play Pass value and card
+ * payments as new Wallet credit. Play Pass value is never restored as spendable Play Pass balance.
  */
+/** What was paid for one item: its net price on the booking invoice (never more than its listed value). */
+async function paidForItem(db: Executor, bookingId: string, item: typeof bookingItems.$inferSelect, p: typeof programs.$inferSelect) {
+  const listed = itemValue(item, p.kind, p.slug);
+  const [inv] = await db.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
+  if (!inv) return listed;
+  const { itemNetCents } = await import("@/lib/playpass/wallet");
+  return Math.min(listed, await itemNetCents(db, inv.id, item.id));
+}
+
 export async function familyCancelItem(db: DB, g: GuardianContext, itemId: string, now = new Date()) {
   const [x] = await db
     .select({ i: bookingItems, b: bookings, s: sessions, p: programs })
@@ -1006,7 +1022,8 @@ export async function familyCancelItem(db: DB, g: GuardianContext, itemId: strin
       ? (
           await returnPaid(db, guardianActor(g), {
             bookingId: x.b.id,
-            amountCents: itemValue(x.i, x.p.kind, x.p.slug),
+            amountCents: await paidForItem(db, x.b.id, x.i, x.p),
+            bookingItemIds: [x.i.id],
             key: `family-cancel:${x.i.id}`,
             reason: "Cancelled by the family",
             to: "wallet",

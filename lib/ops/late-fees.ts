@@ -83,7 +83,8 @@ export async function approveLateFee(db: DB, actor: Actor, input: { feeId: strin
   const inv = await createInvoice(db, actor, {
     familyId: fee.familyId,
     description: `Late departure · ${name} · ${fmtDate(x.s.localDate, "EEE MMM d")}`,
-    lines: [{ kind: "fee", description: `Late departure fee: ${name}, ${fee.minutesLate} minutes after ${x.s.title ?? x.p.name} ended (${fmtDate(x.s.localDate, "EEE MMM d")})`, unitCents: amount }],
+    // The fee belongs to the session's program, which decides whether Play Pass or Yalla Wallet can pay it.
+    lines: [{ kind: "fee", description: `Late departure fee: ${name}, ${fee.minutesLate} minutes after ${x.s.title ?? x.p.name} ended (${fmtDate(x.s.localDate, "EEE MMM d")})`, unitCents: amount, programId: x.p.id }],
   });
   const [done] = await db.update(lateFees).set({ status: "charged", amountCents: amount, invoiceId: inv.id, waivedBy: null, waivedReason: null }).where(eq(lateFees.id, fee.id)).returning();
   await audit(db, actor, { action: "billing.late_fee", entityType: "child", entityId: child.id, summary: `Late departure fee ${usd(amount)} approved (${fee.minutesLate} minutes late)` });

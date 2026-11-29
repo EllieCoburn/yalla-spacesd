@@ -1,6 +1,7 @@
 /**
- * Play Pass membership changes (Policies & Terms → Memberships): 30 days' notice to cancel with a
- * prorated final month, upgrades at once, downgrades after notice, and pauses of up to 60 days.
+ * Play Pass membership changes (Policies & Terms → Memberships): cancelling online ends automatic renewal at once
+ * (no further charges; active through the paid period; purchased balance kept), upgrades at once, downgrades at
+ * the next renewal, and pauses of up to 60 days. 30-day notice billing is switched off (NOTICE_BILLING_ENABLED).
  * The clock is set to fixed dates so the arithmetic can be checked exactly.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,22 +75,27 @@ async function renew(id: string, on: string) {
 
 const added = async (familyId: string) => (await db().select().from(s.walletAllocations).where(eq(s.walletAllocations.familyId, familyId))).map((a) => a.amountCents);
 
-describe("Canceling with 30 days’ notice", () => {
-  it("bills through the notice period, prorating the final month by day, then ends", async () => {
+describe("Canceling online", () => {
+  it("ends automatic renewal at once: no further charge, active through the paid month, purchased balance kept", async () => {
     const { f, g, id } = await member();
+    const before = (await walletSummary(db(), f.family.id)).passCents;
     const r = await requestCancel(db(), g);
-    expect(r.endOn).toBe("2026-12-13");
-    // $180 ÷ 31 days × 13 days, and the same share of the $200 balance.
-    expect(r.final).toMatchObject({ chargeCents: 7548, allocationCents: 8387, days: 13 });
-    expect(await renew(id, "2026-12-01")).toBe(7548);
-    expect((await added(f.family.id)).slice(-1)).toEqual([8387]);
-    at("2026-12-13");
+    expect(r).toMatchObject({ endOn: "2026-11-30", final: null });
+    const sub = await subOf(id);
+    expect(sub.cancelRequestedAt).not.toBeNull();
+    expect(sub.finalChargeCents).toBe(0);
+    // Confirmation the family can keep.
+    const [m] = await db().select().from(s.messages).where(eq(s.messages.templateKey, "playpass_change"));
+    expect(m.body).toContain("Automatic renewal is now off");
+    expect(m.body).toContain("no further Play Pass charges");
+    at("2026-11-30");
     await applyPlayPassSchedules(db());
     expect((await subOf(id)).status).toBe("active");
-    at("2026-12-14");
-    await applyPlayPassSchedules(db());
+    // December 1: no renewal, the membership has ended, and the purchased balance is still there to book with.
+    expect(await renew(id, "2026-12-01")).toBeNull();
     expect((await subOf(id)).status).toBe("canceled");
-    expect((await walletSummary(db(), f.family.id)).passCents).toBeGreaterThan(0); // balance kept
+    expect(await db().select().from(s.playPassCharges).where(eq(s.playPassCharges.reason, "renewal"))).toHaveLength(0);
+    expect((await walletSummary(db(), f.family.id)).passCents).toBe(before);
   });
 });
 
@@ -104,13 +110,11 @@ describe("Upgrades and downgrades", () => {
     expect(await renew(id, "2026-12-01")).toBe(24000);
   });
 
-  it("downgrades after 30 days’ notice, at the first renewal after it ends", async () => {
+  it("downgrades at the next renewal (no 30-day notice billing)", async () => {
     const { g, id } = await member("gather");
     const r = await changeTier(db(), g, "play");
-    expect(r).toMatchObject({ kind: "downgrade", startsOn: "2027-01-01" });
-    expect(await renew(id, "2026-12-01")).toBe(18000);
-    expect(await planTier((await subOf(id)).planId)).toBe("gather");
-    expect(await renew(id, "2027-01-01")).toBe(12000);
+    expect(r).toMatchObject({ kind: "downgrade", startsOn: "2026-12-01" });
+    expect(await renew(id, "2026-12-01")).toBe(12000);
     expect(await planTier((await subOf(id)).planId)).toBe("play");
   });
 });
@@ -143,34 +147,20 @@ describe("Pauses", () => {
     expect(await renew(id, "2027-03-01")).toBe(18000);
   });
 
-  it("end without reactivating when notice is given 30+ days before the reactivation date", async () => {
+  it("cancelling during a pause ends it there: it never reactivates and nothing more is charged", async () => {
     const { g, id } = await member();
     await requestPause(db(), g, { startOn: "2026-12-13", days: 60 });
-    at("2026-12-13");
-    await applyPlayPassSchedules(db());
-    at("2026-12-20");
-    const r = await requestCancel(db(), g);
-    expect(r).toMatchObject({ endOn: "2027-02-10", final: null });
-    at("2027-02-11");
-    await applyPlayPassSchedules(db());
-    expect((await subOf(id)).status).toBe("canceled");
-    expect(await db().select().from(s.playPassCharges).where(eq(s.playPassCharges.reason, "resume"))).toHaveLength(0);
-  });
-
-  it("reactivate and bill until the notice ends when it’s given later", async () => {
-    const { g, id } = await member();
-    await requestPause(db(), g, { startOn: "2026-12-13", days: 60 });
+    expect(await renew(id, "2026-12-01")).toBe(18000);
     at("2026-12-13");
     await applyPlayPassSchedules(db());
     at("2027-01-20");
     const r = await requestCancel(db(), g);
-    expect(r.endOn).toBe("2027-02-19");
-    at("2027-02-11");
-    await applyPlayPassSchedules(db());
-    const [charge] = await db().select().from(s.playPassCharges).where(eq(s.playPassCharges.reason, "resume"));
-    expect(charge.amountCents).toBe(5786); // Feb 11–19: 9 of 28 days
-    at("2027-02-20");
+    expect(r).toMatchObject({ endOn: "2027-01-20", final: null });
+    at("2027-01-21");
     await applyPlayPassSchedules(db());
     expect((await subOf(id)).status).toBe("canceled");
+    at("2027-02-11");
+    await applyPlayPassSchedules(db());
+    expect(await db().select().from(s.playPassCharges).where(eq(s.playPassCharges.reason, "resume"))).toHaveLength(0);
   });
 });

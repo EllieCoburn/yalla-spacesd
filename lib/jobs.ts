@@ -62,8 +62,15 @@ export async function runHousekeeping(db: DB, opts: { baseUrl: string; now?: Dat
     console.error("[wallet credit emails]", (e as Error).message?.slice(0, 160));
   }
   const membershipChanges = await applyDueChanges(db, SYSTEM);
-  // Cancellation credits are valid 24 months; record any that have lapsed.
+  // Only classified promotional Wallet credit can lapse (24 months without Wallet use); paid value never does.
   await expireCredits(db);
+  // 60- and 30-day reminders about promotional credit that can expire (facts worked out at send time).
+  try {
+    const { sendPromoExpiryReminders } = await import("@/lib/ops/wallet-credit-email");
+    await sendPromoExpiryReminders(db, { baseUrl: opts.baseUrl });
+  } catch (e) {
+    console.error("[wallet expiry reminders]", (e as Error).message?.slice(0, 160));
+  }
   // Play Pass notice periods, downgrades and pauses.
   await applyPlayPassSchedules(db);
   // Keep Yalla Flex days (full until staff release spots) set up for the coming weeks.

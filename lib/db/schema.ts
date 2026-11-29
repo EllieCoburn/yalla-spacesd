@@ -898,6 +898,8 @@ export const invoiceLines = pgTable("invoice_lines", {
   unitCents: integer("unit_cents").notNull(),
   amountCents: integer("amount_cents").notNull(),
   bookingItemId: text("booking_item_id"),
+  /** The program a line belongs to when it isn't tied to a booking item (e.g. a late fee): decides balance eligibility. */
+  programId: text("program_id"),
   createdBy: text("created_by"),
   createdAt: createdAt(),
 });
@@ -913,7 +915,7 @@ export const payments = pgTable(
       .notNull()
       .references(() => families.id),
     amountCents: integer("amount_cents").notNull(),
-    method: text("method").notNull(), // card | offline_cash | offline_check | offline_other | credit
+    method: text("method").notNull(), // card | offline_cash | offline_check | offline_other | credit (legacy account credit) | wallet (Yalla Wallet) | play_pass (Play Pass balance)
     status: text("status").notNull(), // pending | succeeded | failed | cancelled
     provider: text("provider").notNull(), // test | stripe | offline | credit
     providerRef: text("provider_ref"),
@@ -1385,7 +1387,17 @@ export const playPassSubscriptions = pgTable(
   ],
 );
 
-/** Each month's (or adjustment's) wallet funding, kept so rollover and expiry can be decided per allocation. */
+/**
+ * A grant of stored value. Two separate financial accounts share this table and never mix:
+ *
+ * - `play_pass`: purchased Play Pass value, added only from a successful membership payment. Never expires.
+ * - `wallet`: Yalla Wallet credit (returned booking value, refunds taken as credit, Play Pass value returned
+ *   from a cancelled booking, corrections, compensation, and genuinely complimentary promotions).
+ *
+ * `source` says where the value came from and `paidOrigin` whether it represents paid (or unresolved) value.
+ * Only a `promotional` Wallet grant issued with an approval basis and a disclosure can carry the
+ * `promo_inactivity_24m` expiry policy; everything else has `expiryPolicy = "none"` and no `expiresOn`.
+ */
 export const walletAllocations = pgTable(
   "wallet_allocations",
   {
@@ -1393,24 +1405,54 @@ export const walletAllocations = pgTable(
     familyId: text("family_id")
       .notNull()
       .references(() => families.id),
+    /** play_pass | wallet */
+    account: text("account").notNull(),
     subscriptionId: text("subscription_id").references(() => playPassSubscriptions.id),
     planId: text("plan_id").references(() => playPassPlans.id),
-    kind: text("kind").notNull(), // initial | renewal | adjustment | credit (cancellation credit, 24 months)
+    /** Legacy grant kind: initial | renewal | adjustment | credit. Superseded by `account` + `source`. */
+    kind: text("kind").notNull(),
+    /**
+     * play_pass: membership_payment | paid_correction
+     * wallet: booking_return (paid booking value returned) | play_pass_return (Play Pass-funded booking returned)
+     *   | refund_credit (a refund taken as credit) | paid_correction | compensation | promotional | legacy_unknown
+     */
+    source: text("source").notNull(),
+    /** Paid or unresolved value (true) vs genuinely complimentary promotional value (false). */
+    paidOrigin: boolean("paid_origin").notNull().default(true),
+    /** none | promo_inactivity_24m */
+    expiryPolicy: text("expiry_policy").notNull().default("none"),
     periodStart: date("period_start").notNull(),
     amountCents: integer("amount_cents").notNull(),
-    /** The paid provider invoice that funded it (unique: a payment funds the wallet once). */
+    /** What funded it, unique so the same event adds value once (a paid provider invoice, a refund, a staff request…). */
     sourceRef: text("source_ref").unique(),
-    /** Set only if an expiry policy is adopted; null means the funds don't expire. */
+    /** Only for `promo_inactivity_24m`: the last day (America/Los_Angeles) the promotional credit can be used. */
     expiresOn: date("expires_on"),
+    /** Why the value was added, in words (required for staff-created grants). */
+    reason: text("reason"),
+    createdBy: text("created_by"),
+    /** Provenance links. */
+    originPaymentId: text("origin_payment_id"),
+    originAllocationId: text("origin_allocation_id"),
+    originBookingId: text("origin_booking_id"),
+    originBookingItemId: text("origin_booking_item_id"),
+    originInvoiceId: text("origin_invoice_id"),
+    originRefundId: text("origin_refund_id"),
+    /** A narrower restriction on a single grant (null = the standard eligibility rule). */
+    restrictedProgramIds: text("restricted_program_ids").array(),
+    /** Promotional grants only: the approval basis, who approved it and when its expiry disclosure was shown. */
+    promoBasis: text("promo_basis"),
+    promoApprovedBy: text("promo_approved_by"),
+    promoDisclosedAt: ts("promo_disclosed_at"),
     reversedAt: ts("reversed_at"),
     createdAt: createdAt(),
   },
-  (t) => [index("wallet_allocations_family_idx").on(t.familyId, t.periodStart)],
+  (t) => [index("wallet_allocations_family_idx").on(t.familyId, t.periodStart), index("wallet_allocations_account_idx").on(t.familyId, t.account)],
 );
 
 /**
- * The wallet ledger. Balance = sum of entries; nothing is ever edited. Debits name the allocation
- * they draw from (oldest first), so each allocation's use is always known.
+ * The ledger for both accounts. Balance = sum of entries; nothing is ever edited. Every entry names the
+ * grant it belongs to (and so its account); debits also name the booking item they paid for, so a
+ * cancellation or refund can be traced back to the exact grants that funded it.
  */
 export const walletEntries = pgTable(
   "wallet_entries",
@@ -1420,9 +1462,12 @@ export const walletEntries = pgTable(
       .notNull()
       .references(() => families.id),
     allocationId: text("allocation_id").references(() => walletAllocations.id),
-    kind: text("kind").notNull(), // allocation | booking_debit | booking_refund | adjustment | expiration | payment_reversal
+    /** play_pass | wallet (the grant's account, kept on the entry for audits). */
+    account: text("account"),
+    kind: text("kind").notNull(), // allocation | credit | booking_debit | booking_refund | adjustment | expiration | expiration_reversal | payment_reversal | cash_redemption
     amountCents: integer("amount_cents").notNull(),
     bookingId: text("booking_id").references(() => bookings.id),
+    bookingItemId: text("booking_item_id"),
     invoiceId: text("invoice_id").references(() => invoices.id),
     paymentId: text("payment_id").references(() => payments.id),
     reservationId: text("reservation_id"),
@@ -1431,7 +1476,39 @@ export const walletEntries = pgTable(
     idempotencyKey: text("idempotency_key").notNull().unique(),
     createdAt: createdAt(),
   },
-  (t) => [index("wallet_entries_family_idx").on(t.familyId, t.createdAt)],
+  (t) => [index("wallet_entries_family_idx").on(t.familyId, t.createdAt), index("wallet_entries_payment_idx").on(t.paymentId)],
+);
+
+/** Every correction made to the stored-value ledger by a migration or reconciliation, for the record. */
+export const ledgerCorrections = pgTable("ledger_corrections", {
+  id: id(),
+  /** reclassified | expiry_removed | expiration_reversed | payment_relabeled | invoice_label_corrected | setting_removed */
+  kind: text("kind").notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id").notNull(),
+  familyId: text("family_id"),
+  amountCents: integer("amount_cents"),
+  detail: text("detail").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: createdAt(),
+});
+
+/** 60- and 30-day reminders about promotional Wallet credit, sent once per family, deadline and threshold. */
+export const walletExpiryReminders = pgTable(
+  "wallet_expiry_reminders",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id),
+    expiresOn: date("expires_on").notNull(),
+    thresholdDays: integer("threshold_days").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    messageId: text("message_id"),
+    sentAt: ts("sent_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("wallet_expiry_reminders_once_idx").on(t.familyId, t.expiresOn, t.thresholdDays)],
 );
 
 /** Funds set aside while a booking is being paid for; released if the hold ends unpaid. */
@@ -1449,7 +1526,7 @@ export const walletReservations = pgTable(
       .notNull()
       .references(() => invoices.id),
     amountCents: integer("amount_cents").notNull(),
-    /** The part of `amountCents` drawn from Yalla credits (the rest is Play Pass balance). */
+    /** The part of `amountCents` held from the Yalla Wallet (the rest is Play Pass balance). */
     creditCents: integer("credit_cents").notNull().default(0),
     status: text("status").notNull(), // held | captured | released
     expiresAt: ts("expires_at").notNull(),

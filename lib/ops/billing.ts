@@ -32,9 +32,12 @@ export type InvoiceTotals = {
   adjustments: number;
   total: number;
   paid: number;
-  /** Prepaid value applied: account credit and Play Pass funds (walletApplied is the Play Pass part). */
+  /** Stored value applied: legacy account credit, Yalla Wallet and Play Pass (each also shown on its own). */
   creditApplied: number;
+  /** "Paid from Yalla Wallet" (method wallet). Legacy mixed payments are split by the ledger: see balanceSources. */
   walletApplied: number;
+  /** "Paid from Play Pass" (method play_pass). */
+  playPassApplied: number;
   refunded: number;
   balance: number;
 };
@@ -42,7 +45,7 @@ export type InvoiceTotals = {
 export async function invoiceTotals(db: Executor, invoiceIds: string[]): Promise<Map<string, InvoiceTotals>> {
   const out = new Map<string, InvoiceTotals>();
   if (!invoiceIds.length) return out;
-  for (const id of invoiceIds) out.set(id, { invoiceId: id, charges: 0, discounts: 0, tax: 0, adjustments: 0, total: 0, paid: 0, creditApplied: 0, walletApplied: 0, refunded: 0, balance: 0 });
+  for (const id of invoiceIds) out.set(id, { invoiceId: id, charges: 0, discounts: 0, tax: 0, adjustments: 0, total: 0, paid: 0, creditApplied: 0, walletApplied: 0, playPassApplied: 0, refunded: 0, balance: 0 });
   const lines = await db
     .select({ invoiceId: invoiceLines.invoiceId, kind: invoiceLines.kind, amount: sql<number>`sum(${invoiceLines.amountCents})::int` })
     .from(invoiceLines)
@@ -66,6 +69,9 @@ export async function invoiceTotals(db: Executor, invoiceIds: string[]): Promise
     else if (p.method === "wallet") {
       t.creditApplied += p.amount;
       t.walletApplied += p.amount;
+    } else if (p.method === "play_pass") {
+      t.creditApplied += p.amount;
+      t.playPassApplied += p.amount;
     } else t.paid += p.amount;
   }
   const refs = await db
@@ -86,7 +92,7 @@ async function nextInvoiceNumber(db: Executor) {
   return `INV-${r.n}-${randomToken(2).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`;
 }
 
-export type LineInput = { kind: "charge" | "discount" | "fee" | "tax" | "adjustment"; description: string; quantity?: number; unitCents: number; bookingItemId?: string | null };
+export type LineInput = { kind: "charge" | "discount" | "fee" | "tax" | "adjustment"; description: string; quantity?: number; unitCents: number; bookingItemId?: string | null; programId?: string | null };
 
 export async function createInvoice(
   db: Executor,
@@ -134,6 +140,7 @@ export async function createInvoice(
         unitCents: l.unitCents,
         amountCents: (l.quantity ?? 1) * l.unitCents,
         bookingItemId: l.bookingItemId ?? null,
+        programId: l.programId ?? null,
         createdBy: actor.name,
       })),
     );
@@ -244,8 +251,14 @@ export async function refundPayment(
     reason: string;
     reduceAmountOwed: boolean;
     idempotencyKey: string;
-    /** Return a card or offline payment as Yalla Wallet credit (valid 24 months) instead of to the card. */
+    /** Return a card or offline payment as Yalla Wallet credit (paid value; it doesn't expire) instead of to the card. */
     toWallet?: boolean;
+    /** How a card payment returned as credit is classified: a family's own cancellation, or a refund taken as credit. */
+    creditSource?: "booking_return" | "refund_credit";
+    /** Return only what these booking items were paid with (for a balance payment). */
+    bookingItemIds?: string[];
+    /** The booking item the "reduce amount owed" adjustment belongs to (one cancelled item). */
+    adjustmentItemId?: string | null;
     /** When money goes back to the Yalla Wallet: the reason in the family's email (defaults to `reason`). */
     familyReason?: string | null;
     /** False when the caller sends one combined wallet email itself (e.g. a credit plus a thank-you bonus). */
@@ -284,17 +297,18 @@ export async function refundPayment(
     await audit(db, actor, { action: "billing.refund_requested", entityType: "invoice", entityId: p.invoiceId, summary: `Requested ${usd(input.amountCents)} refund: ${input.reason}` });
   }
 
-  if (p.method === "wallet") {
-    // Play Pass funds go back to the family's wallet, to the allocations they came from.
-    await restoreWalletPayment(db, { paymentId: p.id, amountCents: input.amountCents, key: `restore:${input.idempotencyKey}`, note: `Returned: ${input.reason}`, createdBy: actor.name });
-    [refund] = await db.update(refunds).set({ status: "succeeded", completedAt: new Date() }).where(eq(refunds.id, refund.id)).returning();
+  if (p.method === "wallet" || p.method === "play_pass") {
+    // Balance payments always come back as Yalla Wallet credit: Wallet value to the grant it came from, Play Pass
+    // value as new paid Wallet credit (never as spendable Play Pass value). Traced grant by grant.
+    await restoreWalletPayment(db, { paymentId: p.id, amountCents: input.amountCents, key: `restore:${input.idempotencyKey}`, note: `Returned: ${input.reason}`, createdBy: actor.name, bookingItemIds: input.bookingItemIds });
+    [refund] = await db.update(refunds).set({ status: "succeeded", completedAt: new Date(), providerRef: "yalla_wallet" }).where(eq(refunds.id, refund.id)).returning();
     await walletNotice(`restore:${input.idempotencyKey}`, p.familyId, p.invoiceId);
   } else if (p.method === "credit") {
     // Credit applications are reversed back to the family's credit balance.
     await db.insert(credits).values({ familyId: p.familyId, amountCents: input.amountCents, reason: `Reversed credit: ${input.reason}`, invoiceId: p.invoiceId, createdBy: actor.name });
     [refund] = await db.update(refunds).set({ status: "succeeded", completedAt: new Date() }).where(eq(refunds.id, refund.id)).returning();
   } else if (input.toWallet) {
-    await issueCredit(db, { familyId: p.familyId, amountCents: input.amountCents, sourceRef: `refund:${refund.id}`, note: input.reason, createdBy: actor.name });
+    await issueCredit(db, { familyId: p.familyId, amountCents: input.amountCents, sourceRef: `refund:${refund.id}`, note: input.reason, createdBy: actor.name, source: input.creditSource ?? "refund_credit", origin: { paymentId: p.id, invoiceId: p.invoiceId, refundId: refund.id } });
     [refund] = await db.update(refunds).set({ status: "succeeded", completedAt: new Date(), providerRef: "yalla_wallet" }).where(eq(refunds.id, refund.id)).returning();
     await walletNotice(`refund:${refund.id}`, p.familyId, p.invoiceId);
   } else if (p.provider === "offline") {
@@ -325,7 +339,7 @@ export async function refundPayment(
   }
   if (refund.status === "succeeded") {
     if (input.reduceAmountOwed)
-      await db.insert(invoiceLines).values({ invoiceId: p.invoiceId, kind: "adjustment", description: `Refund adjustment: ${input.reason}`, unitCents: -input.amountCents, amountCents: -input.amountCents, createdBy: actor.name });
+      await db.insert(invoiceLines).values({ invoiceId: p.invoiceId, kind: "adjustment", description: `Refund adjustment: ${input.reason}`, unitCents: -input.amountCents, amountCents: -input.amountCents, bookingItemId: input.adjustmentItemId ?? null, createdBy: actor.name });
     await audit(db, actor, { action: "billing.refund", entityType: "invoice", entityId: p.invoiceId, summary: `Refunded ${usd(input.amountCents)}${input.reduceAmountOwed ? " and reduced the amount owed" : ""}: ${input.reason}` });
     await refreshInvoiceStatus(db, p.invoiceId);
   }

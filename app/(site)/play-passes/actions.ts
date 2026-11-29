@@ -75,12 +75,12 @@ async function guarded(fn: (g: NonNullable<Awaited<ReturnType<typeof getGuardian
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 const longDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
 
-/** 30 days' notice to cancel. */
+/** Cancel online: automatic renewal stops at once (Bus. & Prof. Code § 17602(d)). */
 export async function cancelPassAction(_: PassState): Promise<PassState> {
   return guarded(async (g) => {
     const r = await requestCancel(getDb(), g);
     revalidatePath("/portal/play-pass");
-    return `We’ve received your notice. Your Play Pass stays active until ${longDate(r.endOn)}.${r.final ? ` Your prorated final payment of ${money(r.final.chargeCents)} is charged on the 1st of that month.` : ""}`;
+    return `Done. Automatic renewal is off and you won’t be charged again. Your Play Pass stays active through ${longDate(r.endOn)}, and your Play Pass balance stays yours.${r.final ? ` A prorated final payment of ${money(r.final.chargeCents)} is charged on the 1st of that month.` : ""} We’ve emailed you a confirmation.`;
   });
 }
 
@@ -92,7 +92,7 @@ export async function undoCancelAction(_: PassState): Promise<PassState> {
   });
 }
 
-/** Upgrade now, or downgrade with 30 days' notice. */
+/** Upgrade now, or downgrade from the next renewal. */
 export async function changeTierAction(_: PassState, form: FormData): Promise<PassState> {
   return guarded(async (g) => {
     const r = await changeTier(getDb(), g, String(form.get("tier") ?? ""));
@@ -100,7 +100,7 @@ export async function changeTierAction(_: PassState, form: FormData): Promise<Pa
     return r.kind === "upgrade"
       ? `Upgraded. ${money(r.chargeCents)} for the rest of this month is being charged, and ${money(r.allocationCents)} more is added to your balance once it goes through.`
       : r.kind === "downgrade"
-        ? `Saved. Your new pass starts ${longDate(r.startsOn)}, after 30 days’ notice.`
+        ? `Saved. Your new pass starts at your next renewal, ${longDate(r.startsOn)}.`
         : "Your pass stays as it is.";
   });
 }

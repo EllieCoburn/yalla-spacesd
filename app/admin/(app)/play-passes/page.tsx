@@ -1,5 +1,7 @@
 import Form from "next/form";
 import Link from "next/link";
+import { balanceCategory, balanceEligible } from "@/lib/booking/balance-eligibility";
+import { invoiceEvidence, reconciliation } from "@/lib/playpass/reconcile";
 import { asc } from "drizzle-orm";
 import { ActionForm, Checkbox, MoneyField, TextField } from "@/components/admin/forms";
 import { Card, Empty, FilterBar, FilterField, inputCls, Money, Notice, PageHeader, Stat, Table, Tabs } from "@/components/admin/ui";
@@ -30,7 +32,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
     <>
       <PageHeader
         title="Play Passes"
-        subtitle="Monthly family memberships for Yalla Happenings. Each pass adds a spending balance on the 1st; families spend it on eligible experiences at checkout."
+        subtitle="Monthly family memberships. Each paid renewal adds purchased Play Pass value (never expires), separate from every family’s Yalla Wallet. Both can pay for Camp Yalla and Yalla Happenings."
       />
       {pay.provider === "test" ? (
         <div className="mb-5">
@@ -47,9 +49,22 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
           { key: "offerings", label: "Passes & pricing", href: `/admin/play-passes?tab=offerings` },
           { key: "eligibility", label: "Eligible programs", href: `/admin/play-passes?tab=eligibility` },
           { key: "balances", label: "Balances", href: `/admin/play-passes?tab=balances` },
+          { key: "reconciliation", label: "Reconciliation", href: `/admin/play-passes?tab=reconciliation` },
         ]}
       />
-      {tab === "overview" ? <Overview month={month} /> : tab === "members" ? <Members q={sp.q} /> : tab === "offerings" ? <Offerings manage={manage} /> : tab === "eligibility" ? <Eligibility manage={manage} /> : <Balances />}
+      {tab === "overview" ? (
+        <Overview month={month} />
+      ) : tab === "members" ? (
+        <Members q={sp.q} />
+      ) : tab === "offerings" ? (
+        <Offerings manage={manage} />
+      ) : tab === "eligibility" ? (
+        <Eligibility />
+      ) : tab === "reconciliation" ? (
+        <Reconciliation />
+      ) : (
+        <Balances />
+      )}
     </>
   );
 
@@ -221,49 +236,127 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
     );
   }
 
-  async function Eligibility({ manage }: { manage: boolean }) {
+  async function Eligibility() {
     const rows = await db.select().from(programs).orderBy(asc(programs.name));
+    const CATEGORY: Record<string, string> = { camp_yalla: "Camp Yalla", yalla_happenings: "Yalla Happenings", yalla_flex: "Yalla Flex", club_yalla: "Club Yalla", other: "Other" };
     return (
-      <Card title="Which programs accept Play Pass funds" padded={false}>
+      <Card title="Where Play Pass and Yalla Wallet can be used" padded={false}>
         <p className="px-5 pt-4 text-[0.85rem] text-ink-soft">
-          Both boxes must be on for families to spend their balance. Prices always come from the program and its sessions. A session can also be switched on or off
-          on its own.
+          One standard rule for both balances, decided by each program’s type (not its name): Camp Yalla and Yalla Happenings (including Immersive Play, Weekend Play and After Hours) are
+          eligible; Yalla Flex and Club Yalla are not. It’s enforced on the server for every item, including mixed carts.
         </p>
-        <Table head={["Program", "Play Pass eligible", "Wallet redemption allowed", ""]}>
+        <Table head={["Program", "Category", "Play Pass", "Yalla Wallet"]}>
           {rows
             .filter((p) => p.status !== "archived")
-            .map((p) => (
-              <tr key={p.id}>
-                <td>
-                  {p.name}
-                  <span className="block text-[0.75rem] text-ink-soft">{p.status === "published" ? "Published" : p.status}</span>
-                </td>
-                <td colSpan={3}>
-                  {manage ? (
-                    <ActionForm action={eligibilityAction} className="flex flex-wrap items-center gap-6" submit={{ label: "Save", variant: "secondary" }}>
-                      <input type="hidden" name="programId" value={p.id} />
-                      <Checkbox name="eligible" label="Eligible" defaultChecked={p.playPassEligible} />
-                      <Checkbox name="redemption" label="Wallet redemption" defaultChecked={p.walletRedemptionAllowed} />
-                    </ActionForm>
-                  ) : (
-                    `${p.playPassEligible ? "Eligible" : "Not eligible"} · ${p.walletRedemptionAllowed ? "redemption allowed" : "no redemption"}`
-                  )}
-                </td>
-              </tr>
-            ))}
+            .map((p) => {
+              const ok = balanceEligible(p.kind);
+              return (
+                <tr key={p.id}>
+                  <td>
+                    {p.name}
+                    <span className="block text-[0.75rem] text-ink-soft">{p.status === "published" ? "Published" : p.status}</span>
+                  </td>
+                  <td>{CATEGORY[balanceCategory(p.kind)]}</td>
+                  <td>{ok ? "Eligible" : "Not eligible"}</td>
+                  <td>{ok ? "Eligible" : "Not eligible"}</td>
+                </tr>
+              );
+            })}
         </Table>
       </Card>
     );
   }
 
-  async function Balances() {
-    const rows = await outstandingBalances(db);
-    const policy = await getPolicy(db, "playpass.rollover");
+  async function Reconciliation() {
+    const r = await reconciliation(db);
+    const evidence = await invoiceEvidence(db, "INV-1020-NTK");
+    const LABEL: Record<string, string> = { membership_payment: "Membership payments", paid_correction: "Paid-value corrections", booking_return: "Returned booking payments", play_pass_return: "Play Pass returned from cancellations", refund_credit: "Refunds taken as credit", compensation: "Compensation", promotional: "Promotional", legacy_unknown: "Earlier credit (source not established)" };
+    const problems = r.integrity.overdrawn.length + r.integrity.overfull.length + r.integrity.entryAccountMismatches + r.integrity.expiryDateWithoutPolicy;
     return (
       <div className="space-y-5">
-        <Notice tone="warning" title="Unused balances are kept">
-          Nothing expires automatically. {policy === "one_month_review" ? "The intended one-month rollover is recorded for review only." : ""} Review California’s rules on
-          prepaid balances before adopting an expiry policy (Settings → Policies → Play Passes).
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat label="Active Play Pass members" value={(r.subscriptions.active ?? 0) + (r.subscriptions.past_due ?? 0)} sub={`${r.subscriptions.pending ?? 0} pending · ${r.subscriptions.canceled ?? 0} canceled`} />
+          <Stat label="Play Pass balances" value={<Money cents={r.totals.playPass} />} sub={`${r.familiesWithPass} famil${r.familiesWithPass === 1 ? "y" : "ies"} · never expires`} />
+          <Stat label="Yalla Wallet balances" value={<Money cents={r.totals.wallet} />} sub={`${r.familiesWithWallet} famil${r.familiesWithWallet === 1 ? "y" : "ies"}`} />
+          <Stat label="Ledger checks" value={problems ? `${problems} to review` : "All clear"} tone={problems ? "warning" : undefined} sub="Overdrawn or overfull grants, account mismatches, stray expiry dates" />
+        </div>
+        <Card title="Balances by account and source" padded={false}>
+          <Table head={["Account", "Source", "Grants", "Issued", "Left", "Expires?"]}>
+            {r.bySource.map((x) => (
+              <tr key={`${x.account}${x.source}${x.promo}`}>
+                <td>{x.account === "play_pass" ? "Play Pass" : "Yalla Wallet"}</td>
+                <td>{LABEL[x.source] ?? x.source}</td>
+                <td className="tabular-nums">{x.grants}</td>
+                <td><Money cents={x.issued} /></td>
+                <td><Money cents={x.left} /></td>
+                <td>{x.promo ? "Promotional: 24 months without Wallet use" : "Never"}</td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+        <Card title="Expirations">
+          <p className="text-[0.85rem]">
+            {r.expirations.entries} expiration entr{r.expirations.entries === 1 ? "y" : "ies"} (<Money cents={r.expirations.cents} />); {r.expirations.reversedEntries} restored by correcting entries (
+            <Money cents={r.expirations.reversedCents} />). No Play Pass expiry rule exists; only classified promotional Wallet credit can expire.
+          </p>
+          {r.promo.length ? (
+            <ul className="mt-3 list-disc pl-5 text-[0.82rem]">
+              {r.promo.map((p) => (
+                <li key={p.id}>
+                  <Link href={`/admin/play-passes/${p.familyId}`} className="text-blue">
+                    <Money cents={p.left} /> promotional
+                  </Link>{" "}
+                  · deadline {p.expiresOn ? fmtDate(p.expiresOn) : "none"} · basis: {p.basis ?? "—"} ({p.approvedBy ?? "—"})
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-[0.82rem] text-ink-soft">No promotional credit with a deadline.</p>
+          )}
+        </Card>
+        <Card title="INV-1020-NTK (reported $45 Immersive Play invoice)">
+          {evidence ? (
+            <div className="text-[0.85rem]">
+              <p>
+                Balance payments: {evidence.pays.filter((p) => p.method === "wallet" || p.method === "play_pass").map((p) => `${p.method === "wallet" ? "Yalla Wallet" : "Play Pass"} $${(p.amountCents / 100).toFixed(2)}`).join(", ") || "none"}. Ledger debits:{" "}
+                {evidence.debits.map((d) => `${d.account === "play_pass" ? "Play Pass" : "Yalla Wallet"} $${(-d.amountCents / 100).toFixed(2)}`).join(", ") || "none"}.
+              </p>
+              <p className="mt-1 text-ink-soft">{evidence.notes.length ? evidence.notes.map((n) => n.detail).join(" ") : "No correction was needed."}</p>
+            </div>
+          ) : (
+            <p className="text-[0.85rem] text-ink-soft">Not in this database.</p>
+          )}
+        </Card>
+        <Card title="Corrections made by the Play Pass / Wallet migration" padded={false}>
+          {r.corrections.length ? (
+            <Table head={["What", "Record", "Amount", "Detail"]}>
+              {r.corrections.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.kind.replace(/_/g, " ")}</td>
+                  <td className="text-[0.78rem] text-ink-soft">{c.entityType}</td>
+                  <td>{c.amountCents != null ? <Money cents={c.amountCents} /> : "—"}</td>
+                  <td className="text-[0.8rem]">{c.detail}</td>
+                </tr>
+              ))}
+            </Table>
+          ) : (
+            <p className="p-5 text-[0.85rem] text-ink-soft">No corrections were needed.</p>
+          )}
+        </Card>
+        <p className="text-[0.78rem] text-ink-soft">
+          Balance payments: {r.payments.map((p) => `${p.method === "wallet" ? "Yalla Wallet" : "Play Pass"} ${p.n} ($${(p.cents / 100).toFixed(2)})`).join(" · ") || "none"}. Older payments that drew on both accounts:{" "}
+          {r.mixedLegacyPayments} (shown split on invoices by the ledger).
+        </p>
+      </div>
+    );
+  }
+
+  async function Balances() {
+    const rows = await outstandingBalances(db);
+    return (
+      <div className="space-y-5">
+        <Notice tone="info" title="Purchased Play Pass value never expires">
+          Unused Play Pass balance carries over without any deadline, including after a membership ends, and is spent oldest first. There is no rollover limit or forfeiture rule.
         </Notice>
         <Card padded={false}>
           {rows.length ? (

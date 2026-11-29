@@ -1,10 +1,13 @@
 /**
  * Changing a Play Pass (Policies & Terms → Memberships):
  *
- * - Cancel: 30 days' notice. Billing continues through the notice period; if it ends partway
- *   through a month, the 1st of that month charges only the days through the end date (monthly
- *   fee ÷ days in the month × days through and including the end date). The month's balance is
- *   prorated the same way.
+ * - Cancel: online, at any time, effective at once for automatic renewal (California Business and Professions
+ *   Code § 17602(d)). The request time is recorded and confirmed by email. No further charges: the membership
+ *   stays active through the period already paid for, then ends. Purchased Play Pass value stays usable and never
+ *   expires; the Yalla Wallet is unaffected.
+ *   A 30-day notice period with continued billing (and a prorated final charge) is kept behind
+ *   NOTICE_BILLING_ENABLED, which is OFF pending a specific policy determination: notice alone isn't treated as
+ *   an enforceable obligation to pay for another month.
  * - Upgrade: anytime, at once. The rest of this month's price difference is charged now and the
  *   matching extra balance added once it's paid; the new price applies from the next 1st.
  * - Downgrade: 30 days' notice. The new pass starts with the first renewal after the notice ends.
@@ -30,6 +33,18 @@ import { randomToken } from "@/lib/auth/crypto";
 import { usd } from "./wallet";
 
 export const NOTICE_DAYS = 30;
+/**
+ * Whether cancellations and downgrades wait out a 30-day notice period with continued billing. OFF: cancelling
+ * stops renewal at once (access continues through the paid period) and a downgrade applies at the next renewal.
+ * Don't turn this on without a documented basis for an enforceable post-cancellation payment obligation.
+ */
+export const NOTICE_BILLING_ENABLED = false;
+
+/** The last day already paid for: the day before the next renewal (or today if nothing further is scheduled). */
+export function paidThrough(sub: Pick<Subscription, "nextRenewalOn">, today = todayLA()) {
+  const last = sub.nextRenewalOn ? addDaysISO(sub.nextRenewalOn, -1) : today;
+  return last < today ? today : last;
+}
 export const MAX_PAUSE_DAYS = 60;
 
 const monthDays = (date: string) => {
@@ -80,17 +95,18 @@ export async function changeOptions(db: DB, sub: Subscription, today = todayLA()
   const plan = (await planById(db, sub.planId))!;
   const plans = await db.select().from(playPassPlans).where(eq(playPassPlans.active, true)).orderBy(playPassPlans.sortOrder);
   const notice = addDaysISO(today, NOTICE_DAYS);
-  // Ending during a scheduled pause (with enough notice) means it never reactivates.
-  const endOn = sub.pauseStartsOn && sub.resumeOn && sub.pauseStartsOn <= notice && notice < sub.resumeOn ? addDaysISO(sub.resumeOn, -1) : notice;
+  // Without notice billing, cancelling ends renewal now: active through what's paid (or today if paused), no final charge.
+  const noticeEnd = sub.pauseStartsOn && sub.resumeOn && sub.pauseStartsOn <= notice && notice < sub.resumeOn ? addDaysISO(sub.resumeOn, -1) : notice;
+  const endOn = NOTICE_BILLING_ENABLED ? noticeEnd : paused(sub, today) ? today : paidThrough(sub, today);
   const finalPlan = await planAt(db, sub, firstOfMonth(endOn));
-  const final = paused(sub, endOn) ? null : finalMonth(finalPlan, endOn);
+  const final = !NOTICE_BILLING_ENABLED || paused(sub, endOn) ? null : finalMonth(finalPlan, endOn);
   return {
     plan,
-    cancel: { endOn, final, duringPause: endOn !== notice },
+    cancel: { endOn, final, duringPause: NOTICE_BILLING_ENABLED && endOn !== notice, immediate: !NOTICE_BILLING_ENABLED },
     upgrades: plans
       .filter((p) => p.priceCents > plan.priceCents)
       .map((p) => ({ plan: p, ...partMonth({ priceCents: p.priceCents - plan.priceCents, allocationCents: p.allocationCents - plan.allocationCents }, today, monthEnd(today)) })),
-    downgrades: plans.filter((p) => p.priceCents < plan.priceCents).map((p) => ({ plan: p, startsOn: firstRenewalOnOrAfter(notice) })),
+    downgrades: plans.filter((p) => p.priceCents < plan.priceCents).map((p) => ({ plan: p, startsOn: NOTICE_BILLING_ENABLED ? firstRenewalOnOrAfter(notice) : firstRenewalOnOrAfter(addDaysISO(today, 1)) })),
     pause: { earliestStart: notice, maxDays: MAX_PAUSE_DAYS },
   };
 }
@@ -123,7 +139,9 @@ export async function requestCancel(db: DB, g: GuardianContext, today = todayLA(
   await tell(
     db,
     sub,
-    o.cancel.duringPause
+    o.cancel.immediate
+      ? `Automatic renewal is now off: we received your cancellation on ${fmtDate(today, "EEEE, MMMM d, yyyy")} and there will be no further Play Pass charges. Your Play Pass stays active through ${fmtDate(endOn, "EEEE, MMMM d")}, the end of the period you’ve already paid for. Your remaining Play Pass balance stays available to book with after that and doesn’t expire, and your Yalla Wallet isn’t affected. Please keep this email as your confirmation.`
+      : o.cancel.duringPause
       ? `We’ve received your notice. Your Play Pass won’t reactivate after your pause; it ends on ${fmtDate(endOn, "EEEE, MMMM d")}. Your remaining balance stays in your wallet.`
       : `We’ve received your 30 days’ notice. Your Play Pass stays active until ${fmtDate(endOn, "EEEE, MMMM d")}, and regular billing continues until then.${
           o.cancel.final ? ` On ${fmtDate(firstOfMonth(endOn), "MMMM d")} we’ll charge a prorated final payment of ${usd(o.cancel.final.chargeCents)} for ${o.cancel.final.days} days, and add ${usd(o.cancel.final.allocationCents)} to your balance.` : ""
@@ -200,11 +218,12 @@ export async function changeTier(db: DB, g: GuardianContext, tier: string, today
     return { kind: "upgrade" as const, ...diff };
   }
 
-  // Downgrade with 30 days' notice.
-  const startsOn = firstRenewalOnOrAfter(addDaysISO(today, NOTICE_DAYS));
-  await db.update(playPassSubscriptions).set({ nextPlanId: target.id, downgradeEffectiveOn: addDaysISO(today, NOTICE_DAYS), updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
+  // Downgrade: from the next renewal (or after 30 days' notice only if notice billing is ever enabled).
+  const effective = NOTICE_BILLING_ENABLED ? addDaysISO(today, NOTICE_DAYS) : today;
+  const startsOn = firstRenewalOnOrAfter(NOTICE_BILLING_ENABLED ? effective : addDaysISO(today, 1));
+  await db.update(playPassSubscriptions).set({ nextPlanId: target.id, downgradeEffectiveOn: effective, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
   await audit(db, actor, { action: "playpass.downgrade_requested", entityType: "family", entityId: sub.familyId, summary: `Downgrade ${plan.name} → ${target.name} from ${startsOn}` });
-  await tell(db, sub, `We’ve received your 30 days’ notice. From ${fmtDate(startsOn, "EEEE, MMMM d")}, your Play Pass will be ${target.name}: ${usd(target.priceCents)} a month with ${usd(target.allocationCents)} to spend. Nothing changes before then.`);
+  await tell(db, sub, `${NOTICE_BILLING_ENABLED ? "We’ve received your 30 days’ notice." : "Got it."} From ${fmtDate(startsOn, "EEEE, MMMM d")}, your Play Pass will be ${target.name}: ${usd(target.priceCents)} a month with ${usd(target.allocationCents)} to spend. Nothing changes before then.`);
   return { kind: "downgrade" as const, startsOn };
 }
 
@@ -224,7 +243,7 @@ export async function requestPause(db: DB, g: GuardianContext, input: { startOn:
   await tell(
     db,
     sub,
-    `Your Play Pass is paused from ${fmtDate(input.startOn, "EEEE, MMMM d")} through ${fmtDate(addDaysISO(resumeOn, -1), "EEEE, MMMM d")}. There are no renewals while it’s paused. It reactivates automatically on ${fmtDate(resumeOn, "EEEE, MMMM d")}, when we’ll charge for the rest of that month and add the matching balance. To end your Play Pass instead, give notice by ${fmtDate(addDaysISO(resumeOn, -NOTICE_DAYS), "MMMM d")}.`,
+    `Your Play Pass is paused from ${fmtDate(input.startOn, "EEEE, MMMM d")} through ${fmtDate(addDaysISO(resumeOn, -1), "EEEE, MMMM d")}. There are no renewals while it’s paused. It reactivates automatically on ${fmtDate(resumeOn, "EEEE, MMMM d")}, when we’ll charge for the rest of that month and add the matching balance. ${NOTICE_BILLING_ENABLED ? `To end your Play Pass instead, give notice by ${fmtDate(addDaysISO(resumeOn, -NOTICE_DAYS), "MMMM d")}.` : "You can cancel online at any time, and it won’t reactivate."}`,
   );
   return { resumeOn };
 }
@@ -241,6 +260,8 @@ export async function withdrawPause(db: DB, g: GuardianContext, today = todayLA(
 /** What a renewal on `on` (a 1st) bills, for the test sandbox's simulated renewals. Null while paused. */
 export async function renewalAmount(db: DB, sub: Subscription, on = todayLA()) {
   if (paused(sub, on)) return null;
+  // Ended (or ending before this date): nothing more is billed.
+  if (sub.status === "canceled" || sub.status === "abandoned" || (sub.cancelEffectiveOn && sub.cancelEffectiveOn < on)) return null;
   const plan = await planAt(db, sub, on);
   const final = sub.cancelEffectiveOn && sub.cancelEffectiveOn.slice(0, 7) === on.slice(0, 7) ? finalMonth(plan, sub.cancelEffectiveOn) : null;
   return final?.chargeCents ?? plan.priceCents;
@@ -327,7 +348,7 @@ export async function applyPlayPassSchedules(db: DB, today = todayLA()) {
     // Notice period over: the membership ends.
     if (sub.cancelEffectiveOn && sub.cancelEffectiveOn < today) {
       await db.update(playPassSubscriptions).set({ status: "canceled", canceledAt: new Date(), nextRenewalOn: null, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
-      await audit(db, SYSTEM, { action: "playpass.ended", entityType: "family", entityId: sub.familyId, summary: `Play Pass ended on ${sub.cancelEffectiveOn} after 30 days’ notice. Remaining wallet funds are kept.` });
+      await audit(db, SYSTEM, { action: "playpass.ended", entityType: "family", entityId: sub.familyId, summary: `Play Pass ended on ${sub.cancelEffectiveOn}. Purchased Play Pass balance is kept and stays usable.` });
       await tell(db, sub, "Your Play Pass has ended. Any remaining balance stays in your Yalla Wallet for Yalla experiences. We’d love to have you back anytime.");
       changed++;
     }

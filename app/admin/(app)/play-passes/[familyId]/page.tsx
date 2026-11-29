@@ -1,7 +1,8 @@
+import { CreditFields } from "@/components/admin/wallet/CreditFields";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
-import { ActionForm, MoneyField, TextArea } from "@/components/admin/forms";
+import { ActionForm, MoneyField, SelectField, TextArea } from "@/components/admin/forms";
 import { Card, DL, Empty, Money, Notice, PageHeader, Table } from "@/components/admin/ui";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/staff";
@@ -9,9 +10,9 @@ import { getDb } from "@/lib/db";
 import { bookingItems, bookings, families, programs, sessions } from "@/lib/db/schema";
 import { familyEmail } from "@/lib/playpass/admin";
 import { familyPlayPass } from "@/lib/playpass/membership";
-import { allocationsWithUse } from "@/lib/playpass/wallet";
+import { allocationsWithUse, cashRedeemable } from "@/lib/playpass/wallet";
 import { fmtDate, fmtTime, localDateOf } from "@/lib/time";
-import { adjustWalletAction, courtesyCreditAction, recordOfferChoiceAction, simulateRenewalAction } from "../actions";
+import { adjustWalletAction, courtesyCreditAction, recordOfferChoiceAction, redeemCashAction, simulateRenewalAction } from "../actions";
 import { familyOffers, bonusFor } from "@/lib/ops/yalla-cancellations";
 
 export const metadata = { title: "Play Pass family" };
@@ -48,6 +49,7 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
   const manage = can(staff, "playpass.manage");
   const billing = can(staff, "billing.manage");
   const refunds = can(staff, "billing.refund");
+  const cashable = await cashRedeemable(db, familyId);
   const offers = (await familyOffers(db, familyId)).filter((o) => o.status === "pending");
 
   return (
@@ -100,21 +102,65 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
         </Card>
 
         {manage ? (
-          <Card title="Adjust balance">
-            <ActionForm action={adjustWalletAction} submit={{ label: "Record adjustment" }} resetOnSuccess confirm={{ title: "Record this adjustment?", body: "It’s added to the family’s ledger and the audit trail.", confirmLabel: "Record" }}>
+          <Card title="Correct a balance">
+            <ActionForm action={adjustWalletAction} submit={{ label: "Record correction" }} resetOnSuccess confirm={{ title: "Record this correction?", body: "It’s added to that account’s ledger and the audit trail.", confirmLabel: "Record" }}>
               <input type="hidden" name="familyId" value={familyId} />
-              <MoneyField name="amount" label="Amount" hint="Positive adds funds; use a minus sign to remove them (e.g. -15)." required />
-              <TextArea name="note" label="Reason shared with the family" required rows={3} hint="When money is added, the family is emailed this exactly as you write it." />
+              <SelectField
+                name="account"
+                label="Account"
+                defaultValue="wallet"
+                options={[
+                  { value: "wallet", label: "Yalla Wallet" },
+                  { value: "play_pass", label: "Play Pass (paid-value correction only)" },
+                ]}
+                hint="Play Pass and Yalla Wallet are separate accounts. Play Pass value normally comes only from membership payments."
+              />
+              <SelectField
+                name="source"
+                label="Kind of correction (when adding to the Wallet)"
+                defaultValue="paid_correction"
+                options={[
+                  { value: "paid_correction", label: "Correction of paid value" },
+                  { value: "compensation", label: "Compensation or service recovery" },
+                  { value: "refund_credit", label: "Refund taken as credit" },
+                ]}
+                hint="None of these expire. Complimentary promotions are added under Yalla Wallet credit, with their approval and disclosure."
+              />
+              <MoneyField name="amount" label="Amount" hint="Positive adds; use a minus sign to remove (e.g. -15). Removing only takes value that’s available now." required />
+              <TextArea name="note" label="Reason" required rows={3} hint="When Wallet value is added, the family is emailed this exactly as you write it." />
             </ActionForm>
           </Card>
         ) : null}
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
-        <Card title="Yalla credits">
+        <Card title="Yalla Wallet">
           <p className="text-[0.85rem]">
-            <Money cents={wallet.creditCents} /> in cancellation credits{wallet.nextCreditExpiry ? `, next expiring ${fmtDate(wallet.nextCreditExpiry)}` : ""}. Play Pass balance: <Money cents={wallet.passCents} />.
+            Yalla Wallet: <Money cents={wallet.creditCents} /> (paid or returned value <Money cents={Math.max(0, wallet.creditCents - wallet.walletPromoCents)} />
+            {wallet.walletPromoCents ? <>, promotional <Money cents={wallet.walletPromoCents} />{wallet.nextCreditExpiry ? `, next deadline ${fmtDate(wallet.nextCreditExpiry)}` : ""}</> : null}). Play Pass balance (separate account):{" "}
+            <Money cents={wallet.passCents} />.
           </p>
+          {refunds && cashable > 0 && cashable < 1500 ? (
+            <div className="mt-4 rounded-lg border border-ink/10 p-4 text-[0.85rem]">
+              <p className="font-medium text-ink">Covered balance under $15: the family may take it as cash.</p>
+              <p className="mt-1 text-ink-soft">
+                <Money cents={cashable} /> of Play Pass and paid Wallet value (promotional credit isn’t cash value). Pay it out, then record it here (Cal. Civ. Code § 1749.5(b)(2)).
+              </p>
+              <ActionForm action={redeemCashAction} submit={{ label: "Record cash payout", variant: "secondary" }} confirm={{ title: "Record this balance as paid out in cash?", confirmLabel: "Record" }}>
+                <input type="hidden" name="familyId" value={familyId} />
+                <SelectField
+                  name="method"
+                  label="Paid by"
+                  defaultValue="cash"
+                  options={[
+                    { value: "cash", label: "Cash" },
+                    { value: "check", label: "Check" },
+                    { value: "card refund", label: "Refund to their card" },
+                  ]}
+                />
+              </ActionForm>
+            </div>
+          ) : null}
           {offers.map((o) => (
             <div key={o.id} className="mt-4 rounded-lg border border-[#3d40b8]/20 bg-[#e9e9fb]/40 p-4 text-[0.85rem]">
               <p className="font-medium text-ink">Waiting on the family: {o.description}</p>
@@ -137,11 +183,9 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
           ))}
           {billing ? (
             <div className="mt-5 border-t border-ink/8 pt-4">
-              <p className="mb-3 text-[0.8rem] text-ink-soft">Courtesy credit, e.g. a late cancellation because a child was unwell. Valid 24 months.</p>
+              <p className="mb-3 text-[0.8rem] text-ink-soft">Yalla Wallet credit, e.g. a late cancellation because a child was unwell. Say what it is; only a complimentary promotion can expire.</p>
               <ActionForm action={courtesyCreditAction} submit={{ label: "Add credit" }} resetOnSuccess confirm={{ title: "Add this Yalla credit?", confirmLabel: "Add credit" }}>
-                <input type="hidden" name="familyId" value={familyId} />
-                <MoneyField name="amount" label="Amount" required />
-                <TextArea name="note" label="Reason shared with the family" required rows={4} hint="Emailed to the family exactly as you write it, with your line breaks." />
+                <CreditFields familyId={familyId} />
               </ActionForm>
             </div>
           ) : null}

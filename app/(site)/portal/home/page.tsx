@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PromoExpiryNotice } from "@/components/portal/PromoExpiryNotice";
 import { redirect } from "next/navigation";
 import { Mark } from "@/components/brand/Mark";
 import { CancelForm, CareForm, ResendConfirmationForm, SignForm } from "@/components/portal/PortalForms";
@@ -38,7 +39,10 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
   const data = g ? await familyPortalData(getDb(), g) : samplePortalData();
   const outstanding = data.forms.filter((f) => f.state !== "complete");
   const signedCopies = g && tab === "forms" ? await familySignedCopies(getDb(), g) : [];
-  const walletBalance = g ? (await walletSummary(getDb(), g.familyId)).availableCents : 0;
+  // Yalla Wallet and Play Pass are separate accounts, shown separately.
+  const balances = g ? await walletSummary(getDb(), g.familyId) : null;
+  const walletBalance = balances?.creditCents ?? 0;
+  const passBalance = balances?.passCents ?? 0;
   const today = todayLA();
   // Children with upcoming Flex days get a what-to-bring list (private, in the portal only).
   const flexLists = g ? await familyFlexLists(getDb(), g.familyId, today) : [];
@@ -114,6 +118,12 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                 {usd(walletBalance)}
               </Link>
             ) : null}
+            {passBalance > 0 ? (
+              <Link href="/portal/play-pass" className="text-right text-[0.85rem] leading-tight hover:text-blue">
+                <span className="block text-[0.62rem] tracking-[0.12em] text-ink-soft uppercase">Play Pass</span>
+                {usd(passBalance)}
+              </Link>
+            ) : null}
             <Link href="/book" className="inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
               Book care
             </Link>
@@ -127,6 +137,12 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
             )}
           </div>
         </div>
+
+        {balances?.promoExpiries.length ? (
+          <div className="mt-8">
+            <PromoExpiryNotice expiries={balances.promoExpiries} walletCents={balances.creditCents} today={today} />
+          </div>
+        ) : null}
 
         {preview ? (
           <p className="mt-8 max-w-2xl border-l-2 border-oxblood/40 pl-4 text-[0.82rem] text-oxblood">
@@ -468,8 +484,9 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                   <p className="display mt-2 text-[2.2rem]">{usd(data.billing.outstandingCents)}</p>
                 </div>
                 <div>
-                  <p className="eyebrow text-[0.6rem] text-ink-soft">Account credit</p>
-                  <p className="display mt-2 text-[2.2rem]">{usd(data.billing.creditCents)}</p>
+                  <p className="eyebrow text-[0.6rem] text-ink-soft">Yalla Wallet</p>
+                  <p className="display mt-2 text-[2.2rem]">{usd(walletBalance + data.billing.creditCents)}</p>
+                  {passBalance ? <p className="mt-1 text-[0.82rem] text-ink-soft">Play Pass balance (separate): {usd(passBalance)}</p> : null}
                 </div>
               </div>
               <ul className="mt-8 divide-y divide-line border-y border-line">

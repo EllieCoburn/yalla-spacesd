@@ -73,10 +73,11 @@ export function wrap(text: string, font: PDFFont, size: number, width: number) {
 
 /** Everything an invoice PDF shows, from a booking invoice or a Play Pass payment alike. */
 type InvoiceDoc = {
-  inv: { number: string; status: string; issuedAt: Date; dueOn: string | null; periodStart: string | null; periodEnd: string | null; familyId: string };
+  /** id: the invoice id (null for a Play Pass membership receipt, which has no balance payments). */
+  inv: { id?: string | null; number: string; status: string; issuedAt: Date; dueOn: string | null; periodStart: string | null; periodEnd: string | null; familyId: string };
   lines: { kind: string; description: string; quantity: number; unitCents: number; amountCents: number }[];
-  pays: { succeededAt: Date | null; createdAt: Date; method: string; amountCents: number }[];
-  refs: { createdAt: Date; amountCents: number }[];
+  pays: { id?: string; succeededAt: Date | null; createdAt: Date; method: string; amountCents: number }[];
+  refs: { createdAt: Date; amountCents: number; providerRef?: string | null }[];
   t: { charges: number; discounts: number; tax: number; adjustments: number; total: number; walletApplied: number; creditApplied: number; paid: number; refunded: number; balance: number };
   service: string;
   ref: string | null;
@@ -263,11 +264,20 @@ async function renderInvoice(db: Executor, { inv, lines, pays, refs, t, service,
   if (t.discounts) totals.push(["Discounts", t.discounts]);
   if (t.tax) totals.push(["Tax", t.tax]);
   if (t.adjustments) totals.push(["Adjustments", t.adjustments]);
+  // Each stored-value payment is labelled by the account the ledger shows it was drawn from, never by
+  // membership status: "Paid from Yalla Wallet" and "Paid from Play Pass" are separate lines.
+  const { balanceSources, PAID_FROM } = await import("@/lib/playpass/wallet");
+  const sources = await balanceSources(db, inv.id ? [inv.id] : []);
+  const fromBalances = (inv.id ? sources.byInvoice.get(inv.id) : null) ?? { wallet: 0, playPass: 0 };
+  const legacyCredit = Math.max(0, t.creditApplied - fromBalances.wallet - fromBalances.playPass);
+  const returnedToWallet = refs.filter((r) => r.providerRef === "yalla_wallet").reduce((n, r) => n + r.amountCents, 0);
   const after: [string, number][] = [];
-  if (t.walletApplied) after.push(["Paid from Play Pass", -t.walletApplied]);
-  if (t.creditApplied - t.walletApplied > 0) after.push(["Paid from Yalla Wallet credit", -(t.creditApplied - t.walletApplied)]);
+  if (fromBalances.wallet) after.push([PAID_FROM.wallet, -fromBalances.wallet]);
+  if (fromBalances.playPass) after.push([PAID_FROM.play_pass, -fromBalances.playPass]);
+  if (legacyCredit) after.push(["Paid from account credit", -legacyCredit]);
   if (t.paid) after.push(["Payments received", -t.paid]);
-  if (t.refunded) after.push(["Refunded", t.refunded]);
+  if (returnedToWallet) after.push(["Returned to Yalla Wallet as credit", returnedToWallet]);
+  if (t.refunded - returnedToWallet) after.push(["Refunded", t.refunded - returnedToWallet]);
   ensure((totals.length + after.length) * 17 + 90);
   y -= 6;
   for (const [label, cents] of totals) {
@@ -299,17 +309,22 @@ async function renderInvoice(db: Executor, { inv, lines, pays, refs, t, service,
     y -= 8;
     rule(y);
     y -= 16;
-    const method: Record<string, string> = { card: "Card", offline_cash: "Cash", offline_check: "Check", offline_other: "Other", credit: "Yalla Wallet credit", wallet: "Yalla Wallet" };
+    const method: Record<string, string> = { card: "Payment · Card", offline_cash: "Payment · Cash", offline_check: "Payment · Check", offline_other: "Payment · Other", credit: "Paid from account credit" };
+    const historyLines: [Date, string, number][] = [];
     for (const p of pays) {
-      text(day(p.succeededAt ?? p.createdAt), M, y, { size: 10 });
-      text(`Payment · ${method[p.method] ?? p.method}`, M + 150, y, { size: 10, color: SOFT });
-      text(usd(p.amountCents), colAmt, y, { size: 10, align: "right" });
-      y -= 16;
+      const when = p.succeededAt ?? p.createdAt;
+      if (p.method === "wallet" || p.method === "play_pass") {
+        // One line per account actually used (a legacy payment that drew from both shows both).
+        const split = (p.id ? sources.byPayment.get(p.id) : null) ?? (p.method === "play_pass" ? { wallet: 0, playPass: p.amountCents } : { wallet: p.amountCents, playPass: 0 });
+        if (split.wallet) historyLines.push([when, PAID_FROM.wallet, split.wallet]);
+        if (split.playPass) historyLines.push([when, PAID_FROM.play_pass, split.playPass]);
+      } else historyLines.push([when, method[p.method] ?? `Payment · ${p.method}`, p.amountCents]);
     }
-    for (const r of refs) {
-      text(day(r.createdAt), M, y, { size: 10 });
-      text("Refund", M + 150, y, { size: 10, color: SOFT });
-      text(usd(-r.amountCents), colAmt, y, { size: 10, align: "right" });
+    for (const r of refs) historyLines.push([r.createdAt, r.providerRef === "yalla_wallet" ? "Returned to Yalla Wallet as credit" : "Refund to original payment method", -r.amountCents]);
+    for (const [when, label, cents] of historyLines) {
+      text(day(when), M, y, { size: 10 });
+      text(label, M + 150, y, { size: 10, color: SOFT });
+      text(usd(cents), colAmt, y, { size: 10, align: "right" });
       y -= 16;
     }
   }

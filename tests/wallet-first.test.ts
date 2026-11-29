@@ -1,16 +1,23 @@
-/** Yalla Wallet first: any invoice is paid from the family's wallet automatically; only what's left goes to a card. */
+/**
+ * Yalla Wallet first: an invoice for an eligible program (Camp Yalla, Yalla Happenings) is paid from the family's balance
+ * automatically; only what's left goes to a card. Flex, Club Yalla and lines with no program are never paid from a balance.
+ */
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import * as s from "@/lib/db/schema";
 import { createInvoice, invoiceTotals, sendInvoicePaymentLink } from "@/lib/ops/billing";
 import { issueCredit, walletSummary } from "@/lib/playpass/wallet";
-import { db, family, owner, reset } from "./helpers";
+import { db, family, owner, program, reset } from "./helpers";
 
 beforeEach(reset);
 
 const credit = (familyId: string, cents: number) => issueCredit(db(), { familyId, amountCents: cents, sourceRef: `t:${Math.random()}`, note: "x", createdBy: "test" });
-const charge = (familyId: string, cents: number, extra: Partial<Parameters<typeof createInvoice>[2]> = {}) =>
-  createInvoice(db(), owner, { familyId, description: "Test", lines: [{ kind: "charge", description: "Something", unitCents: cents }], ...extra });
+let campId = "";
+beforeEach(async () => {
+  campId = (await program({ kind: "camp", name: "Camp Yalla" })).id;
+});
+const charge = (familyId: string, cents: number, extra: Partial<Parameters<typeof createInvoice>[2]> = {}, programId: string | null = campId) =>
+  createInvoice(db(), owner, { familyId, description: "Test", lines: [{ kind: "charge", description: "Something", unitCents: cents, programId }], ...extra });
 
 describe("Wallet first", () => {
   it("a new invoice is paid from the wallet straight away when it covers it", async () => {
@@ -55,6 +62,17 @@ describe("Wallet first", () => {
     const inv = await charge(f.family.id, 9000, { membershipId: m.id });
     expect((await invoiceTotals(db(), [inv.id])).get(inv.id)!.balance).toBe(9000);
     expect((await walletSummary(db(), f.family.id)).availableCents).toBe(9000);
+  });
+
+  it("never pays Yalla Flex, or a charge with no program, from a balance", async () => {
+    const f = await family("Flexy");
+    await credit(f.family.id, 9000);
+    const flex = await program({ kind: "drop_in", name: "Yalla Flex" });
+    const a = await charge(f.family.id, 3000, {}, flex.id);
+    const b = await charge(f.family.id, 2000, {}, null);
+    expect((await invoiceTotals(db(), [a.id])).get(a.id)!.balance).toBe(3000);
+    expect((await invoiceTotals(db(), [b.id])).get(b.id)!.balance).toBe(2000);
+    expect((await walletSummary(db(), f.family.id)).creditCents).toBe(9000);
   });
 
   it("an approved late fee comes out of the wallet first", async () => {

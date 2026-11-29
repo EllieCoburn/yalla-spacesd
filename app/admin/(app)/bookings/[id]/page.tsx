@@ -445,11 +445,27 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                         <dd className="text-right">
                           <Money cents={inv.totals.paid} />
                         </dd>
-                        {inv.totals.creditApplied ? (
+                        {inv.totals.walletApplied ? (
                           <>
-                            <dt className="text-ink-soft">Credit applied</dt>
+                            <dt className="text-ink-soft">Paid from Yalla Wallet</dt>
                             <dd className="text-right">
-                              <Money cents={inv.totals.creditApplied} />
+                              <Money cents={inv.totals.walletApplied} />
+                            </dd>
+                          </>
+                        ) : null}
+                        {inv.totals.playPassApplied ? (
+                          <>
+                            <dt className="text-ink-soft">Paid from Play Pass</dt>
+                            <dd className="text-right">
+                              <Money cents={inv.totals.playPassApplied} />
+                            </dd>
+                          </>
+                        ) : null}
+                        {inv.totals.creditApplied - inv.totals.walletApplied - inv.totals.playPassApplied ? (
+                          <>
+                            <dt className="text-ink-soft">Paid from account credit</dt>
+                            <dd className="text-right">
+                              <Money cents={inv.totals.creditApplied - inv.totals.walletApplied - inv.totals.playPassApplied} />
                             </dd>
                           </>
                         ) : null}

@@ -34,7 +34,7 @@ import { createInvoice, invoiceTotals, usd, voidInvoice } from "@/lib/ops/billin
 import { getPolicy } from "@/lib/ops/settings";
 import { activeProvider } from "@/lib/payments/provider";
 import { addDaysISO, fmtDate, fmtTime, todayLA, weekdayOf, zonedDateTime } from "@/lib/time";
-import { payInvoiceFromWallet, walletSummary } from "@/lib/playpass/wallet";
+import { balancePreview, payInvoiceFromWallet } from "@/lib/playpass/wallet";
 import {
   BOOKING_TYPE_LABEL,
   CATEGORY_LABEL,
@@ -524,7 +524,9 @@ export async function startSpaceCheckout(db: DB, actor: Actor, groupId: string, 
   if (!inv) throw new OpsError("invalid", "No payment is due for this reservation.");
   let t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
   // Their Yalla Wallet pays when it covers the whole reservation (then no card at all).
-  if (t.balance > 0 && (await walletSummary(db, g.familyId)).creditCents >= t.balance) {
+  // Coworking isn't eligible for Play Pass or Yalla Wallet, so this only pays where a balance legitimately covers it all.
+  const cover = t.balance > 0 ? await balancePreview(db, g.familyId, inv.id, t.balance) : null;
+  if (cover && cover.wallet + cover.playPass >= t.balance) {
     await payInvoiceFromWallet(db, actor, { invoiceId: inv.id, idempotencyKey: `space:${g.id}:${t.total}` });
     t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
   }

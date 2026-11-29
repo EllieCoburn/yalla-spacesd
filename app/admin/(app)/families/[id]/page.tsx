@@ -1,3 +1,4 @@
+import { CreditFields } from "@/components/admin/wallet/CreditFields";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { EmergencyList, PickupList } from "@/components/admin/families/ContactForms";
@@ -382,11 +383,11 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                 cols={2}
                 items={[
                   { label: "Available to spend", value: <span className="text-[1.05rem] font-medium"><Money cents={wallet.availableCents} /></span> },
-                  { label: "Yalla credit", value: <>{<Money cents={wallet.creditCents} />}{wallet.nextCreditExpiry ? <span className="block text-[0.74rem] text-ink-soft">next expiring {fmtDate(wallet.nextCreditExpiry, "d MMM yyyy")}</span> : null}</> },
-                  ...(wallet.passCents ? [{ label: "Play Pass balance", value: <Money cents={wallet.passCents} /> }] : []),
+                  { label: "Yalla Wallet", value: <>{<Money cents={wallet.creditCents} />}{wallet.walletPromoCents ? <span className="block text-[0.74rem] text-ink-soft"><Money cents={wallet.walletPromoCents} /> promotional{wallet.nextCreditExpiry ? `, deadline ${fmtDate(wallet.nextCreditExpiry, "d MMM yyyy")}` : ""}; the rest doesn’t expire</span> : <span className="block text-[0.74rem] text-ink-soft">doesn’t expire</span>}</> },
+                  ...(wallet.passCents ? [{ label: "Play Pass balance (separate)", value: <Money cents={wallet.passCents} /> }] : []),
                 ]}
               />
-              <p className="mt-3 text-[0.78rem] text-ink-soft">Cancellation credit is added here automatically. The family sees it in their Family Portal and it’s used at checkout.</p>
+              <p className="mt-3 text-[0.78rem] text-ink-soft">Cancellation credit is added here automatically and doesn’t expire. The family sees it in their Family Portal and can apply it at checkout for Camp Yalla and Yalla Happenings.</p>
               {walletLog.length ? (
                 <ul className="mt-3 divide-y divide-ink/6 border-t border-ink/8 text-[0.82rem]">
                   {walletLog.map((e) => (
@@ -417,12 +418,10 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
               {can(staff, "billing.manage") ? (
                 <div className="mt-4 border-t border-ink/8 pt-4">
                   <p className="mb-3 text-[0.86rem] font-medium text-ink">Add credit</p>
-                  <ActionForm action={courtesyCreditAction} submit={{ label: "Add to their wallet" }} resetOnSuccess confirm={{ title: "Add this credit to their Yalla Wallet?", body: "They’ll see it in their Family Portal with your reason, and can use it on any booking.", confirmLabel: "Add credit" }}>
-                    <input type="hidden" name="familyId" value={d.family.id} />
-                    <MoneyField name="amount" label="Amount" required className="max-w-[10rem]" />
-                    <TextArea name="note" label="Reason shared with the family" required rows={4} hint="Emailed to the family exactly as you write it, with your line breaks." />
-                  </ActionForm>
-                  <p className="mt-2 text-[0.75rem] text-ink-soft">Valid 24 months, like cancellation credit.</p>
+                  <ActionForm action={courtesyCreditAction} submit={{ label: "Add to their wallet" }} resetOnSuccess confirm={{ title: "Add this credit to their Yalla Wallet?", body: "They’ll see it in their Family Portal with your reason, and can use it on Camp Yalla and Yalla Happenings.", confirmLabel: "Add credit" }}>
+                <CreditFields familyId={d.family.id} />
+              </ActionForm>
+                  <p className="mt-2 text-[0.75rem] text-ink-soft">For Camp Yalla and Yalla Happenings. Only a classified complimentary promotion can expire.</p>
                 </div>
               ) : null}
             </Card>

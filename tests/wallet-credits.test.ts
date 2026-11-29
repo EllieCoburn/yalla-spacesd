@@ -1,6 +1,6 @@
 /**
  * Policies & Terms in the system: the 12-hour hold after a failed payment, cancellation credits in
- * the Yalla Wallet (24-hour rule, 24-month expiry, no cash refunds) and Yalla-initiated
+ * the Yalla Wallet (24-hour rule; returned paid value never expires) and Yalla-initiated
  * cancellations (credit plus 5%, or a full refund).
  */
 import { beforeEach, describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import { createHold, startCheckout } from "@/lib/ops/bookings";
 import { familyCancelItem } from "@/lib/ops/public-booking";
 import { resolveOffer, staffCancelBooking } from "@/lib/ops/yalla-cancellations";
 import { processEvent } from "@/lib/payments/webhooks";
-import { adjustWallet, creditExpiry, expireCredits, issueCredit, walletSummary } from "@/lib/playpass/wallet";
+import { allocate, expireCredits, issueCredit, walletSummary } from "@/lib/playpass/wallet";
 import { addDaysISO, todayLA } from "@/lib/time";
 import { db, family, owner, program, reset, session } from "./helpers";
 
@@ -63,7 +63,7 @@ describe("Failed payments", () => {
 });
 
 describe("Cancellation credits", () => {
-  it("returns a card payment to the Yalla Wallet as credit for 24 months when cancelled 24+ hours ahead, with no cash refund", async () => {
+  it("returns a card payment to the Yalla Wallet as paid credit that doesn't expire when cancelled 24+ hours ahead", async () => {
     const p = await program({ kind: "drop_in", priceCents: 15000 });
     const sess = await session(p.id, {}, 5);
     const f = await family("Planner");
@@ -71,7 +71,9 @@ describe("Cancellation credits", () => {
     const r = await familyCancelItem(db(), ctx(f), item.id);
     expect(r).toMatchObject({ credited: 15000, late: false });
     const w = await walletSummary(db(), f.family.id);
-    expect(w).toMatchObject({ creditCents: 15000, passCents: 0, nextCreditExpiry: creditExpiry(todayLA()) });
+    expect(w).toMatchObject({ creditCents: 15000, passCents: 0, walletPaidCents: 15000, walletPromoCents: 0, nextCreditExpiry: null });
+    const [g] = await db().select().from(s.walletAllocations).where(eq(s.walletAllocations.familyId, f.family.id));
+    expect(g).toMatchObject({ account: "wallet", source: "booking_return", paidOrigin: true, expiryPolicy: "none", expiresOn: null });
     const [refund] = await db().select().from(s.refunds).where(eq(s.refunds.paymentId, card!.id));
     expect(refund).toMatchObject({ status: "succeeded", providerRef: "yalla_wallet", amountCents: 15000 });
   });
@@ -87,29 +89,34 @@ describe("Cancellation credits", () => {
     expect((await walletSummary(db(), f.family.id)).availableCents).toBe(0);
   });
 
-  it("spends credits on any booking, but Play Pass balance only on eligible experiences", async () => {
+  it("never spends Play Pass or Yalla Wallet on Yalla Flex; the card pays it all", async () => {
     const flex = await program({ kind: "drop_in", priceCents: 15000 });
     const sess = await session(flex.id);
     const f = await family("Spender");
-    await adjustWallet(db(), owner, { familyId: f.family.id, amountCents: 5000, note: "Play Pass test funds", idempotencyKey: "pp" });
+    await db().transaction((tx) => allocate(tx, { familyId: f.family.id, account: "play_pass", source: "membership_payment", amountCents: 5000, sourceRef: "pp-test", createdBy: "test", note: "Play Pass" }));
     await db().transaction((tx) => issueCredit(tx, { familyId: f.family.id, amountCents: 4000, sourceRef: "test-credit", note: "Test credit", createdBy: "test" }));
-    const { invoice, booking } = await book(f.family.id, [{ sessionId: sess.id, childId: f.children[0].id }]);
-    const wallet = await db().select().from(s.payments).where(and(eq(s.payments.invoiceId, invoice.id), eq(s.payments.method, "wallet")));
-    expect(wallet.reduce((t, p) => t + p.amountCents, 0)).toBe(4000); // credit only: Flex isn't Play Pass eligible
+    const { invoice, booking, card } = await book(f.family.id, [{ sessionId: sess.id, childId: f.children[0].id }]);
+    const balancePays = await db().select().from(s.payments).where(and(eq(s.payments.invoiceId, invoice.id), eq(s.payments.status, "succeeded")));
+    expect(balancePays.filter((p) => p.method === "wallet" || p.method === "play_pass")).toHaveLength(0);
+    expect(card!.amountCents).toBe(15000);
     expect((await db().select().from(s.bookings).where(eq(s.bookings.id, booking.id)))[0].status).toBe("confirmed");
-    expect(await walletSummary(db(), f.family.id)).toMatchObject({ passCents: 5000, creditCents: 0 });
+    expect(await walletSummary(db(), f.family.id)).toMatchObject({ passCents: 5000, creditCents: 4000 });
   });
 
-  it("expires credits after 24 months, leaving Play Pass balance alone", async () => {
+  it("only classified promotional credit can expire; paid, returned and unknown-origin value survives the same job", async () => {
     const f = await family("Old");
-    await adjustWallet(db(), owner, { familyId: f.family.id, amountCents: 2500, note: "Play Pass", idempotencyKey: "pp2" });
-    const issued = addDaysISO(todayLA(), -800);
-    await db().transaction((tx) => issueCredit(tx, { familyId: f.family.id, amountCents: 3000, sourceRef: "old-credit", note: "Old credit", createdBy: "test", issuedOn: issued }));
-    expect(await walletSummary(db(), f.family.id)).toMatchObject({ creditCents: 0, passCents: 2500, availableCents: 2500 });
+    await db().transaction((tx) => allocate(tx, { familyId: f.family.id, account: "play_pass", source: "membership_payment", amountCents: 2500, sourceRef: "pp-old", createdBy: "test", note: "Play Pass", periodStart: addDaysISO(todayLA(), -900) }));
+    await db().transaction((tx) => issueCredit(tx, { familyId: f.family.id, amountCents: 3000, sourceRef: "old-paid", note: "Old returned credit", createdBy: "test" }));
+    await db().transaction((tx) => issueCredit(tx, { familyId: f.family.id, amountCents: 1000, sourceRef: "old-unknown", note: "Legacy", createdBy: "test", source: "legacy_unknown" }));
+    const promo = await db().transaction((tx) => issueCredit(tx, { familyId: f.family.id, amountCents: 2000, sourceRef: "old-promo", note: "Holiday promo", createdBy: "test", source: "promotional", promo: { basis: "Holiday 2026 campaign", approvedBy: "Owner" } }));
+    // Pretend 24 months passed without any Wallet use.
+    await db().update(s.walletAllocations).set({ expiresOn: addDaysISO(todayLA(), -1) }).where(eq(s.walletAllocations.id, promo!.id));
+    expect(await walletSummary(db(), f.family.id)).toMatchObject({ passCents: 2500, creditCents: 4000, walletPromoCents: 0 });
     expect(await expireCredits(db())).toBe(1);
     expect(await expireCredits(db())).toBe(0);
     const ledger = await db().select().from(s.walletEntries).where(and(eq(s.walletEntries.familyId, f.family.id), eq(s.walletEntries.kind, "expiration")));
-    expect(ledger.map((e) => e.amountCents)).toEqual([-3000]);
+    expect(ledger.map((e) => [e.allocationId, e.amountCents])).toEqual([[promo!.id, -2000]]);
+    expect(await walletSummary(db(), f.family.id)).toMatchObject({ passCents: 2500, creditCents: 4000 });
   });
 
   it("lets staff give a courtesy credit when a family cancels late because their child is unwell", async () => {

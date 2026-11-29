@@ -3,29 +3,35 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Mark } from "@/components/brand/Mark";
 import { OfferChoice } from "@/components/portal/OfferChoice";
+import { PromoExpiryNotice } from "@/components/portal/PromoExpiryNotice";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { familyOffers, bonusFor } from "@/lib/ops/yalla-cancellations";
-import { allocationsWithUse, walletActivity, walletSummary } from "@/lib/playpass/wallet";
+import { allocationsWithUse, CASH_REDEMPTION_LIMIT_CENTS, cashRedeemable, PROMO_POLICY, SOURCE_LABEL, walletActivity, walletSummary } from "@/lib/playpass/wallet";
+import { ELIGIBLE_LABEL } from "@/lib/booking/balance-eligibility";
 import { PORTAL_OPEN_PREVIEW } from "@/lib/portal-preview";
 import { fmtDate, todayLA, localDateOf } from "@/lib/time";
 import { getGuardian } from "../session";
+import { requestCashAction } from "./actions";
 
 export const metadata: Metadata = { title: "Yalla Wallet", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ENTRY: Record<string, string> = {
-  allocation: "Play Pass balance added",
+  allocation: "Play Pass value added",
   credit: "Credit added",
   booking_debit: "Used for a booking",
   booking_refund: "Returned from a cancellation",
-  adjustment: "Adjustment by Yalla",
-  expiration: "Credit expired",
+  returned_to_wallet: "Returned to your Yalla Wallet",
+  adjustment: "Correction by Yalla",
+  expiration: "Promotional credit expired",
+  expiration_reversal: "Restored by Yalla",
   payment_reversal: "Membership payment refunded",
+  cash_redemption: "Paid out in cash",
 };
 
-/** The family's Yalla Wallet: cancellation credits, Play Pass balance, and choices after Yalla cancels. */
-export default async function WalletPage({ searchParams }: { searchParams: Promise<{ chosen?: string }> }) {
+/** The family's Yalla Wallet (every family has one) and, separately, any Play Pass balance. */
+export default async function WalletPage({ searchParams }: { searchParams: Promise<{ chosen?: string; cash?: string }> }) {
   const sp = await searchParams;
   const g = isDbConfigured() ? await getGuardian() : null;
   if (!g) {
@@ -34,10 +40,13 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   }
   const db = getDb();
   const today = todayLA();
-  const [wallet, allocations, activity, offers] = await Promise.all([walletSummary(db, g.familyId), allocationsWithUse(db, g.familyId), walletActivity(db, g.familyId, 30), familyOffers(db, g.familyId)]);
-  const credits = allocations.filter((a) => a.kind === "credit" && a.leftCents > 0 && (!a.expiresOn || a.expiresOn >= today)).sort((a, b) => (a.expiresOn ?? "").localeCompare(b.expiresOn ?? ""));
+  const [wallet, allocations, activity, offers, cash] = await Promise.all([walletSummary(db, g.familyId), allocationsWithUse(db, g.familyId), walletActivity(db, g.familyId, 40), familyOffers(db, g.familyId), cashRedeemable(db, g.familyId)]);
+  const credits = allocations
+    .filter((a) => a.account === "wallet" && a.leftCents > 0 && !(a.expiryPolicy === PROMO_POLICY && a.expiresOn && a.expiresOn < today))
+    .sort((a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresOn ?? "9999") || a.createdAt.getTime() - b.createdAt.getTime());
   const pending = offers.filter((o) => o.status === "pending");
   const decided = offers.filter((o) => o.status !== "pending").slice(0, 5);
+  const hasPass = wallet.passCents > 0 || allocations.some((a) => a.account === "play_pass");
 
   return (
     <div className="pt-28 pb-24 lg:pt-36">
@@ -51,13 +60,25 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
             Yalla <em>Wallet.</em>
           </h1>
         </div>
-        <p className="mt-5 max-w-2xl text-ink-soft">Your family’s credits and Play Pass balance, applied automatically when you book. Credits from a cancellation can be used for any Yalla service or experience (except membership dues) for 24 months.</p>
+        <p className="mt-5 max-w-2xl text-ink-soft">
+          Every Yalla family has a Wallet. It holds credit from cancelled bookings, refunds taken as credit and adjustments, and you can choose to apply it at checkout for {ELIGIBLE_LABEL}. It
+          can’t be used for Yalla Flex or Club Yalla. It’s separate from a Play Pass.
+        </p>
 
         {sp.chosen ? (
           <p role="status" className="mt-8 border-l-2 border-blue/50 pl-4 text-[0.95rem] text-blue">
             {sp.chosen === "credit" ? "Done. Your credit, including the thank-you bonus, is in your Yalla Wallet." : "Done. Your refund is on its way to your original payment method. We process refunds within 7 business days; when it appears depends on your bank or card issuer."}
           </p>
         ) : null}
+        {sp.cash ? (
+          <p role="status" className="mt-8 border-l-2 border-blue/50 pl-4 text-[0.95rem] text-blue">
+            {sp.cash === "requested" ? "Thanks. We’ve received your request and will be in touch to pay out your balance." : "We couldn’t send that request. Please email hello@yallaspacesd.com and we’ll help."}
+          </p>
+        ) : null}
+
+        <div className="mt-8">
+          <PromoExpiryNotice expiries={wallet.promoExpiries} walletCents={wallet.creditCents} today={today} />
+        </div>
 
         {pending.length ? (
           <section className="mt-10 space-y-4" aria-labelledby="choose-title">
@@ -70,7 +91,13 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
                 <p className="mt-2 text-[0.92rem] text-ink-soft">
                   We’re sorry we had to cancel this. Reason: {o.reason}. You paid {usd(o.amountCents)}.
                 </p>
-                <OfferChoice offerId={o.id} creditLabel={`Yalla Wallet credit of ${usd(o.amountCents + bonusFor(o.amountCents, o.bonusPercent))}`} creditDetail={`The full ${usd(o.amountCents)} plus ${o.bonusPercent}% as a thank-you for your flexibility, for any Yalla booking within 24 months.`} refundLabel={`A full refund of ${usd(o.amountCents)}`} refundDetail="Back to your original payment method, processed within 7 business days." />
+                <OfferChoice
+                  offerId={o.id}
+                  creditLabel={`Yalla Wallet credit of ${usd(o.amountCents + bonusFor(o.amountCents, o.bonusPercent))}`}
+                  creditDetail={`The full ${usd(o.amountCents)} plus ${o.bonusPercent}% as a thank-you for your flexibility, for ${ELIGIBLE_LABEL}. It doesn’t expire.`}
+                  refundLabel={`A full refund of ${usd(o.amountCents)}`}
+                  refundDetail="Back to your original payment method, processed within 7 business days."
+                />
               </div>
             ))}
           </section>
@@ -78,27 +105,25 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
 
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
           <div className="bg-mist p-8 lg:col-span-2">
-            <p className="eyebrow text-[0.62rem] text-ink-soft">Available to spend</p>
-            <p className="display mt-3 text-[clamp(2.6rem,2rem+2vw,3.6rem)]">{usd(wallet.availableCents)}</p>
+            <p className="eyebrow text-[0.62rem] text-ink-soft">Yalla Wallet balance</p>
+            <p className="display mt-3 text-[clamp(2.6rem,2rem+2vw,3.6rem)]">{usd(wallet.creditCents)}</p>
             <dl className="mt-6 grid gap-4 text-[0.92rem] sm:grid-cols-2">
               <div>
-                <dt className="text-ink-soft">Yalla credits</dt>
-                <dd className="font-serif text-[1.3rem]">{usd(wallet.creditCents)}</dd>
-                {wallet.nextCreditExpiry ? <dd className="text-[0.8rem] text-ink-soft">Next credit expires {fmtDate(wallet.nextCreditExpiry, "MMMM d, yyyy")}</dd> : null}
+                <dt className="text-ink-soft">Paid and returned value</dt>
+                <dd className="font-serif text-[1.3rem]">{usd(Math.max(0, wallet.creditCents - wallet.walletPromoCents))}</dd>
+                <dd className="text-[0.8rem] text-ink-soft">Doesn’t expire.</dd>
               </div>
-              <div>
-                <dt className="text-ink-soft">Play Pass balance</dt>
-                <dd className="font-serif text-[1.3rem]">{usd(wallet.passCents)}</dd>
-                <dd className="text-[0.8rem] text-ink-soft">
-                  <Link href="/portal/play-pass" className="underline underline-offset-4 hover:text-blue">
-                    My Play Pass
-                  </Link>
-                </dd>
-              </div>
+              {wallet.walletPromoCents ? (
+                <div>
+                  <dt className="text-ink-soft">Promotional credit</dt>
+                  <dd className="font-serif text-[1.3rem]">{usd(wallet.walletPromoCents)}</dd>
+                  <dd className="text-[0.8rem] text-ink-soft">Expires after 24 months without Wallet use (dates below).</dd>
+                </div>
+              ) : null}
             </dl>
             {wallet.reservedCents ? <p className="mt-4 text-[0.85rem] text-ink-soft">{usd(wallet.reservedCents)} is set aside for a booking you’re checking out.</p> : null}
             <Link href="/book" className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
-              Explore Yalla
+              Book Camp Yalla or a Yalla Happening
             </Link>
           </div>
           <div className="border border-line bg-paper p-7">
@@ -106,12 +131,17 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
             {credits.length ? (
               <ul className="mt-4 divide-y divide-line">
                 {credits.map((c) => (
-                  <li key={c.id} className="flex items-baseline justify-between gap-4 py-2.5 text-[0.9rem]">
-                    <span>
-                      {usd(c.leftCents)}
-                      {c.leftCents !== c.amountCents ? <span className="text-ink-soft"> of {usd(c.amountCents)}</span> : null}
-                    </span>
-                    <span className="text-[0.8rem] text-ink-soft">use by {fmtDate(c.expiresOn!, "MMM d, yyyy")}</span>
+                  <li key={c.id} className="py-2.5 text-[0.9rem]">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <span>
+                        {usd(c.leftCents)}
+                        {c.leftCents !== c.amountCents ? <span className="text-ink-soft"> of {usd(c.amountCents)}</span> : null}
+                      </span>
+                      <span className="text-right text-[0.8rem] text-ink-soft">
+                        {c.expiryPolicy === PROMO_POLICY && c.expiresOn ? <strong className="font-medium text-oxblood">EXPIRES {fmtDate(c.expiresOn, "MMM d, yyyy").toUpperCase()}</strong> : "Doesn’t expire"}
+                      </span>
+                    </div>
+                    <span className="text-[0.78rem] text-ink-soft">{SOURCE_LABEL[c.source] ?? "Credit"}</span>
                   </li>
                 ))}
               </ul>
@@ -119,13 +149,43 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
               <p className="mt-4 text-[0.88rem] text-ink-soft">No credits right now. When you cancel a reservation at least 24 hours ahead, what you paid comes back here.</p>
             )}
             <p className="mt-5 text-[0.78rem] text-ink-soft">
-              Credits are nontransferable and stay here even if you cancel your membership.{" "}
+              Credits are nontransferable and stay here whether or not you have a Play Pass. No fees, ever.{" "}
               <Link href="/policies#yalla-wallet" className="underline underline-offset-4 hover:text-blue">
                 Wallet policy
               </Link>
             </p>
           </div>
         </div>
+
+        {hasPass ? (
+          <section className="mt-6 border border-line bg-paper p-7">
+            <div className="flex flex-wrap items-baseline justify-between gap-4">
+              <div>
+                <p className="eyebrow text-[0.6rem] text-ink-soft">Play Pass balance (separate from your Wallet)</p>
+                <p className="display mt-2 text-[2rem]">{usd(wallet.passCents)}</p>
+                <p className="mt-1 text-[0.85rem] text-ink-soft">Purchased membership value for {ELIGIBLE_LABEL}. It never expires, even if you cancel your membership, and it’s spent oldest first.</p>
+              </div>
+              <Link href="/portal/play-pass" className="text-[0.9rem] underline underline-offset-4 hover:text-blue">
+                My Play Pass
+              </Link>
+            </div>
+          </section>
+        ) : null}
+
+        {cash > 0 && cash < CASH_REDEMPTION_LIMIT_CENTS ? (
+          <section className="mt-6 border border-line bg-paper p-7 text-[0.92rem]">
+            <p className="font-medium">Your paid balance is under {usd(CASH_REDEMPTION_LIMIT_CENTS)}, so you can take it as cash.</p>
+            <p className="mt-1 text-ink-soft">
+              California law lets you redeem a covered balance under {usd(CASH_REDEMPTION_LIMIT_CENTS)} for cash ({usd(cash)} here; promotional credit isn’t included).{" "}
+              <a href="https://law.justia.com/codes/california/code-civ/division-3/part-4/title-1-4a/section-1749-5-d-1/" className="underline underline-offset-4 hover:text-blue" target="_blank" rel="noreferrer">
+                Civil Code § 1749.5
+              </a>
+            </p>
+            <form action={requestCashAction} className="mt-4">
+              <button className="inline-flex h-11 items-center rounded-full border border-ink/25 px-6 text-[0.88rem] hover:border-ink">Request my balance in cash</button>
+            </form>
+          </section>
+        ) : null}
 
         {decided.length ? (
           <section className="mt-12">
@@ -148,6 +208,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
               {activity.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
                   <span>
+                    <span className="mr-2 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[0.7rem] tracking-wide text-ink-soft uppercase">{e.account === "play_pass" ? "Play Pass" : "Wallet"}</span>
                     {ENTRY[e.kind] ?? e.kind}
                     {e.note ? <span className="text-ink-soft"> · {e.note}</span> : null}
                   </span>

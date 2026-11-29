@@ -42,7 +42,7 @@ export async function overview(db: Executor, month = todayLA().slice(0, 7)) {
   const [redeemed] = await db
     .select({ n: sql<number>`coalesce(-sum(${walletEntries.amountCents}) filter (where kind in ('booking_debit','booking_refund')), 0)::int` })
     .from(walletEntries)
-    .where(and(gte(walletEntries.createdAt, from), lt(walletEntries.createdAt, to)));
+    .where(and(eq(walletEntries.account, "play_pass"), gte(walletEntries.createdAt, from), lt(walletEntries.createdAt, to)));
   const [cancelled] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(playPassSubscriptions)
@@ -86,7 +86,7 @@ export async function financialReport(db: Executor, month = todayLA().slice(0, 7
   const [alloc] = await db
     .select({ n: sql<number>`coalesce(sum(${walletAllocations.amountCents}), 0)::int` })
     .from(walletAllocations)
-    .where(and(gte(walletAllocations.createdAt, from), lt(walletAllocations.createdAt, to)));
+    .where(and(eq(walletAllocations.account, "play_pass"), gte(walletAllocations.createdAt, from), lt(walletAllocations.createdAt, to)));
   const [moves] = await db
     .select({
       redeemed: sql<number>`coalesce(-sum(amount_cents) filter (where kind = 'booking_debit'), 0)::int`,
@@ -99,12 +99,12 @@ export async function financialReport(db: Executor, month = todayLA().slice(0, 7
   const [closing] = await db
     .select({ n: sql<number>`coalesce(sum(${walletEntries.amountCents}), 0)::int` })
     .from(walletEntries)
-    .where(lt(walletEntries.createdAt, to));
+    .where(and(eq(walletEntries.account, "play_pass"), lt(walletEntries.createdAt, to)));
   // Card payments on booking invoices: with Play Pass funds on the same invoice (members' top-ups) or without.
   const cardRows = await db
     .select({
       amount: payments.amountCents,
-      withWallet: sql<boolean>`exists (select 1 from payments w where w.invoice_id = ${payments.invoiceId} and w.method = 'wallet' and w.status = 'succeeded')`,
+      withWallet: sql<boolean>`exists (select 1 from payments w where w.invoice_id = ${payments.invoiceId} and w.method = 'play_pass' and w.status = 'succeeded')`,
     })
     .from(payments)
     .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
@@ -219,6 +219,7 @@ export async function outstandingBalances(db: Executor) {
     .select({ familyId: walletEntries.familyId, name: families.name, n: sql<number>`sum(${walletEntries.amountCents})::int`, oldest: sql<string>`min(${walletEntries.createdAt})` })
     .from(walletEntries)
     .innerJoin(families, eq(families.id, walletEntries.familyId))
+    .where(eq(walletEntries.account, "play_pass"))
     .groupBy(walletEntries.familyId, families.name)
     .having(sql`sum(${walletEntries.amountCents}) <> 0`)
     .orderBy(sql`min(${walletEntries.createdAt})`);

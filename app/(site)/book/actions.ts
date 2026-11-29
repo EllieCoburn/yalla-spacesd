@@ -21,6 +21,8 @@ export type BookingPayload = {
   lines: { sessionId: string; childKeys: string[]; addons?: Record<string, string[]> }[];
   signatures: { templateId: string; childKey: string | null; signatureText?: string; consent: boolean; answers?: Record<string, string> }[];
   couponCode?: string | null;
+  /** Apply the Yalla Wallet / Play Pass balance (eligible items only; checked on the server). */
+  balances?: { wallet?: boolean; playPass?: boolean };
 };
 
 function clip(s: unknown, n = 200) {
@@ -57,6 +59,7 @@ export async function submitBookingAction(payload: BookingPayload): Promise<Publ
       meta: { ip: ctx.ip, userAgent: ctx.userAgent },
       baseUrl: ctx.baseUrl,
       couponCode: payload.couponCode ? clip(payload.couponCode, 40) : null,
+      balances: { wallet: payload.balances?.wallet !== false, playPass: payload.balances?.playPass !== false },
     });
     // Why checkouts stall, for the logs (the reason code only, never names or details).
     if (!res.ok) console.warn("[checkout refused]", res.code, signedIn ? "signed-in" : "guest", `${payload.lines.length} line(s)`);

@@ -280,15 +280,27 @@ docs/               this guide, admin manual, security notes, Play Pass notes
   4. A daily check asks Stripe about pending checkouts, in case a webhook was missed.
 - **Refunds** are idempotent and capped at what remains refundable. Each refund goes back the way the money came: wallet payments to the wallet, card payments to the card, offline payments recorded as returned by staff.
 
-### 6.3 Wallet (`lib/playpass/wallet.ts`)
+### 6.3 Play Pass and Yalla Wallet (`lib/playpass/wallet.ts`)
 
-- **An append-only ledger** (`wallet_entries`). Each family's changes run under a row lock on the family.
-- **Two pools:**
-  - **Play Pass funds:** from a monthly plan. They never expire and pay only for eligible sessions.
-  - **Credits:** from cancellations or staff goodwill. They pay for anything and expire after 24 months.
-- **Spending:** `debit` spends Play Pass funds first (oldest first), then credits (soonest expiry first).
-- **At checkout:** funds are reserved at checkout, captured on confirmation and released if the hold ends unpaid.
-- **Credit emails.** Every credit writes a notice row in the **same transaction** (`wallet_credit_notices`, unique per transaction). A sender emails the family the amount, the reason and the new balance, retries up to 5 times, and also runs in the daily job. A credit stands even if its email fails.
+Two **separate financial accounts** share one append-only ledger, and are never mixed:
+
+- **Play Pass** (`account = "play_pass"`): purchased value. It's added only when a membership payment succeeds, once per paid provider invoice. It's spent oldest grant first, never expires, and stays usable after the membership ends.
+- **Yalla Wallet** (`account = "wallet"`): every family has one, member or not. Each grant records its `source`:
+  - returned booking value;
+  - Play Pass value returned from a cancellation;
+  - a refund taken as credit;
+  - a correction;
+  - compensation;
+  - promotional credit;
+  - unknown origin.
+
+  Only a classified **promotional** grant, with an approval basis and a shown disclosure, can expire: after 24 months without a Wallet redemption. Paid and unknown-origin value never expires.
+- **Eligibility:** both accounts pay only for Camp Yalla and Yalla Happenings (`lib/booking/balance-eligibility.ts`, decided by program kind), per item, on the server.
+- **Payments:** a balance payment is recorded per account (`method = "wallet"` or `"play_pass"`), with debits per grant and booking item. Invoices print "Paid from Yalla Wallet" or "Paid from Play Pass" from those postings.
+- **Spending order:** Wallet first (promotional credit with the soonest deadline, then the oldest), then Play Pass (FIFO). At checkout the family chooses to apply each balance; it is held, captured on confirmation, and released (with no credit) if the checkout doesn't finish.
+- **Cancellations:** Wallet value returns to its grant. Play Pass value becomes new paid Wallet credit (`play_pass_return`) linked to the original payment and grant. It is never restored as spendable Play Pass value.
+- **Credit emails** are written in the same transaction as the credit (`wallet_credit_notices`) and retried. Promotional deadlines get 60- and 30-day reminders (`wallet_expiry_reminders`).
+- **Migration 0088** split the old shared pool using ledger evidence and recorded every correction in `ledger_corrections`. See Admin → Play Passes → Reconciliation.
 
 ### 6.4 Discounts
 
@@ -455,7 +467,7 @@ The engine is general: families or clients, people they book for, programs, sess
 These are deliberate. Keep them, or decide consciously to change them.
 
 1. **Late fees are never charged or emailed automatically.** A late pickup is only *flagged*. An admin with `billing.manage` must approve it before any invoice or email exists, and can dismiss it instead (`lib/ops/late-fees.ts`, with a test). Voiding a late-fee invoice also dismisses the fee.
-2. **The wallet always pays first.** Every new invoice uses the wallet balance automatically; only the remainder goes to a card.
+2. **Balances first, eligible items only.** New invoices for Camp Yalla and Yalla Happenings use the family's balances automatically; only the remainder goes to a card. Play Pass and Yalla Wallet are separate accounts and are labelled separately everywhere.
 3. **Some products are never billed in the app.** A flag prevents any charge for them; keep that kind of switch explicit.
 4. **One credit, one email, never lost.** The notice is written in the same transaction as the credit and retried until it is sent.
 5. **Nothing real during development.** The test payment provider and captured emails are the defaults. Live mode needs explicit flags.

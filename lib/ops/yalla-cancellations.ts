@@ -2,7 +2,7 @@
  * When Yalla cancels or significantly changes a paid reservation (Policies & Terms → If Yalla
  * cancels or changes your reservation), the family chooses in their Family Portal:
  *
- * - Yalla Wallet credit plus 5% (the full value, plus a thank-you), valid 24 months; or
+ * - Yalla Wallet credit plus 5% (the full value, plus a thank-you as compensation; none of it expires); or
  * - a full refund to the original payment method (Play Pass funds return to their balance).
  *
  * Staff cancelling on a family's behalf choose instead whether the family's own cancellation earns
@@ -245,7 +245,9 @@ export async function resolveOffer(db: DB, actor: Actor, input: { offerId: strin
     let bonus = 0;
     if (input.choice === "credit") {
       bonus = bonusFor(r.total, o.bonusPercent);
-      if (bonus > 0) await issueCredit(db, { familyId: o.familyId, amountCents: bonus, sourceRef: `yalla-cancel-bonus:${o.id}`, note: `Thank-you for your flexibility (${o.bonusPercent}%)`, createdBy: actor.name });
+      // Given in exchange for the family's right to a cash refund, so it is compensation (paid value, never expires),
+      // not a free promotion.
+      if (bonus > 0) await issueCredit(db, { familyId: o.familyId, amountCents: bonus, sourceRef: `yalla-cancel-bonus:${o.id}`, note: `Thank-you for your flexibility (${o.bonusPercent}%)`, createdBy: actor.name, source: "compensation", origin: { bookingId: o.bookingId } });
       await recordWalletCredit(db, {
         familyId: o.familyId,
         transactionKey: `yalla-cancel:${o.id}`,

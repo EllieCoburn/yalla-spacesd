@@ -617,6 +617,13 @@
       "when": 1795651567173,
       "tag": "0087_camp_reggio_link",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1795912494263,
+      "tag": "0088_wallet_play_pass_split",
+      "breakpoints": true
     }
   ]
 }

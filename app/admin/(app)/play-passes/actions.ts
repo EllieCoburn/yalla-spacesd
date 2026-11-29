@@ -8,18 +8,29 @@ import { playPassPlans, playPassSubscriptions } from "@/lib/db/schema";
 import { processEvent } from "@/lib/payments/webhooks";
 import { newPlanVersion, setProgramEligibility } from "@/lib/playpass/admin";
 import { renewalAmount } from "@/lib/playpass/changes";
-import { adjustWallet, issueCredit } from "@/lib/playpass/wallet";
+import { adjustWallet, issueCredit, redeemForCash, type WalletSource } from "@/lib/playpass/wallet";
 import { giveWalletCredit } from "@/lib/ops/wallet-credit-email";
 import { resolveOffer } from "@/lib/ops/yalla-cancellations";
 import { audit } from "@/lib/audit";
 
-/** A documented correction to a family's Play Pass balance (positive adds, negative removes). */
+/**
+ * A documented correction to one account: Play Pass (paid-value corrections only) or the Yalla Wallet. Positive adds,
+ * negative removes from that account only. Nothing here can create expiring value.
+ */
 export const adjustWalletAction = adminAction("playpass.manage", async ({ db, actor, str, cents, form }) => {
   const amount = cents("amount");
   if (amount == null || amount === 0) throw new OpsError("invalid", "Enter an amount, e.g. 25 to add or -25 to remove.");
-  // A positive adjustment emails the family this reason exactly as written.
-  await adjustWallet(db, actor, { familyId: str("familyId"), amountCents: amount, note: String(form.get("note") ?? "").replace(/\r/g, "").trim(), idempotencyKey: str("idempotencyKey") || randomToken(8) });
-  return `Balance ${amount > 0 ? "increased" : "reduced"} by $${(Math.abs(amount) / 100).toFixed(2)}.`;
+  const account = str("account") === "play_pass" ? "play_pass" : "wallet";
+  const source = str("source") === "compensation" ? "compensation" : str("source") === "refund_credit" ? "refund_credit" : "paid_correction";
+  // A positive Wallet adjustment emails the family this reason exactly as written.
+  await adjustWallet(db, actor, { familyId: str("familyId"), amountCents: amount, note: String(form.get("note") ?? "").replace(/\r/g, "").trim(), idempotencyKey: str("idempotencyKey") || randomToken(8), account, source });
+  return `${account === "play_pass" ? "Play Pass balance" : "Yalla Wallet"} ${amount > 0 ? "increased" : "reduced"} by $${(Math.abs(amount) / 100).toFixed(2)}.`;
+});
+
+/** Pay out a covered balance under $15 in cash (Cal. Civ. Code § 1749.5(b)(2)), recorded against the paid grants. */
+export const redeemCashAction = adminAction("billing.refund", async ({ db, actor, str }) => {
+  const paid = await redeemForCash(db, actor, { familyId: str("familyId"), method: str("method") || "cash", idempotencyKey: str("idempotencyKey") || randomToken(8), note: str("note") || undefined });
+  return paid ? `Recorded $${(paid / 100).toFixed(2)} paid out (${str("method") || "cash"}).` : "Already recorded.";
 });
 
 /** New price or allocation for future members of a tier. */
@@ -64,12 +75,25 @@ export const simulateRenewalAction = adminAction("playpass.manage", async ({ db,
   return failed ? "Recorded a failed renewal (test)." : `Renewed (test): ${r.body}.`;
 });
 
-/** A courtesy Yalla credit (e.g. a late cancellation because a child was unwell). Valid 24 months. */
-export const courtesyCreditAction = adminAction("billing.manage", async ({ db, actor, str, cents, form }) => {
+/**
+ * Yalla Wallet credit from staff, classified: compensation, a paid-value correction or a refund taken as credit
+ * (never expire), or a complimentary promotion (expires after 24 months without Wallet use, only with an approval
+ * basis and the disclosure).
+ */
+export const courtesyCreditAction = adminAction("billing.manage", async ({ db, actor, str, cents, bool, form }) => {
   const amount = cents("amount");
+  const source = (str("source") || "compensation") as WalletSource;
   // The reason is emailed to the family exactly as written (keep its line breaks).
-  await giveWalletCredit(db, actor, { familyId: str("familyId"), amountCents: amount ?? 0, reason: String(form.get("note") ?? ""), idempotencyKey: str("idempotencyKey") || randomToken(8) });
-  return `Added $${((amount ?? 0) / 100).toFixed(2)} Yalla credit, valid 24 months. The family has been emailed.`;
+  const added = await giveWalletCredit(db, actor, {
+    familyId: str("familyId"),
+    amountCents: amount ?? 0,
+    reason: String(form.get("note") ?? ""),
+    idempotencyKey: str("idempotencyKey") || randomToken(8),
+    source,
+    promoBasis: str("promoBasis"),
+    disclosureShown: bool("disclosureShown"),
+  });
+  return `Added $${((amount ?? 0) / 100).toFixed(2)} to their Yalla Wallet${added?.expiresOn ? `: promotional credit, expires ${added.expiresOn} unless the Wallet is used` : ", which doesn’t expire"}. The family has been emailed.`;
 });
 
 /** Record a family's choice after Yalla cancelled (e.g. they called in). */
