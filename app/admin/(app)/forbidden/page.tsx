@@ -9,7 +9,7 @@ export default async function Forbidden({ searchParams }: { searchParams: Promis
       <PageHeader title="You don’t have access to this page" />
       <Notice tone="warning" title="Permission needed">
         {need === "finance"
-          ? "Finance holds personal and business budgets, so it’s turned on person by person. An owner can turn it on for your account in Settings → Staff & roles (Finance: off · turn on)."
+          ? "Finance holds personal and business budgets, so it’s only available to the business owner’s own account. It can’t be turned on for anyone else."
           : <>{label ? `This page requires “${label}”.` : "Your role doesn’t include this area."} An owner can change role permissions in Settings → Staff & roles.</>}
       </Notice>
       <div className="mt-6">

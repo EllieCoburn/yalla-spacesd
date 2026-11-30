@@ -7,7 +7,6 @@ import { commitImport, savePdfPreview } from "@/lib/finance/import-ops";
 import { reviewRows, type PdfPage } from "@/lib/finance/import";
 import { loadFinData } from "@/lib/finance/load";
 import { mutate, undoLast } from "@/lib/finance/ops";
-import { setFinanceAccess } from "@/lib/finance/access";
 import { db, owner, reset } from "./helpers";
 
 const TODAY = "2026-12-01";
@@ -41,17 +40,6 @@ const run = (op: Record<string, unknown>) => mutate(db(), owner, op);
 
 describe("Finance edits", () => {
   beforeEach(setup);
-
-  it("only an owner-granted flag opens Finance, and granting it is audited", async () => {
-    const [role] = await db().select().from(s.roles).where(eq(s.roles.key, "owner"));
-    const [u] = await db().insert(s.staffUsers).values({ email: "fin@example.com", name: "Fin Tester", roleId: role.id, status: "active" }).returning();
-    expect(u.financeAccess).toBe(false);
-    await setFinanceAccess(db(), owner, u.id, true);
-    const [after] = await db().select().from(s.staffUsers).where(eq(s.staffUsers.id, u.id));
-    expect(after.financeAccess).toBe(true);
-    const logs = await db().select().from(s.auditLog).where(eq(s.auditLog.action, "finance.access_granted"));
-    expect(logs).toHaveLength(1);
-  });
 
   it("reconciling: a balance entered after a payment was recorded doesn't count that payment twice", async () => {
     const pay = await run({ op: "item.create", accountId: "acct-yalla", direction: "out", amountCents: 50000, date: TODAY, description: "Insurance" });

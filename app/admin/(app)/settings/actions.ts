@@ -101,17 +101,6 @@ export const resetMfaAction = adminAction("staff.manage", async ({ db, actor, st
   return "Two-step verification reset. They’ve been signed out and will set it up again at their next sign-in.";
 });
 
-/**
- * Finance (personal, Phoenix House and Yalla budgets) is off for everyone until an owner turns it on for a specific
- * person, including themselves. Role permissions never grant it.
- */
-export const financeAccessAction = adminAction("staff.manage", async ({ db, actor, staff, str }) => {
-  if (staff.roleKey !== "owner") throw new OpsError("forbidden", "Only an owner can change who sees Finance.");
-  const { setFinanceAccess } = await import("@/lib/finance/access");
-  const u = await setFinanceAccess(db, actor, str("staffId"), str("on") === "true");
-  return `${u.name} ${u.financeAccess ? "can now see Finance" : "can no longer see Finance"}.`;
-});
-
 /** Which team emails a person gets, and the Flex cohorts they're part of. */
 export const noticesAction = adminAction("staff.manage", async ({ db, actor, str, all }) => {
   const u = await setStaffNotices(db, actor, str("staffId"), { notices: all("notices"), flexCohorts: all("flexCohorts"), workdays: all("workdays") });

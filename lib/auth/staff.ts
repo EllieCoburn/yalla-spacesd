@@ -2,6 +2,7 @@
  * Staff authentication core (no Next.js dependencies, so it can be tested directly).
  * Cookie handling lives in ./session.ts.
  */
+import { isFinanceOwner } from "@/lib/finance/owner";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { Executor } from "@/lib/db";
@@ -26,7 +27,7 @@ export type StaffContext = {
   mfaEnabled: boolean;
   sessionId: string;
   mfaVerified: boolean;
-  /** Finance (Admin → Finance) is visible only when an owner has turned this on for the person. */
+  /** Admin → Finance: only the single core owner account (see lib/finance/owner.ts). */
   financeAccess?: boolean;
 };
 
@@ -157,7 +158,7 @@ export async function resolveSession(db: Executor, token: string | undefined | n
     mfaEnabled: row.u.mfaEnabled,
     sessionId: row.s.id,
     mfaVerified: row.s.mfaVerified,
-    financeAccess: row.u.financeAccess,
+    financeAccess: isFinanceOwner({ email: row.u.email, roleKey: row.r.key }),
   };
 }
 

@@ -69,8 +69,6 @@ export const staffUsers = pgTable("staff_users", {
   lastLoginAt: ts("last_login_at"),
   /** Team emails this person gets (see NOTICE_TOPICS in lib/ops/team-notices.ts). Set by an owner in Settings → Staff & roles. */
   notices: text("notices").array().notNull().default(sql`'{}'::text[]`),
-  /** Finance (personal, Phoenix House, Yalla budgets): off unless an owner turns it on for this person. Role permissions alone never grant it. */
-  financeAccess: boolean("finance_access").notNull().default(false),
   /** Yalla Flex cohorts this person is part of (e.g. "wildflowers"): they're emailed about drop-ins to them. */
   flexCohorts: text("flex_cohorts").array().notNull().default(sql`'{}'::text[]`),
   /** Days of the week they work (0 = Sunday … 6 = Saturday). Team emails only go to them on these days; empty means every day. */
@@ -1728,8 +1726,8 @@ export const dayFeedPhotos = pgTable("day_feed_photos", {
 });
 
 /* ───────────────────────── Finance: budgets and cash flow (Admin → Finance) ─────────────────────────
- * Separate from Yalla's booking and billing records. Money is integer cents. Only staff with
- * `financeAccess` (set by an owner) can read or change any of it.
+ * Separate from Yalla's booking and billing records. Money is integer cents. Only the single core owner
+ * account (FINANCE_OWNER_EMAIL, see lib/finance/owner.ts) can read or change any of it.
  */
 
 /** A financial entity: Personal, Phoenix House, Yalla (more can be added). */
