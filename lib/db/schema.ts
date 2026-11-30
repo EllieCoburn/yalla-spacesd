@@ -1824,6 +1824,8 @@ export const finBudgetLines = pgTable(
     importBatchId: text("import_batch_id"),
     /** The loan this line repays (its parts count toward the loan's balance). */
     loanId: text("loan_id"),
+    /** A possible cost: it may or may not happen, so it counts nowhere (totals, deficit) until a part is given a date. */
+    optional: boolean("optional").notNull().default(false),
     notes: text("notes"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

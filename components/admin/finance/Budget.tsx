@@ -32,7 +32,7 @@ export function BudgetGrid({ initialLine }: { initialLine?: string }) {
   const inScope = (entityId: string) => scope.kind === "all" || (scope.kind === "entity" && scope.entityId === entityId) || (scope.kind === "account" && data.accounts.find((a) => a.id === scope.accountId)?.entityId === entityId);
   const table = useMemo(() => {
     const rowsBy = monthlyRows(data, shown);
-    type Row = { key: string; label: string; entityId: string; direction: "in" | "out"; kind: "line" | "series" | "item"; cells: Map<string, { forecast: number; budget: number; actual: number; lineId?: string; unscheduled?: number; flags?: FinLine }> };
+    type Row = { key: string; label: string; entityId: string; direction: "in" | "out"; kind: "line" | "series" | "item"; cells: Map<string, { forecast: number; budget: number; actual: number; lineId?: string; unscheduled?: number; possible?: number; flags?: FinLine }> };
     const rows = new Map<string, Row>();
     for (const m of shown) {
       for (const r of rowsBy.get(m) ?? []) {
@@ -58,6 +58,7 @@ export function BudgetGrid({ initialLine }: { initialLine?: string }) {
         c.forecast += r.forecast;
         c.budget += r.budget;
         c.actual += r.actual;
+        if (r.possible) c.possible = (c.possible ?? 0) + r.possible;
         if (line) {
           c.lineId = line.id;
           c.flags = line;
@@ -188,7 +189,7 @@ function GroupRows({
   entityName,
   color,
 }: {
-  g: { entityId: string; direction: "in" | "out"; rows: { key: string; label: string; kind: string; cells: Map<string, { forecast: number; budget: number; actual: number; lineId?: string; unscheduled?: number; flags?: FinLine }> }[] };
+  g: { entityId: string; direction: "in" | "out"; rows: { key: string; label: string; kind: string; cells: Map<string, { forecast: number; budget: number; actual: number; lineId?: string; unscheduled?: number; possible?: number; flags?: FinLine }> }[] };
   shown: string[];
   onEdit: (d: LineDraft) => void;
   entityName: string;
@@ -216,7 +217,13 @@ function GroupRows({
               <span className="inline-flex items-center justify-end gap-1">
                 {c.unscheduled ? <span className="h-1.5 w-1.5 rounded-full bg-[#8a5212]" title={`${money(c.unscheduled)} not yet on a date`} /> : null}
                 {c.flags?.estimate ? <span className="text-[#8a5212]" title="Estimate">~</span> : null}
-                <span className={c.flags && !c.flags.verified && c.flags.source === "imported" ? "text-[#3d40b8]" : c.flags?.verified ? "text-[#2c6447]" : ""}>{money(c.forecast, true)}</span>
+                {c.possible && !c.forecast ? (
+                  <span className="text-ink/40 italic" title={`Possible cost: ${money(c.possible)} isn't counted anywhere until you give it a date`}>
+                    {money(c.possible, true)} possible
+                  </span>
+                ) : (
+                  <span className={c.flags && !c.flags.verified && c.flags.source === "imported" ? "text-[#3d40b8]" : c.flags?.verified ? "text-[#2c6447]" : ""}>{money(c.forecast, true)}</span>
+                )}
               </span>
             ) : (
               <span className="text-ink/20">—</span>
@@ -262,6 +269,7 @@ export function LineEditor({ draft, onClose }: { draft: LineDraft; onClose: () =
     forecastCents: draft.forecastCents ?? (null as number | null),
     verified: draft.verified ?? false,
     estimate: draft.estimate ?? false,
+    optional: draft.optional ?? false,
     notes: draft.notes ?? "",
   });
   const existing = isNew ? [] : lineStatus(draft as FinLine, fc.items).items;
@@ -303,11 +311,12 @@ export function LineEditor({ draft, onClose }: { draft: LineDraft; onClose: () =
       ...(f.budgetCents != null ? { budgetCents: f.budgetCents } : {}),
       verified: f.verified,
       estimate: f.estimate,
+      optional: f.optional,
       notes: f.notes.trim() || null,
     };
     const lineChanged =
       isNew ||
-      (["name", "entityId", "accountId", "categoryId", "direction", "budgetCents", "forecastCents", "verified", "estimate"] as const).some((k) => (draft as Record<string, unknown>)[k] !== f[k]) ||
+      (["name", "entityId", "accountId", "categoryId", "direction", "budgetCents", "forecastCents", "verified", "estimate", "optional"] as const).some((k) => ((draft as Record<string, unknown>)[k] ?? false) !== f[k]) ||
       monthKey(draft.month!) !== f.month ||
       (draft.notes ?? "") !== f.notes.trim();
     const lineId = draft.id;
@@ -424,6 +433,9 @@ export function LineEditor({ draft, onClose }: { draft: LineDraft; onClose: () =
           </label>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={f.estimate} onChange={(e) => set("estimate", e.target.checked)} className="h-4 w-4" /> Estimate
+          </label>
+          <label className="flex items-center gap-2" title="It may or may not happen: it isn't counted in any total or the deficit until you give it a date.">
+            <input type="checkbox" checked={f.optional} onChange={(e) => set("optional", e.target.checked)} className="h-4 w-4" /> Possible cost (not counted until dated)
           </label>
         </div>
         <Field label="Notes" className="sm:col-span-3">

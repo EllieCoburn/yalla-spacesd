@@ -1,0 +1,1 @@
+ALTER TABLE "fin_budget_lines" ADD COLUMN "optional" boolean DEFAULT false NOT NULL;

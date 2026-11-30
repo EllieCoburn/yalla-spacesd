@@ -397,12 +397,14 @@ export function lineStatus(line: FinData["lines"][number], items: FinItem[]) {
   const scheduled = mine.filter((i) => i.date || i.status === "actual").reduce((s, i) => s + (i.status === "actual" ? (i.actualCents ?? i.amountCents) : i.amountCents), 0);
   const undated = mine.filter((i) => !i.date && i.status !== "actual").reduce((s, i) => s + i.amountCents, 0);
   const actual = mine.filter((i) => i.status === "actual").reduce((s, i) => s + (i.actualCents ?? i.amountCents), 0);
-  return { items: mine, scheduledCents: scheduled, undatedItemsCents: undated, actualCents: actual, unscheduledCents: line.forecastCents - scheduled, overAllocated: scheduled > line.forecastCents };
+  // A possible cost counts only once it's given a date: nothing of it is "owed but unscheduled".
+  if (line.optional) return { items: mine, scheduledCents: scheduled, undatedItemsCents: 0, actualCents: actual, unscheduledCents: 0, overAllocated: false, possibleCents: Math.max(0, line.forecastCents - scheduled) };
+  return { items: mine, scheduledCents: scheduled, undatedItemsCents: undated, actualCents: actual, unscheduledCents: line.forecastCents - scheduled, overAllocated: scheduled > line.forecastCents, possibleCents: 0 };
 }
 
 /* ───────── Budget vs forecast vs actual, by month ───────── */
 
-export type MonthRow = { key: string; label: string; entityId: string; direction: "in" | "out"; categoryId: string | null; budget: number; forecast: number; actual: number; source: "line" | "series" | "item" };
+export type MonthRow = { key: string; label: string; entityId: string; direction: "in" | "out"; categoryId: string | null; budget: number; forecast: number; actual: number; source: "line" | "series" | "item"; /** Undated part of a possible cost (not counted anywhere). */ possible?: number };
 
 /**
  * Budgeted, forecasted and actual amounts per month. A budget line counts its own budget and forecast once (its
@@ -418,7 +420,19 @@ export function monthlyRows(data: FinData, months: string[]): Map<string, MonthR
     const m = monthKey(l.month);
     if (!out.has(m)) continue;
     const st = lineStatus(l, items);
-    out.get(m)!.push({ key: `line:${l.id}`, label: l.name, entityId: l.entityId, direction: l.direction, categoryId: l.categoryId, budget: l.budgetCents, forecast: Math.max(l.forecastCents, st.scheduledCents), actual: st.actualCents, source: "line" });
+    // A possible cost isn't budgeted or forecast until part of it is dated.
+    out.get(m)!.push({
+      key: `line:${l.id}`,
+      label: l.name,
+      entityId: l.entityId,
+      direction: l.direction,
+      categoryId: l.categoryId,
+      budget: l.optional ? st.scheduledCents : l.budgetCents,
+      forecast: l.optional ? st.scheduledCents : Math.max(l.forecastCents, st.scheduledCents),
+      actual: st.actualCents,
+      source: "line",
+      possible: l.optional ? st.possibleCents : 0,
+    });
   }
   for (const i of items) {
     if (i.budgetLineId || i.direction === "transfer" || i.status === "cancelled") continue;

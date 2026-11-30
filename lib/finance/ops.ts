@@ -190,6 +190,7 @@ export const OP = z.discriminatedUnion("op", [
     forecastCents: CENTS,
     verified: z.boolean().optional(),
     estimate: z.boolean().optional(),
+    optional: z.boolean().optional(),
     notes: TEXT(2000).nullable().optional(),
   }),
   z.object({ op: z.literal("line.delete"), id: ID }),
@@ -483,6 +484,7 @@ export async function mutate(db: DB, actor: Actor, input: unknown): Promise<{ me
           forecastCents: op.forecastCents,
           ...(op.verified != null ? { verified: op.verified } : {}),
           ...(op.estimate != null ? { estimate: op.estimate } : {}),
+          ...(op.optional != null ? { optional: op.optional } : {}),
           ...(op.notes !== undefined ? { notes: op.notes } : {}),
         };
         if (op.id) {

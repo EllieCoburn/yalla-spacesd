@@ -35,6 +35,8 @@ export type FinLine = {
   notes: string | null;
   /** The loan this line repays, if any. */
   loanId?: string | null;
+  /** A possible cost: only its dated parts count, anywhere. */
+  optional?: boolean;
 };
 export type FinSeries = {
   id: string;

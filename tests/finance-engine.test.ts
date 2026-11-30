@@ -266,3 +266,18 @@ describe("Loan progress", () => {
     expect(p.periods[2]).toMatchObject({ end: "2027-04-14", shortCents: 300000 });
   });
 });
+
+describe("Possible costs", () => {
+  it("count nowhere until dated, then only the dated part", async () => {
+    const { monthlyRows, lineStatus } = await import("@/lib/finance/engine");
+    const line = { id: "C", entityId: "yalla", accountId: "y", categoryId: null, name: "Contingency", direction: "out" as const, month: "2026-12-01", budgetCents: 60000, forecastCents: 60000, source: "imported", verified: false, estimate: false, notes: null, optional: true };
+    const undated = item({ accountId: "y", direction: "out", amountCents: 60000, date: null, budgetLineId: "C" });
+    const d = data({ accounts: [acct("y", "yalla", 100000)], lines: [line], items: [undated] });
+    expect(lineStatus(line, d.items)).toMatchObject({ unscheduledCents: 0, undatedItemsCents: 0, possibleCents: 60000 });
+    expect(monthlyRows(d, ["2026-12"]).get("2026-12")![0]).toMatchObject({ budget: 0, forecast: 0, possible: 60000 });
+    // Dating $200 of it: only that counts.
+    const dated = { ...d, items: [{ ...undated, amountCents: 20000, date: "2026-12-10" }, item({ accountId: "y", direction: "out", amountCents: 40000, date: null, budgetLineId: "C" })] };
+    expect(monthlyRows(dated, ["2026-12"]).get("2026-12")![0]).toMatchObject({ forecast: 20000, possible: 40000 });
+    expect(forecast(dated, { kind: "all" }, { to: "2026-12-31" }).metrics.outflowCents).toBe(20000);
+  });
+});

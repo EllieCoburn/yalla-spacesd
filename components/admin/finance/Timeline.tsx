@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
-import { addDays, fmtDay } from "@/lib/finance/dates";
+import { addDays, fmtDay, monthKey } from "@/lib/finance/dates";
+import { lineStatus } from "@/lib/finance/engine";
 import type { FinItem } from "@/lib/finance/types";
 import { amountClass, DateInput, EntityDot, fieldCls, money, MoneyInput, SmallButton, SourceTags, Tag, useFin, useLookups } from "./kit";
 
@@ -165,6 +166,7 @@ export function Timeline({ initialFilter }: { initialFilter?: string }) {
                     </button>
                     <span className="ml-1.5 inline-flex flex-wrap gap-1 align-middle">
                       {late ? <Tag tone="warn">{i.direction === "in" ? "Late deposit" : "Past due"}</Tag> : null}
+                      {i.budgetLineId && data.lines.find((x) => x.id === i.budgetLineId)?.optional ? <Tag title="Not counted anywhere until it has a date">Possible</Tag> : null}
                       {i.direction === "transfer" ? <Tag tone="transfer">{i.transferKind === "owner_contribution" ? "Owner contribution" : "Transfer"}</Tag> : null}
                       {i.seriesId ? <Tag>Recurring</Tag> : null}
                       <SourceTags source={i.source} verified={i.verified} certainty={i.certainty} status={i.status} />
@@ -207,6 +209,7 @@ export function Timeline({ initialFilter }: { initialFilter?: string }) {
           </tbody>
         </table>
       </div>
+      {filter === "unscheduled" ? <UnsplitLines /> : null}
       {editing ? (
         <p className="text-[0.75rem] text-ink-soft">
           Press Enter to save, or{" "}
@@ -217,5 +220,42 @@ export function Timeline({ initialFilter }: { initialFilter?: string }) {
         </p>
       ) : null}
     </div>
+  );
+}
+
+/** Budget amounts with no payments in them yet (so they aren't in the list above). */
+function UnsplitLines() {
+  const { data, fc, scope, go } = useFin();
+  const L = useLookups();
+  const rows = useMemo(
+    () =>
+      data.lines
+        .filter((l) => monthKey(l.month) >= monthKey(data.today) && (scope.kind === "all" || (scope.kind === "entity" && l.entityId === scope.entityId)))
+        .map((l) => ({ l, st: lineStatus(l, fc.items) }))
+        .filter(({ st }) => st.items.length === 0)
+        .map(({ l, st }) => ({ l, cents: l.optional ? st.possibleCents : st.unscheduledCents }))
+        .filter((r) => r.cents > 0)
+        .sort((a, b) => a.l.month.localeCompare(b.l.month) || a.l.name.localeCompare(b.l.name)),
+    [data.lines, data.today, fc.items, scope],
+  );
+  if (!rows.length) return null;
+  return (
+    <section className="rounded-xl border border-ink/10 bg-[#fffefb]">
+      <h3 className="border-b border-ink/8 px-5 py-3 text-[0.9rem] font-semibold text-ink">Budget amounts not yet split into payments</h3>
+      <ul className="divide-y divide-ink/6">
+        {rows.map(({ l, cents }) => (
+          <li key={l.id}>
+            <button type="button" onClick={() => go("budget", { line: l.id })} className="flex w-full flex-wrap items-center gap-3 px-5 py-2.5 text-left text-[0.84rem] hover:bg-mist/30">
+              <span className="w-24 text-ink-soft">{fmtDay(l.month, "month").replace(/ 20(\d\d)$/, " ’$1")}</span>
+              <EntityDot color={L.entity(l.entityId)?.color} />
+              <span className="min-w-0 flex-1">
+                {l.name} {l.optional ? <Tag title="Not counted anywhere until it has a date">Possible</Tag> : null}
+              </span>
+              <span className={`tabular-nums ${l.optional ? "text-ink/45 italic" : amountClass(l.direction === "in" ? cents : -cents)}`}>{money(l.direction === "in" ? cents : -cents)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

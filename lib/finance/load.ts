@@ -66,6 +66,7 @@ export async function loadFinData(db: Executor, today = todayPacific()): Promise
       estimate: l.estimate,
       notes: l.notes,
       loanId: l.loanId,
+      optional: l.optional,
     })),
     series: series.map(toSeries),
     items: items.map(toItem),

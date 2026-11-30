@@ -68,7 +68,10 @@ export function Overview() {
       .map((l) => ({ l, st: lineStatus(l, fc.items) }))
       .filter((r) => r.st.unscheduledCents + r.st.undatedItemsCents > 0);
     const sum = (dir: "in" | "out") => rows.filter((r) => r.l.direction === dir).reduce((s, r) => s + Math.max(0, r.st.unscheduledCents), 0);
-    return { rows, in: sum("in"), out: sum("out") };
+    const possible = data.lines
+      .filter((l) => l.optional && inScope(l.entityId) && monthKey(l.month) >= monthKey(t) && l.month <= horizon)
+      .reduce((s, l) => s + lineStatus(l, fc.items).possibleCents, 0);
+    return { rows, in: sum("in"), out: sum("out"), possible };
   }, [data.lines, fc.items, scope, t, horizon]);
 
   const late = fc.excluded.filter((e) => e.reason === "late_deposit");
@@ -137,6 +140,7 @@ export function Overview() {
         {unscheduled.in + unscheduled.out > 0 ? (
           <Alert tone="info" action={<SmallButton onClick={() => go("budget")}>Schedule</SmallButton>}>
             Not yet on a date (so not in daily balances): {money(unscheduled.in, true)} of income and {money(unscheduled.out, true)} of expenses across {unscheduled.rows.length} budget line{unscheduled.rows.length === 1 ? "" : "s"}.
+            {unscheduled.possible ? ` Possible costs (${money(unscheduled.possible, true)}) aren’t counted anywhere until you date them.` : ""}
           </Alert>
         ) : null}
       </div>
