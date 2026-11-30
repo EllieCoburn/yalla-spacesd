@@ -624,6 +624,13 @@
       "when": 1795912494263,
       "tag": "0088_wallet_play_pass_split",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796068035354,
+      "tag": "0089_finance",
+      "breakpoints": true
     }
   ]
 }

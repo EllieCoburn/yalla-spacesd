@@ -39,6 +39,8 @@ const NAV: (NavItem & { perm: Permission | Permission[] })[] = [
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const staff = await requireStaff();
   const nav = NAV.filter((n) => (Array.isArray(n.perm) ? n.perm.some((p) => can(staff, p)) : can(staff, n.perm))).map(({ perm: _p, ...n }) => n);
+  // Finance is shown only to people an owner has turned it on for (never by role).
+  if (staff.financeAccess) nav.splice(nav.findIndex((n) => n.href === "/admin/billing") + 1 || nav.length, 0, { href: "/admin/finance", label: "Finance", icon: "reports", group: "Business" });
   const pay = paymentsStatus();
   const mail = notificationsMode();
   const banners = (

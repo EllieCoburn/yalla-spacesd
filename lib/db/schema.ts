@@ -69,6 +69,8 @@ export const staffUsers = pgTable("staff_users", {
   lastLoginAt: ts("last_login_at"),
   /** Team emails this person gets (see NOTICE_TOPICS in lib/ops/team-notices.ts). Set by an owner in Settings → Staff & roles. */
   notices: text("notices").array().notNull().default(sql`'{}'::text[]`),
+  /** Finance (personal, Phoenix House, Yalla budgets): off unless an owner turns it on for this person. Role permissions alone never grant it. */
+  financeAccess: boolean("finance_access").notNull().default(false),
   /** Yalla Flex cohorts this person is part of (e.g. "wildflowers"): they're emailed about drop-ins to them. */
   flexCohorts: text("flex_cohorts").array().notNull().default(sql`'{}'::text[]`),
   /** Days of the week they work (0 = Sunday … 6 = Saturday). Team emails only go to them on these days; empty means every day. */
@@ -1724,3 +1726,283 @@ export const dayFeedPhotos = pgTable("day_feed_photos", {
   data: bytea("data").notNull(),
   createdAt: createdAt(),
 });
+
+/* ───────────────────────── Finance: budgets and cash flow (Admin → Finance) ─────────────────────────
+ * Separate from Yalla's booking and billing records. Money is integer cents. Only staff with
+ * `financeAccess` (set by an owner) can read or change any of it.
+ */
+
+/** A financial entity: Personal, Phoenix House, Yalla (more can be added). */
+export const finEntities = pgTable("fin_entities", {
+  id: id(),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  /** A hex colour used to tell entities apart. */
+  color: text("color").notNull().default("#6065f2"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  archivedAt: ts("archived_at"),
+  createdAt: createdAt(),
+});
+
+/** A bank (or card / cash) account that belongs to one entity. Forecasts are calculated per account. */
+export const finAccounts = pgTable("fin_accounts", {
+  id: id(),
+  entityId: text("entity_id")
+    .notNull()
+    .references(() => finEntities.id),
+  name: text("name").notNull(),
+  /** checking | savings | credit_card | cash | other */
+  kind: text("kind").notNull().default("checking"),
+  institution: text("institution"),
+  /** A balance to stay above (the cash reserve); 0 means "don't go below zero". */
+  reserveCents: integer("reserve_cents").notNull().default(0),
+  sortOrder: integer("sort_order").notNull().default(0),
+  archivedAt: ts("archived_at"),
+  createdAt: createdAt(),
+});
+
+/**
+ * An actual balance entered for an account at a moment (a reconciliation). The latest one is the forecast's
+ * starting point: anything that happened before it is already in the balance and is never counted again.
+ */
+export const finBalanceSnapshots = pgTable(
+  "fin_balance_snapshots",
+  {
+    id: id(),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => finAccounts.id),
+    balanceCents: integer("balance_cents").notNull(),
+    /** When the balance was true. */
+    asOf: ts("as_of").notNull(),
+    /** That moment's calendar date in San Diego. */
+    localDate: date("local_date").notNull(),
+    note: text("note"),
+    createdBy: text("created_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("fin_snapshots_account_idx").on(t.accountId, t.asOf)],
+);
+
+/** Budget categories (grouped). */
+export const finCategories = pgTable("fin_categories", {
+  id: id(),
+  name: text("name").notNull(),
+  /** income | payroll | loan | credit_card | rent_utilities | operating | variable | one_time | household | owner_contribution | transfer | other */
+  group: text("group").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  archivedAt: ts("archived_at"),
+});
+
+/**
+ * A monthly budget entry, e.g. "PH Brightwheel — $5,000 in December". It has no date of its own: it's scheduled by
+ * splitting it into dated items (deposits or payments). Only the items affect daily balances, so the total and its
+ * pieces are never counted twice; what isn't scheduled yet shows as "unscheduled".
+ */
+export const finBudgetLines = pgTable(
+  "fin_budget_lines",
+  {
+    id: id(),
+    entityId: text("entity_id")
+      .notNull()
+      .references(() => finEntities.id),
+    /** Where its items go by default. */
+    accountId: text("account_id").references(() => finAccounts.id),
+    categoryId: text("category_id").references(() => finCategories.id),
+    name: text("name").notNull(),
+    /** in | out */
+    direction: text("direction").notNull(),
+    /** First day of the month it belongs to. */
+    month: date("month").notNull(),
+    /** The original plan (Budgeted). */
+    budgetCents: integer("budget_cents").notNull().default(0),
+    /** The current expectation (Forecasted). */
+    forecastCents: integer("forecast_cents").notNull().default(0),
+    /** imported | manual */
+    source: text("source").notNull().default("manual"),
+    /** Checked by the owner (vs imported or estimated). */
+    verified: boolean("verified").notNull().default(false),
+    estimate: boolean("estimate").notNull().default(false),
+    importBatchId: text("import_batch_id"),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: ts("deleted_at"),
+  },
+  (t) => [index("fin_lines_month_idx").on(t.entityId, t.month)],
+);
+
+/** A recurring transaction (payroll, loan payment, rent…). Its occurrences are worked out; edited ones are stored as items. */
+export const finSeries = pgTable("fin_series", {
+  id: id(),
+  entityId: text("entity_id")
+    .notNull()
+    .references(() => finEntities.id),
+  accountId: text("account_id")
+    .notNull()
+    .references(() => finAccounts.id),
+  /** For transfers: the receiving account. */
+  toAccountId: text("to_account_id").references(() => finAccounts.id),
+  categoryId: text("category_id").references(() => finCategories.id),
+  name: text("name").notNull(),
+  /** in | out | transfer */
+  direction: text("direction").notNull(),
+  amountCents: integer("amount_cents").notNull(),
+  /** daily | weekly | biweekly | semimonthly | monthly | quarterly | annually | every_n_days */
+  frequency: text("frequency").notNull(),
+  /** For every_n_days (and weekly/monthly multiples). */
+  intervalN: integer("interval_n").notNull().default(1),
+  /** semimonthly: e.g. [1, 15]; monthly/quarterly/annually: [day]; 31 means the month's last day. */
+  daysOfMonth: integer("days_of_month").array(),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date"),
+  /** confirmed | expected | uncertain */
+  certainty: text("certainty").notNull().default("expected"),
+  /** account_transfer | owner_contribution | intercompany (transfers only) */
+  transferKind: text("transfer_kind"),
+  loanId: text("loan_id"),
+  source: text("source").notNull().default("manual"),
+  verified: boolean("verified").notNull().default(false),
+  notes: text("notes"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  archivedAt: ts("archived_at"),
+});
+
+/**
+ * A dated (or not yet dated) transaction: a deposit or payment split from a budget line, an edited occurrence of
+ * a recurring series, a transfer, or a one-off. `status` separates what's expected (planned) from what actually
+ * happened (actual: `actualCents` on `actualDate`). Actual records keep their own figures, so later forecast
+ * changes never rewrite history.
+ */
+export const finItems = pgTable(
+  "fin_items",
+  {
+    id: id(),
+    entityId: text("entity_id")
+      .notNull()
+      .references(() => finEntities.id),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => finAccounts.id),
+    toAccountId: text("to_account_id").references(() => finAccounts.id),
+    /** in | out | transfer */
+    direction: text("direction").notNull(),
+    /** Forecasted amount. */
+    amountCents: integer("amount_cents").notNull(),
+    /** Forecasted date; null while it isn't scheduled. */
+    date: date("date"),
+    /** planned | actual | cancelled */
+    status: text("status").notNull().default("planned"),
+    actualCents: integer("actual_cents"),
+    actualDate: date("actual_date"),
+    /** When it was marked actual (to tell it apart from what a balance snapshot already includes). */
+    actualRecordedAt: ts("actual_recorded_at"),
+    description: text("description").notNull(),
+    categoryId: text("category_id").references(() => finCategories.id),
+    budgetLineId: text("budget_line_id").references(() => finBudgetLines.id),
+    seriesId: text("series_id").references(() => finSeries.id),
+    /** For an edited occurrence of a series: the date it was originally due. */
+    occurrenceDate: date("occurrence_date"),
+    /** The planned amount when it was first budgeted (for budget vs actual of one-offs). */
+    budgetCents: integer("budget_cents"),
+    /** confirmed | expected | uncertain */
+    certainty: text("certainty").notNull().default("expected"),
+    transferKind: text("transfer_kind"),
+    source: text("source").notNull().default("manual"),
+    verified: boolean("verified").notNull().default(false),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    deletedAt: ts("deleted_at"),
+  },
+  (t) => [
+    index("fin_items_date_idx").on(t.accountId, t.date),
+    index("fin_items_line_idx").on(t.budgetLineId),
+    uniqueIndex("fin_items_occurrence_idx").on(t.seriesId, t.occurrenceDate).where(sql`series_id is not null and occurrence_date is not null and deleted_at is null`),
+  ],
+);
+
+/** A loan: its principal is tracked here, never in a cash balance. Payments come from its recurring series. */
+export const finLoans = pgTable("fin_loans", {
+  id: id(),
+  entityId: text("entity_id")
+    .notNull()
+    .references(() => finEntities.id),
+  name: text("name").notNull(),
+  lender: text("lender"),
+  balanceCents: integer("balance_cents"),
+  balanceAsOf: date("balance_as_of"),
+  /** Annual rate in basis points (e.g. 725 = 7.25%). */
+  rateBps: integer("rate_bps"),
+  paymentCents: integer("payment_cents"),
+  seriesId: text("series_id"),
+  payoffDate: date("payoff_date"),
+  notes: text("notes"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  archivedAt: ts("archived_at"),
+});
+
+/** A what-if: changes applied on top of the forecast without touching it, until (selectively) applied. */
+export const finScenarios = pgTable("fin_scenarios", {
+  id: id(),
+  name: text("name").notNull(),
+  notes: text("notes"),
+  changes: jsonb("changes").notNull().default(sql`'[]'::jsonb`),
+  createdBy: text("created_by").notNull(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+  archivedAt: ts("archived_at"),
+});
+
+/** A pasted or uploaded budget, parsed and checked before anything reaches the forecast. */
+export const finImportBatches = pgTable("fin_import_batches", {
+  id: id(),
+  label: text("label").notNull(),
+  raw: text("raw").notNull(),
+  parsed: jsonb("parsed").notNull(),
+  /** preview | committed | discarded */
+  status: text("status").notNull().default("preview"),
+  createdBy: text("created_by").notNull(),
+  createdAt: createdAt(),
+  committedAt: ts("committed_at"),
+});
+
+/**
+ * One saved Finance edit, with the rows exactly as they were before it, so it can be undone. Undo restores those
+ * rows (or removes rows the edit created); the audit log keeps the human-readable history.
+ */
+export const finChanges = pgTable(
+  "fin_changes",
+  {
+    id: id(),
+    at: ts("at").defaultNow().notNull(),
+    actorId: text("actor_id"),
+    actorName: text("actor_name").notNull(),
+    /** e.g. "Moved PH Brightwheel deposit to Dec 9" */
+    summary: text("summary").notNull(),
+    /** [{ table, id, before: row | null }] — null means the edit created the row. */
+    rows: jsonb("rows").notNull(),
+    undoneAt: ts("undone_at"),
+    undoneBy: text("undone_by"),
+  },
+  (t) => [index("fin_changes_at_idx").on(t.at)],
+);
+
+/** Projected month-end balances as they stood on a day, to show how the forecast moved over time. */
+export const finForecastSnapshots = pgTable(
+  "fin_forecast_snapshots",
+  {
+    id: id(),
+    takenOn: date("taken_on").notNull(),
+    /** all | entity id | account id */
+    scope: text("scope").notNull(),
+    /** { "2026-12": cents, ... } */
+    monthEnds: jsonb("month_ends").notNull(),
+    lowestCents: integer("lowest_cents"),
+    lowestDate: date("lowest_date"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("fin_forecast_snap_idx").on(t.takenOn, t.scope)],
+);

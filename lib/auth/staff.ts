@@ -26,6 +26,8 @@ export type StaffContext = {
   mfaEnabled: boolean;
   sessionId: string;
   mfaVerified: boolean;
+  /** Finance (Admin → Finance) is visible only when an owner has turned this on for the person. */
+  financeAccess?: boolean;
 };
 
 export const staffActor = (s: Pick<StaffContext, "id" | "name" | "permissions">): Actor => ({
@@ -155,6 +157,7 @@ export async function resolveSession(db: Executor, token: string | undefined | n
     mfaEnabled: row.u.mfaEnabled,
     sessionId: row.s.id,
     mfaVerified: row.s.mfaVerified,
+    financeAccess: row.u.financeAccess,
   };
 }
 
