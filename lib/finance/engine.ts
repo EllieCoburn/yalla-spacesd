@@ -527,3 +527,85 @@ export function applyScenario(data: FinData, changes: ScenarioChange[]): FinData
   }
   return { ...data, items, series };
 }
+
+/* ───────── Loans: balance left, payoff, minimum-payment periods ───────── */
+
+export type LoanPeriod = { start: string; end: string; neededCents: number; scheduledCents: number; shortCents: number; current: boolean };
+export type LoanProgress = {
+  /** Balance owed at the last balance you entered, and when. */
+  anchorCents: number | null;
+  anchorDate: string | null;
+  /** Repaid since then, up to today (withholdings happen with each payout, so dated repayments count once their day comes). */
+  paidSinceAnchorCents: number;
+  outstandingNowCents: number | null;
+  totalCents: number | null;
+  /** Share of the total repaid so far (0–1). */
+  paidShare: number | null;
+  /** Balance at the end of the forecast, if every scheduled repayment happens. */
+  outstandingAtEndCents: number | null;
+  payoffDate: string | null;
+  /** Scheduled repayments beyond what's owed (they'd stop once it's paid off). */
+  overScheduledCents: number;
+  scheduledAheadCents: number;
+  periods: LoanPeriod[];
+  repayments: { date: string; cents: number; description: string; done: boolean }[];
+};
+
+/** How a loan is being repaid, from its last entered balance and the repayments linked to it. */
+export function loanProgress(loan: FinData["loans"][number], data: Pick<FinData, "lines" | "series" | "today">, items: FinItem[], to: string): LoanProgress {
+  const lineIds = new Set(data.lines.filter((l) => l.loanId === loan.id).map((l) => l.id));
+  const seriesIds = new Set(data.series.filter((s) => s.loanId === loan.id).map((s) => s.id));
+  const repayments = items
+    .filter((i) => i.status !== "cancelled" && i.direction === "out" && ((i.budgetLineId && lineIds.has(i.budgetLineId)) || (i.seriesId && seriesIds.has(i.seriesId))))
+    .map((i) => ({ date: (i.status === "actual" ? (i.actualDate ?? i.date) : i.date) ?? "", cents: i.status === "actual" ? (i.actualCents ?? i.amountCents) : i.amountCents, description: i.description }))
+    .filter((r) => r.date && r.date <= to)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const asOf = loan.balanceAsOf ?? null;
+  const anchor = loan.balanceCents ?? null;
+  const after = repayments.filter((r) => !asOf || r.date > asOf);
+  const paid = after.filter((r) => r.date <= data.today).reduce((s, r) => s + r.cents, 0);
+  const ahead = after.filter((r) => r.date > data.today).reduce((s, r) => s + r.cents, 0);
+  let payoffDate: string | null = null;
+  if (anchor != null) {
+    let left = anchor;
+    for (const r of after) {
+      left -= r.cents;
+      if (left <= 0) {
+        payoffDate = r.date;
+        break;
+      }
+    }
+  }
+  const outstandingNow = anchor == null ? null : Math.max(0, anchor - paid);
+  const total = loan.totalCents ?? null;
+  const periods: LoanPeriod[] = [];
+  if (loan.minPaymentCents && loan.minPeriodDays && loan.repaymentStart) {
+    let start = loan.repaymentStart;
+    for (let k = 0; k < 40; k++) {
+      const end = addDays(start, loan.minPeriodDays);
+      if (end > to && start > to) break;
+      if (end >= (asOf ?? data.today)) {
+        const isCurrent = !!asOf && start <= asOf && asOf < end;
+        const needed = isCurrent && loan.periodRemainingCents != null ? loan.periodRemainingCents : loan.minPaymentCents;
+        const from = isCurrent && asOf ? asOf : start;
+        const scheduled = after.filter((r) => r.date > from && r.date <= end).reduce((s, r) => s + r.cents, 0);
+        periods.push({ start, end, neededCents: needed, scheduledCents: scheduled, shortCents: Math.max(0, needed - scheduled), current: isCurrent });
+      }
+      start = end;
+    }
+  }
+  return {
+    anchorCents: anchor,
+    anchorDate: asOf,
+    paidSinceAnchorCents: paid,
+    outstandingNowCents: outstandingNow,
+    totalCents: total,
+    paidShare: total && outstandingNow != null ? Math.min(1, Math.max(0, (total - outstandingNow) / total)) : null,
+    outstandingAtEndCents: anchor == null ? null : Math.max(0, anchor - paid - ahead),
+    payoffDate,
+    overScheduledCents: anchor == null ? 0 : Math.max(0, paid + ahead - anchor),
+    scheduledAheadCents: ahead,
+    periods,
+    repayments: after.map((r) => ({ ...r, done: r.date <= data.today })),
+  };
+}

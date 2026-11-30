@@ -638,6 +638,13 @@
       "when": 1796071079733,
       "tag": "0090_finance_owner_only",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1796080495314,
+      "tag": "0091_finance_loan_progress",
+      "breakpoints": true
     }
   ]
 }

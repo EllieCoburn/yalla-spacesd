@@ -243,3 +243,26 @@ describe("Scenarios", () => {
     expect(forecast(delayed, { kind: "all" }, { to: "2026-12-31" }).days.find((x) => x.date === "2026-12-24")!.outflow).toBe(4000000);
   });
 });
+
+describe("Loan progress", () => {
+  it("chips the balance down as linked repayments come due, and checks each minimum-payment period", async () => {
+    const { loanProgress } = await import("@/lib/finance/engine");
+    const loan = { id: "L1", entityId: "yalla", name: "Sales-share loan", lender: null, balanceCents: 1000000, balanceAsOf: "2026-11-30", rateBps: null, paymentCents: null, seriesId: null, payoffDate: null, notes: null, totalCents: 2000000, withholdBps: 2200, minPaymentCents: 300000, minPeriodDays: 60, repaymentStart: "2026-10-16", periodRemainingCents: 100000 };
+    const line = { id: "R", entityId: "yalla", accountId: "y", categoryId: null, name: "Loan repayment (22%)", direction: "out" as const, month: "2026-12-01", budgetCents: 0, forecastCents: 0, source: "manual", verified: true, estimate: false, notes: null, loanId: "L1" };
+    const rep = (date: string, cents: number) => item({ accountId: "y", direction: "out", amountCents: cents, date, budgetLineId: "R" });
+    const items = [rep("2026-11-28", 50000), rep("2026-12-01", 40000), rep("2026-12-10", 70000), rep("2027-01-20", 900000)];
+    const d = { ...data({ lines: [line] }), loans: [loan], today: "2026-12-05" };
+    const p = loanProgress(loan, d, items, "2027-07-31");
+    // The Nov 28 repayment is already in the Nov 30 balance; Dec 1 has happened; the rest are ahead.
+    expect(p.paidSinceAnchorCents).toBe(40000);
+    expect(p.outstandingNowCents).toBe(960000);
+    expect(p.paidShare).toBeCloseTo(0.52, 5);
+    expect(p.payoffDate).toBe("2027-01-20");
+    expect(p.outstandingAtEndCents).toBe(0);
+    expect(p.overScheduledCents).toBe(10000);
+    // Current period (Oct 16 → Dec 15): $1,000 still needed, $1,100 scheduled. Next (Dec 15 → Feb 13): $3,000 needed.
+    expect(p.periods[0]).toMatchObject({ end: "2026-12-15", current: true, neededCents: 100000, scheduledCents: 110000, shortCents: 0 });
+    expect(p.periods[1]).toMatchObject({ end: "2027-02-13", neededCents: 300000, scheduledCents: 900000, shortCents: 0 });
+    expect(p.periods[2]).toMatchObject({ end: "2027-04-14", shortCents: 300000 });
+  });
+});

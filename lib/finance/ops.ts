@@ -233,6 +233,14 @@ export const OP = z.discriminatedUnion("op", [
     seriesId: ID.nullable().optional(),
     payoffDate: DATE.nullable().optional(),
     notes: TEXT(2000).nullable().optional(),
+    totalCents: CENTS.nullable().optional(),
+    withholdBps: z.number().int().min(0).max(100_00).nullable().optional(),
+    minPaymentCents: CENTS.nullable().optional(),
+    minPeriodDays: z.number().int().min(1).max(366).nullable().optional(),
+    repaymentStart: DATE.nullable().optional(),
+    periodRemainingCents: CENTS.nullable().optional(),
+    /** Budget lines with this name (in the borrower's entity) are this loan's repayments. */
+    repaymentLine: TEXT(200).nullable().optional(),
   }),
   z.object({ op: z.literal("loan.archive"), id: ID }),
   z.object({ op: z.literal("scenario.save"), id: ID.optional(), name: TEXT(120).min(1), notes: TEXT(2000).nullable().optional(), changes: z.array(SCENARIO_CHANGE).max(200) }),
@@ -661,7 +669,7 @@ export async function mutate(db: DB, actor: Actor, input: unknown): Promise<{ me
       }
 
       case "loan.save": {
-        const { op: _o, id, ...f } = op;
+        const { op: _o, id, repaymentLine, ...f } = op;
         void _o;
         const values = {
           entityId: f.entityId,
@@ -674,23 +682,38 @@ export async function mutate(db: DB, actor: Actor, input: unknown): Promise<{ me
           seriesId: f.seriesId ?? null,
           payoffDate: f.payoffDate ?? null,
           notes: f.notes ?? null,
+          totalCents: f.totalCents ?? null,
+          withholdBps: f.withholdBps ?? null,
+          minPaymentCents: f.minPaymentCents ?? null,
+          minPeriodDays: f.minPeriodDays ?? null,
+          repaymentStart: f.repaymentStart ?? null,
+          periodRemainingCents: f.periodRemainingCents ?? null,
         };
+        let loanId = id;
         if (id) {
           await rec.before("loan", id);
-          await tx.update(finLoans).set({ ...values, updatedAt: new Date() }).where(eq(finLoans.id, id));
-          if (f.seriesId) {
-            await rec.before("series", f.seriesId);
-            await tx.update(finSeries).set({ loanId: id }).where(eq(finSeries.id, f.seriesId));
-          }
-          return done(`Updated loan ${f.name}`, id);
+          const [u] = await tx.update(finLoans).set({ ...values, updatedAt: new Date() }).where(eq(finLoans.id, id)).returning();
+          if (!u) throw new OpsError("not_found", "Loan not found.");
+        } else {
+          const [l] = await tx.insert(finLoans).values(values).returning();
+          rec.created("loan", l.id);
+          loanId = l.id;
         }
-        const [l] = await tx.insert(finLoans).values(values).returning();
-        rec.created("loan", l.id);
         if (f.seriesId) {
           await rec.before("series", f.seriesId);
-          await tx.update(finSeries).set({ loanId: l.id }).where(eq(finSeries.id, f.seriesId));
+          await tx.update(finSeries).set({ loanId }).where(eq(finSeries.id, f.seriesId));
         }
-        return done(`Added loan ${l.name}`, l.id);
+        // Link (or re-link) the budget lines that repay this loan.
+        if (repaymentLine !== undefined) {
+          const all = await tx.select().from(finBudgetLines).where(and(eq(finBudgetLines.entityId, f.entityId), isNull(finBudgetLines.deletedAt)));
+          for (const l of all) {
+            const want = repaymentLine && l.name === repaymentLine && l.direction === "out" ? loanId! : l.loanId === loanId ? null : l.loanId;
+            if (want === l.loanId) continue;
+            await rec.before("line", l.id);
+            await tx.update(finBudgetLines).set({ loanId: want }).where(eq(finBudgetLines.id, l.id));
+          }
+        }
+        return done(`${id ? "Updated" : "Added"} loan ${f.name}`, loanId);
       }
 
       case "loan.archive": {

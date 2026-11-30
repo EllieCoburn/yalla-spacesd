@@ -1822,6 +1822,8 @@ export const finBudgetLines = pgTable(
     verified: boolean("verified").notNull().default(false),
     estimate: boolean("estimate").notNull().default(false),
     importBatchId: text("import_batch_id"),
+    /** The loan this line repays (its parts count toward the loan's balance). */
+    loanId: text("loan_id"),
     notes: text("notes"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1936,6 +1938,16 @@ export const finLoans = pgTable("fin_loans", {
   paymentCents: integer("payment_cents"),
   seriesId: text("series_id"),
   payoffDate: date("payoff_date"),
+  /** Everything owed over the loan's life (amount borrowed plus fees), for the "paid so far" bar. */
+  totalCents: integer("total_cents"),
+  /** For loans repaid as a share of sales (e.g. 2200 = 22% withheld from each payout). */
+  withholdBps: integer("withhold_bps"),
+  /** A minimum that must be repaid every `minPeriodDays` days, counted from `repaymentStart`. */
+  minPaymentCents: integer("min_payment_cents"),
+  minPeriodDays: integer("min_period_days"),
+  repaymentStart: date("repayment_start"),
+  /** What was still needed to meet the current period's minimum, as of `balanceAsOf`. */
+  periodRemainingCents: integer("period_remaining_cents"),
   notes: text("notes"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

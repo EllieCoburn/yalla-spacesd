@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { addDays, fmtDay } from "@/lib/finance/dates";
-import { occurrences } from "@/lib/finance/engine";
+import { loanProgress, occurrences } from "@/lib/finance/engine";
 import type { Certainty, Direction, FinLoan, FinSeries, Frequency } from "@/lib/finance/types";
 import { amountClass, DateInput, EntityDot, Field, fieldCls, Modal, money, MoneyInput, SmallButton, SourceTags, Tag, useFin, useLookups } from "./kit";
 
@@ -103,40 +103,21 @@ export function Recurring() {
         <div className="flex items-center justify-between border-b border-ink/8 px-5 py-3.5">
           <div>
             <h2 className="text-[0.95rem] font-semibold text-ink">Loans</h2>
-            <p className="text-[0.75rem] text-ink-soft">What’s owed is tracked here, never as cash. Payments come from the linked recurring payment.</p>
+            <p className="text-[0.75rem] text-ink-soft">What’s owed is tracked here, never as cash. The balance goes down as each linked repayment comes due; update it from your lender’s dashboard any time.</p>
           </div>
-          <SmallButton onClick={() => setLoan({})} disabled={!!whatIf}>
-            + Loan
-          </SmallButton>
+          <span className="shrink-0">
+            <SmallButton onClick={() => setLoan({})} disabled={!!whatIf}>
+              + Loan
+            </SmallButton>
+          </span>
         </div>
         {loans.length ? (
           <ul className="divide-y divide-ink/6">
-            {loans.map((l) => {
-              const s = data.series.find((x) => x.id === l.seriesId);
-              const paid = s ? occurrences(s, data.today, horizon).length * s.amountCents : 0;
-              return (
-                <li key={l.id}>
-                  <button type="button" onClick={() => !whatIf && setLoan(l)} className="grid w-full gap-1 px-5 py-3 text-left text-[0.84rem] hover:bg-mist/30 sm:grid-cols-[1fr_auto]">
-                    <span>
-                      <span className="flex items-center gap-2 font-medium">
-                        <EntityDot color={L.entity(l.entityId)?.color} />
-                        {l.name}
-                        {l.lender ? <span className="font-normal text-ink-soft">· {l.lender}</span> : null}
-                      </span>
-                      <span className="text-[0.78rem] text-ink-soft">
-                        {l.rateBps != null ? `${(l.rateBps / 100).toFixed(2)}% · ` : ""}
-                        {s ? `${money(s.amountCents)} ${freqLabel(s).toLowerCase()} · ${money(paid, true)} in payments through ${fmtDay(horizon, "day")}` : "No payment schedule linked"}
-                        {l.payoffDate ? ` · payoff ${fmtDay(l.payoffDate, "day")}` : ""}
-                      </span>
-                    </span>
-                    <span className="text-right tabular-nums">
-                      <span className="block font-medium">{l.balanceCents != null ? money(l.balanceCents) : "—"}</span>
-                      <span className="text-[0.72rem] text-ink-soft">{l.balanceAsOf ? `owed as of ${fmtDay(l.balanceAsOf, "day")}` : "balance owed"}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {loans.map((l) => (
+              <li key={l.id}>
+                <LoanCard loan={l} onEdit={() => !whatIf && setLoan(l)} />
+              </li>
+            ))}
           </ul>
         ) : (
           <p className="px-5 py-5 text-[0.84rem] text-ink-soft">No loans recorded.</p>
@@ -353,10 +334,25 @@ function LoanEditor({ draft, onClose }: { draft: Partial<FinLoan>; onClose: () =
     seriesId: draft.seriesId ?? null,
     payoffDate: draft.payoffDate ?? null,
     notes: draft.notes ?? "",
+    totalCents: draft.totalCents ?? null,
+    withhold: draft.withholdBps != null ? (draft.withholdBps / 100).toString() : "",
+    minPaymentCents: draft.minPaymentCents ?? null,
+    minPeriodDays: draft.minPeriodDays != null ? String(draft.minPeriodDays) : "",
+    repaymentStart: draft.repaymentStart ?? null,
+    periodRemainingCents: draft.periodRemainingCents ?? null,
+    repaymentLine: (draft.id ? data.lines.find((x) => x.loanId === draft.id)?.name : null) ?? "",
   });
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+  const lineNames = [...new Set(data.lines.filter((x) => x.entityId === f.entityId && x.direction === "out").map((x) => x.name))].sort();
+  const withholdBps = f.withhold.trim() === "" ? null : Math.round(Number(f.withhold) * 100);
+  const periodDays = f.minPeriodDays.trim() === "" ? null : Math.round(Number(f.minPeriodDays));
   const rateBps = f.rate.trim() === "" ? null : Math.round(Number(f.rate) * 100);
-  const valid = f.name.trim() && f.entityId && (rateBps == null || (Number.isFinite(rateBps) && rateBps >= 0 && rateBps <= 10000));
+  const valid =
+    f.name.trim() &&
+    f.entityId &&
+    (rateBps == null || (Number.isFinite(rateBps) && rateBps >= 0 && rateBps <= 10000)) &&
+    (withholdBps == null || (Number.isFinite(withholdBps) && withholdBps >= 0 && withholdBps <= 10000)) &&
+    (periodDays == null || (Number.isFinite(periodDays) && periodDays >= 1 && periodDays <= 366));
   const save = async () => {
     if (!valid) return;
     const ok = await edit({
@@ -372,6 +368,13 @@ function LoanEditor({ draft, onClose }: { draft: Partial<FinLoan>; onClose: () =
       seriesId: f.seriesId,
       payoffDate: f.payoffDate,
       notes: f.notes.trim() || null,
+      totalCents: f.totalCents,
+      withholdBps,
+      minPaymentCents: f.minPaymentCents,
+      minPeriodDays: periodDays,
+      repaymentStart: f.repaymentStart,
+      periodRemainingCents: f.periodRemainingCents,
+      repaymentLine: f.repaymentLine || null,
     });
     if (ok) onClose();
   };
@@ -418,16 +421,44 @@ function LoanEditor({ draft, onClose }: { draft: Partial<FinLoan>; onClose: () =
         <Field label="Lender">
           <input value={f.lender} onChange={(e) => set("lender", e.target.value)} className={fieldCls} maxLength={120} />
         </Field>
-        <Field label="Interest rate (% a year)">
+        <Field label="Interest rate (% a year)" hint="Leave blank for a fixed-fee loan.">
           <input inputMode="decimal" value={f.rate} onChange={(e) => set("rate", e.target.value)} className={fieldCls} placeholder="e.g. 7.25" />
         </Field>
-        <Field label="Balance owed (principal)">
-          <MoneyInput value={f.balanceCents} onChange={(c) => set("balanceCents", c)} label="Balance owed" />
+        <Field label="Outstanding balance" hint="From your lender’s dashboard. Repayments after this date bring it down.">
+          <MoneyInput value={f.balanceCents} onChange={(c) => set("balanceCents", c)} label="Outstanding balance" />
         </Field>
         <Field label="As of">
           <DateInput value={f.balanceAsOf} onChange={(d) => d && set("balanceAsOf", d)} max={data.today} label="Balance as of" />
         </Field>
-        <Field label="Payments" hint="The recurring payment that pays this loan.">
+        <Field label="Total to repay" hint="Amount borrowed plus fees, for the “paid so far” bar.">
+          <MoneyInput value={f.totalCents} onChange={(c) => set("totalCents", c)} label="Total to repay" />
+        </Field>
+        <Field label="Share of sales withheld (%)" hint="For loans repaid from each payout, e.g. 22.">
+          <input inputMode="decimal" value={f.withhold} onChange={(e) => set("withhold", e.target.value)} className={fieldCls} placeholder="e.g. 22" />
+        </Field>
+        <Field label="Repaid by" hint="The budget lines that are this loan’s repayments.">
+          <select value={f.repaymentLine} onChange={(e) => set("repaymentLine", e.target.value)} className={fieldCls}>
+            <option value="">None</option>
+            {lineNames.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Minimum payment" hint="Owed each period (if your loan has one).">
+          <MoneyInput value={f.minPaymentCents} onChange={(c) => set("minPaymentCents", c)} label="Minimum payment" />
+        </Field>
+        <Field label="Every (days)">
+          <input inputMode="numeric" value={f.minPeriodDays} onChange={(e) => set("minPeriodDays", e.target.value)} className={fieldCls} placeholder="e.g. 60" />
+        </Field>
+        <Field label="Repayment start date">
+          <DateInput value={f.repaymentStart} onChange={(d) => set("repaymentStart", d)} label="Repayment start date" />
+        </Field>
+        <Field label="Left to meet this period’s minimum" hint="As of the balance date above.">
+          <MoneyInput value={f.periodRemainingCents} onChange={(c) => set("periodRemainingCents", c)} label="Left to meet the minimum" />
+        </Field>
+        <Field label="Recurring payment (optional)" hint="For loans paid on a fixed schedule.">
           <select value={f.seriesId ?? ""} onChange={(e) => set("seriesId", e.target.value || null)} className={fieldCls}>
             <option value="">None</option>
             {data.series
@@ -439,7 +470,7 @@ function LoanEditor({ draft, onClose }: { draft: Partial<FinLoan>; onClose: () =
               ))}
           </select>
         </Field>
-        <Field label="Payoff date (optional)">
+        <Field label="Final repayment date (optional)">
           <DateInput value={f.payoffDate} onChange={(d) => set("payoffDate", d)} label="Payoff date" />
         </Field>
         <Field label="Notes" className="sm:col-span-2">
@@ -447,5 +478,92 @@ function LoanEditor({ draft, onClose }: { draft: Partial<FinLoan>; onClose: () =
         </Field>
       </div>
     </Modal>
+  );
+}
+
+function LoanCard({ loan, onEdit }: { loan: FinLoan; onEdit: () => void }) {
+  const { data, fc, horizon } = useFin();
+  const L = useLookups();
+  const p = useMemo(() => loanProgress(loan, data, fc.items, horizon), [loan, data, fc.items, horizon]);
+  const pct = p.paidShare != null ? Math.round(p.paidShare * 1000) / 10 : null;
+  const upcoming = p.periods.filter((x) => x.end >= data.today).slice(0, 4);
+  return (
+    <div className="px-5 py-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
+            <EntityDot color={L.entity(loan.entityId)?.color} />
+            {loan.name}
+            {loan.lender ? <span className="font-normal text-ink-soft">· {loan.lender}</span> : null}
+            {loan.withholdBps ? <Tag>{(loan.withholdBps / 100).toFixed(loan.withholdBps % 100 ? 2 : 0)}% of each payout</Tag> : null}
+          </p>
+          <p className="mt-0.5 text-[0.78rem] text-ink-soft">
+            {p.anchorDate ? `Balance entered for ${fmtDay(p.anchorDate, "day")}` : "No balance entered yet"}
+            {p.paidSinceAnchorCents ? ` · ${money(p.paidSinceAnchorCents)} repaid since` : ""}
+            {loan.payoffDate ? ` · final repayment date ${fmtDay(loan.payoffDate, "day")}, ${loan.payoffDate.slice(0, 4)}` : ""}
+          </p>
+        </div>
+        <SmallButton tone="ghost" onClick={onEdit}>
+          Edit / update balance
+        </SmallButton>
+      </div>
+
+      <div className="mt-3 grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+        <div>
+          <p className="text-[0.72rem] font-medium tracking-[0.04em] text-ink-soft uppercase">Outstanding balance</p>
+          <p className="font-serif text-[1.7rem] leading-tight tabular-nums text-ink">{p.outstandingNowCents != null ? money(p.outstandingNowCents) : "—"}</p>
+          {pct != null ? (
+            <>
+              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-ink/8" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${pct}% repaid`}>
+                <div className="h-full rounded-full bg-[#3d40b8] transition-[width] duration-500" style={{ width: `${pct}%` }} />
+              </div>
+              <p className="mt-1 text-right text-[0.76rem] text-ink-soft tabular-nums">
+                {pct}% of {money(p.totalCents!, true)} paid
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-[0.76rem] text-ink-soft">Add the total to repay to see how much is paid.</p>
+          )}
+        </div>
+        <dl className="grid grid-cols-2 gap-x-5 gap-y-1 text-[0.8rem] tabular-nums sm:grid-cols-1 sm:text-right">
+          <div>
+            <dt className="text-ink-soft">Scheduled repayments through {fmtDay(horizon, "day")}</dt>
+            <dd className="font-medium">{money(p.scheduledAheadCents, true)}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-soft">{p.payoffDate ? "Paid off" : `Left on ${fmtDay(horizon, "day")}`}</dt>
+            <dd className="font-medium">{p.payoffDate ? fmtDay(p.payoffDate) : p.outstandingAtEndCents != null ? money(p.outstandingAtEndCents, true) : "—"}</dd>
+          </div>
+        </dl>
+      </div>
+      {p.overScheduledCents > 0 ? <p className="mt-2 text-[0.78rem] text-[#8a5212]">Scheduled repayments exceed the balance by {money(p.overScheduledCents)}; they’d stop once it’s paid off.</p> : null}
+
+      {upcoming.length ? (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[480px] text-[0.78rem] tabular-nums">
+            <thead>
+              <tr className="text-[0.68rem] tracking-[0.04em] text-ink-soft uppercase">
+                <th className="py-1 text-left font-medium">Minimum due by</th>
+                <th className="py-1 text-right font-medium">Still needed</th>
+                <th className="py-1 text-right font-medium">Scheduled</th>
+                <th className="py-1 text-right font-medium" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink/6">
+              {upcoming.map((x) => (
+                <tr key={x.end}>
+                  <td className="py-1.5">
+                    {fmtDay(x.end)} {x.current ? <Tag tone="info">Current</Tag> : null}
+                  </td>
+                  <td className="py-1.5 text-right">{money(x.neededCents)}</td>
+                  <td className="py-1.5 text-right">{money(x.scheduledCents)}</td>
+                  <td className="py-1.5 pl-3 text-right">{x.shortCents ? <Tag tone="out">Short {money(x.shortCents, true)}</Tag> : <Tag tone="ok">On track</Tag>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </div>
   );
 }

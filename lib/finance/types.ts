@@ -33,6 +33,8 @@ export type FinLine = {
   verified: boolean;
   estimate: boolean;
   notes: string | null;
+  /** The loan this line repays, if any. */
+  loanId?: string | null;
 };
 export type FinSeries = {
   id: string;
@@ -93,6 +95,15 @@ export type FinLoan = {
   seriesId: string | null;
   payoffDate: string | null;
   notes: string | null;
+  /** Everything owed over the loan's life (borrowed + fees). */
+  totalCents?: number | null;
+  /** Share of each payout withheld to repay it, in basis points (2200 = 22%). */
+  withholdBps?: number | null;
+  minPaymentCents?: number | null;
+  minPeriodDays?: number | null;
+  repaymentStart?: string | null;
+  /** Still needed for the current period's minimum, as of balanceAsOf. */
+  periodRemainingCents?: number | null;
 };
 
 /** A what-if change, applied on top of the data without saving it. */
