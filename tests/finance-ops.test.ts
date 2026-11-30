@@ -200,3 +200,17 @@ describe("Budget import", () => {
     expect(b.status).toBe("preview");
   });
 });
+
+describe("Pasted rows", () => {
+  it("use each row's own month for day-only and undated rows, and keep notes", async () => {
+    const { parsePasted } = await import("@/lib/finance/import");
+    const rows = parsePasted(["Name\tAmount\tDate\tIn/Out\tEntity\tMonth\tNotes", "Loan\t$730\t2026-12-04\tOut\tYalla\t2026-12\tPayment 1 of 31", "Rent\t$3,600\t\tOut\tPhoenix House\t2027-02\t", "Custodian\t150\t2nd Friday\tOut\tYalla\t2027-03\tPaid by Zelle"].join("\n"), "2026-12");
+    expect(rows.map((r) => [r.name, r.month, r.date, r.entityKey])).toEqual([
+      ["Loan", "2026-12", "2026-12-04", "yalla"],
+      ["Rent", "2027-02", null, "phoenix_house"],
+      ["Custodian", "2027-03", "2027-03-12", "yalla"],
+    ]);
+    expect(rows[0]).toMatchObject({ notes: "Payment 1 of 31", categoryId: "fin-cat-loan" });
+    expect(rows[1].categoryId).toBe("fin-cat-rent");
+  });
+});

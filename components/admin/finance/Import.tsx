@@ -100,7 +100,7 @@ export function ImportView() {
           ) : (
             <div className="space-y-3">
               <p className="max-w-2xl text-[0.85rem] text-ink-soft">
-                Copy rows from a spreadsheet: <strong>Name, Amount, Date, In/Out, Entity</strong>. Date can be a day (“4th”, “1st-3rd”, “2nd Friday”), a full date, or blank for not yet scheduled. Entity is Personal, Phoenix House or Yalla.
+                Copy rows from a spreadsheet: <strong>Name, Amount, Date, In/Out, Entity</strong>, and optionally <strong>Month</strong> (e.g. 2027-01) and <strong>Notes</strong>. Date can be a day (“4th”, “1st-3rd”, “2nd Friday”), a full date, or blank for not yet scheduled. Entity is Personal, Phoenix House or Yalla.
               </p>
               <div className="flex flex-wrap items-end gap-2">
                 <label className="text-[0.75rem] font-medium text-ink-soft">
@@ -108,6 +108,22 @@ export function ImportView() {
                   <input type="month" value={paste.month} onChange={(e) => setPaste({ ...paste, month: e.target.value })} className={`${fieldCls} mt-1 !w-44`} />
                 </label>
               </div>
+              <label className="flex w-fit cursor-pointer items-center gap-2 text-[0.8rem] text-blue hover:underline">
+                <input
+                  type="file"
+                  accept=".tsv,.csv,.txt,text/tab-separated-values,text/csv,text/plain"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setPaste((x) => ({ ...x, text: "" }));
+                    if (f) {
+                      const text = await f.text();
+                      setPaste((x) => ({ ...x, text }));
+                    }
+                  }}
+                />
+                Or choose a .tsv / .csv file
+              </label>
               <textarea value={paste.text} onChange={(e) => setPaste({ ...paste, text: e.target.value })} rows={8} className={`${fieldCls} font-mono text-[0.8rem]`} placeholder={"Rent\t$3,600\t3rd\tOut\tPhoenix House\nPH BW\t$2,875\t\tIn\tPhoenix House"} />
               <SmallButton tone="primary" disabled={pending || !paste.text.trim()} onClick={readPaste}>
                 Read rows

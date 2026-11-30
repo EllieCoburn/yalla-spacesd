@@ -323,9 +323,15 @@ export function sheetChecks(sheets: Sheet[], firstMonth: string) {
 
 /* ───────────── Pasted rows (from a spreadsheet) ───────────── */
 
+/** A category for a row, from its name (same guesses as the PDF import). */
+export function guessCategory(name: string, direction: "in" | "out", entityKey: EntityKey) {
+  return categoryFor({ page: "B", section: direction === "in" ? "income" : entityKey === "personal" ? "personal" : "expenses", name, amountCents: null, amountFrom: null, when: null, payment: null, autopay: null, note: null });
+}
+
 /**
  * Tab- or comma-separated rows copied from a spreadsheet: Name, Amount, Date (day like "4th", or 2026-12-04, or
- * blank), In/Out, Entity (Personal / Phoenix House / Yalla). A header row is skipped.
+ * blank), In/Out, Entity (Personal / Phoenix House / Yalla), and optionally Month (2027-01, for rows without a full
+ * date) and Notes. A header row is skipped.
  */
 export function parsePasted(text: string, month: string): ImportRow[] {
   const out: ImportRow[] = [];
@@ -335,18 +341,19 @@ export function parsePasted(text: string, month: string): ImportRow[] {
     .filter(Boolean)
     .forEach((line, k) => {
       const cells = (line.includes("\t") ? line.split("\t") : splitCsv(line)).map((c) => c.trim());
-      const [name, amount, when, dir, ent] = cells;
+      const [name, amount, when, dir, ent, monthCell, noteCell] = cells;
+      const rowMonth = /^\d{4}-\d{2}$/.test(monthCell ?? "") ? monthCell! : month;
       if (!name || /^name$/i.test(name)) return;
       const cents = parseMoney((amount ?? "").replace(/TBD/i, ""));
       const direction: "in" | "out" = /^(in|income|deposit)/i.test(dir ?? "") ? "in" : "out";
       const entityKey: EntityKey = /personal/i.test(ent ?? "") ? "personal" : /phoenix|^ph$/i.test(ent ?? "") ? "phoenix_house" : "yalla";
       const iso = /^\d{4}-\d{2}-\d{2}$/.test(when ?? "") ? when! : null;
-      const w = iso ? { date: iso, certainty: "expected" as Certainty, flag: null } : resolveWhen(when ?? null, month);
+      const w = iso ? { date: iso, certainty: "expected" as Certainty, flag: null } : resolveWhen(when ?? null, rowMonth);
       const flags = [cents == null ? "No amount." : null, !ent ? "No entity given — Yalla assumed." : null, w.flag].filter((f): f is string => !!f);
       out.push({
         key: `paste:${k}`,
         sheet: 0,
-        month: (w.date ?? `${month}-01`).slice(0, 7),
+        month: (w.date ?? `${rowMonth}-01`).slice(0, 7),
         include: cents != null && cents > 0,
         entityKey,
         entityGuessed: !ent,
@@ -356,8 +363,8 @@ export function parsePasted(text: string, month: string): ImportRow[] {
         date: w.date,
         certainty: w.certainty,
         when: when || null,
-        categoryId: null,
-        notes: when && w.certainty === "uncertain" && w.date ? `Sheet date: “${when}”.` : null,
+        categoryId: guessCategory(name, direction, entityKey),
+        notes: [when && w.certainty === "uncertain" && w.date ? `Sheet date: “${when}”.` : null, noteCell?.trim() || null].filter(Boolean).join(" ") || null,
         flags,
       });
     });
