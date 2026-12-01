@@ -332,7 +332,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   payment_request: {
     name: "Payment request",
     subject: "Payment for invoice {{invoice_number}}",
-    body: "Hi {{guardian_first_name}},\n\nInvoice {{invoice_number}} has a balance of {{amount}}.\n\n{{line_items}}\n\nYou can pay securely here:\n{{payment_link}}\n\nThank you,\nTeam Yalla",
+    body: "Hi {{guardian_first_name}},\n\nHere’s invoice {{invoice_number}} for {{service}}.\n\n{{payment_summary}}\n\nYou can pay the {{amount}} left securely here:\n{{payment_link}}\n\nThank you,\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
@@ -557,7 +557,7 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   forms_missing: ["guardian_first_name", "child_name", "missing_forms"],
   payment_receipt: ["guardian_first_name", "service", "invoice_number", "amount", "paid_at", "receipt", "line_items", "balance", "book_link"],
   payment_failed: ["guardian_first_name", "invoice_number", "amount", "reason", "hold_until"],
-  payment_request: ["guardian_first_name", "invoice_number", "amount", "line_items", "payment_link"],
+  payment_request: ["guardian_first_name", "invoice_number", "service", "amount", "payment_summary", "line_items", "payment_link"],
   waitlist_welcome: ["guardian_first_name", "welcome_intro", "program", "date", "child_names", "waitlist_details", "waitlist_how", "link"],
   waitlist_joined: ["guardian_first_name", "program", "date", "child_names", "waitlist_details", "waitlist_how"],
   waitlist_offer: ["guardian_first_name", "program", "date", "child_names", "booking_details", "waitlist_note", "offer_expires", "offer_link"],
@@ -662,6 +662,8 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   reason: "Card declined",
   hold_until: "Mon 2 Nov 2026, 9:30am",
   payment_link: "https://example.com/pay/sample",
+  payment_summary:
+    "Good news: $67.00 from your Yalla Wallet has already been taken off, so you only pay $829.00.\n\n$$ Camp Yalla · Mon 21 Dec 9:00am–3:00pm · Robin | $160.00\n$$ Camp Yalla · Mon 21 Dec 9:00am–3:00pm · Sam | $160.00\n$$= Subtotal | $320.00\n$$- Sibling discount (10%) · Mon 21 Dec · Sam | −$16.00\n$$- Yalla family discount (25%) · Mon 21 Dec · Robin | −$40.00\n$$- Yalla family discount (25%) · Mon 21 Dec · Sam | −$40.00\n$$= Total | $224.00\n$$- Paid from Yalla Wallet | −$67.00\n$$= Left to pay | $157.00",
   offer_expires: "Tue 3 Nov 2026, 9:00am",
   offer_link: "https://example.com/book/offer/YL-SAMPLE",
   membership_summary: "Your Club Yalla days change to Mon, Wed, Fri from 1 December.",

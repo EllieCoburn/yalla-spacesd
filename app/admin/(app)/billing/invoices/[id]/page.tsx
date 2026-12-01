@@ -244,7 +244,17 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                       </Link>
                     ) : null,
                   },
-                  { label: "Family credit available", value: <Money cents={d.credit} /> },
+                  {
+                    label: "Yalla Wallet available",
+                    value: (
+                      <>
+                        <Money cents={d.wallet.creditCents} />
+                        {d.wallet.reservedCents > 0 ? <span className="text-ink-soft"> · <Money cents={d.wallet.reservedCents} /> set aside for a checkout</span> : null}
+                      </>
+                    ),
+                  },
+                  ...(d.wallet.passCents > 0 ? [{ label: "Play Pass available", value: <Money cents={d.wallet.passCents} /> }] : []),
+                  ...(d.credit > 0 ? [{ label: "Account credit available", value: <Money cents={d.credit} /> }] : []),
                   { label: "Billing contacts", value: d.guardians.filter((g) => g.canViewBilling || g.isPrimary).map((g) => `${g.firstName} ${g.lastName} (${g.email})`).join(", ") || "—" },
                 ]}
               />

@@ -117,11 +117,14 @@ export async function invoiceDetail(db: Executor, id: string) {
     invoiceTotals(db, [id]),
     creditBalance(db, row.i.familyId),
   ]);
+  // The Yalla Wallet and Play Pass (what checkout and payment links actually use), separate from legacy credit.
+  const { walletSummary } = await import("@/lib/playpass/wallet");
+  const wallet = await walletSummary(db, row.i.familyId);
   const booking = row.i.bookingId ? (await db.select().from(bookings).where(eq(bookings.id, row.i.bookingId)))[0] : null;
   const membership = row.i.membershipId
     ? (await db.select({ m: memberships, c: children }).from(memberships).innerJoin(children, eq(children.id, memberships.childId)).where(eq(memberships.id, row.i.membershipId)))[0]
     : null;
-  return { invoice: row.i, family: row.f, lines, payments: pays, refunds: refs, guardians: guards, totals: t.get(id)!, credit, booking, membership };
+  return { invoice: row.i, family: row.f, lines, payments: pays, refunds: refs, guardians: guards, totals: t.get(id)!, credit, wallet, booking, membership };
 }
 
 export async function listPayments(db: Executor, f: { status?: string; period: Period; method?: string }) {

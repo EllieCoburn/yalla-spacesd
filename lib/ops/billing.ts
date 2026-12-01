@@ -431,6 +431,9 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
     throw new OpsError("invalid", "This invoice has no balance due.");
   }
   const provider = activeProvider();
+  // Itemized, with anything already taken from their wallet said up front (email and payment page).
+  const { paymentRequestVars } = await import("./receipts");
+  const summary = await paymentRequestVars(db, invoiceId);
   const idem = `invoice-link:${inv.id}:${t.balance}:${new Date().toISOString().slice(0, 10)}`;
   const [existing] = await db.select().from(payments).where(eq(payments.idempotencyKey, idem));
   let url: string;
@@ -445,7 +448,7 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
       paymentId,
       amountCents: t.balance,
       description: inv.description ? inv.description.slice(0, 120) : `Yalla invoice ${inv.number}`,
-      details: `Invoice ${inv.number}`,
+      details: summary.balance_note ? `Invoice ${inv.number} · ${summary.balance_note}` : `Invoice ${inv.number}`,
       customerEmail: g?.email,
       successUrl: `${baseUrl}${invoiceStatusPath(inv.number)}`,
       cancelUrl: `${baseUrl}${invoiceStatusPath(inv.number, { cancelled: "1" })}`,
@@ -469,7 +472,7 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
   await notifyFamily(db, {
     key: "payment_request",
     familyId: inv.familyId,
-    vars: { invoice_number: inv.number, amount: usd(t.balance), line_items: inv.description ?? "", payment_link: url },
+    vars: { invoice_number: inv.number, amount: usd(t.balance), line_items: inv.description ?? "", payment_link: url, service: summary.service, payment_summary: summary.payment_summary },
     related: { type: "invoice", id: inv.id },
     createdBy: actor.name,
   });

@@ -41,6 +41,40 @@ describe("Wallet first", () => {
     expect(card.amountCents).toBe(5000);
   });
 
+  it("the payment request says up front that the wallet credit is already taken off, and itemizes each discount", async () => {
+    const f = await family("Glance");
+    await credit(f.family.id, 6700);
+    const inv = await createInvoice(db(), owner, {
+      familyId: f.family.id,
+      description: "Test",
+      applyWallet: false,
+      lines: [
+        { kind: "charge", description: "Camp Yalla · Mon 21 Dec · Taia", unitCents: 16000, programId: campId },
+        { kind: "discount", description: "Sibling discount (10%) · Mon 21 Dec · Taia", unitCents: -1600, programId: campId },
+        { kind: "discount", description: "Yalla family discount (25%) · Mon 21 Dec · Taia", unitCents: -4000, programId: campId },
+      ],
+    });
+    const r = await sendInvoicePaymentLink(db(), owner, inv.id, "http://test");
+    expect(r.walletCents).toBe(6700);
+    const [card] = await db().select().from(s.payments).where(and(eq(s.payments.invoiceId, inv.id), eq(s.payments.method, "card")));
+    expect(card.amountCents).toBe(10400 - 6700);
+    const [msg] = await db().select().from(s.messages).where(and(eq(s.messages.templateKey, "payment_request"), eq(s.messages.familyId, f.family.id)));
+    expect(msg.body).toContain("$67.00 from your Yalla Wallet has already been taken off, so you only pay $37.00");
+    expect(msg.body).toContain("$$- Yalla family discount (25%) · Mon 21 Dec · Taia | −$40.00");
+    expect(msg.body).toContain("$$- Paid from Yalla Wallet | −$67.00");
+    expect(msg.body).toContain("$$= Left to pay | $37.00");
+    expect(msg.body).toContain("You can pay the $37.00 left securely here:");
+  });
+
+  it("with no balance used, the request has no wallet sentence", async () => {
+    const f = await family("Plain");
+    const inv = await charge(f.family.id, 5000);
+    await sendInvoicePaymentLink(db(), owner, inv.id, "http://test");
+    const [msg] = await db().select().from(s.messages).where(and(eq(s.messages.templateKey, "payment_request"), eq(s.messages.familyId, f.family.id)));
+    expect(msg.body).not.toContain("Good news");
+    expect(msg.body).toContain("$$= Left to pay | $50.00");
+  });
+
   it("credit added after an invoice is used when the payment link is sent: no card if it covers it", async () => {
     const f = await family("Later");
     const inv = await charge(f.family.id, 4000);
