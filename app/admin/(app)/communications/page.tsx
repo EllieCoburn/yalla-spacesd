@@ -1,4 +1,4 @@
-import { SentEmail } from "@/components/admin/SentEmail";
+import { MessageTracking, SentEmail } from "@/components/admin/SentEmail";
 import { sentEmailHtml } from "@/lib/admin/message-email";
 import Link from "next/link";
 import { and, desc, eq, gte, ilike, lte, or } from "drizzle-orm";
@@ -174,6 +174,9 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
                   </td>
                   <td>
                     <Status kind="message" value={m.status} />
+                    <span className="mt-1 block text-[0.72rem] text-ink-soft">
+                      <MessageTracking m={m} />
+                    </span>
                   </td>
                 </tr>
               ))}
@@ -201,6 +204,14 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
                   {selected.m.error ? <span className="text-[#8a2333]">{selected.m.error}</span> : null}
                 </dd>
               </div>
+              {selected.m.mode === "live" ? (
+                <div className="flex gap-2">
+                  <dt className="w-20 text-ink-soft">Tracking</dt>
+                  <dd>
+                    <MessageTracking m={selected.m} />
+                  </dd>
+                </div>
+              ) : null}
               {relatedHref(selected.m.relatedType, selected.m.relatedId) ? (
                 <div className="flex gap-2">
                   <dt className="w-20 text-ink-soft">About</dt>

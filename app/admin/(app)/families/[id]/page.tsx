@@ -1,4 +1,4 @@
-import { ExpandableMessage, SentEmail } from "@/components/admin/SentEmail";
+import { ExpandableMessage, MessageTracking, SentEmail } from "@/components/admin/SentEmail";
 import { hideAmounts, sentEmailHtml } from "@/lib/admin/message-email";
 import { CreditFields } from "@/components/admin/wallet/CreditFields";
 import Link from "next/link";
@@ -473,7 +473,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                           <>
                             <p className="truncate text-[0.84rem] text-ink">{can(staff, "billing.view") ? m.subject : hideAmounts(m.subject)}</p>
                             <p className="flex flex-wrap items-center gap-2 text-[0.72rem] text-ink-soft">
-                              {m.toAddress} · {fmtDateTime(m.createdAt)} <Status kind="message" value={m.status} />
+                              {m.toAddress} · {fmtDateTime(m.createdAt)} <Status kind="message" value={m.status} /> <MessageTracking m={m} />
                             </p>
                           </>
                         }

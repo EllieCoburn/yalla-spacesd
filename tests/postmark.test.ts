@@ -19,7 +19,7 @@ describe("Postmark delivery", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://api.postmarkapp.com/email");
     expect((init.headers as Record<string, string>)["X-Postmark-Server-Token"]).toBe("test-token");
-    expect(JSON.parse(String(init.body))).toEqual({ From: "Yalla <hello@example.com>", To: "parent@example.com", Subject: "Hello", TextBody: "Body text", MessageStream: "outbound" });
+    expect(JSON.parse(String(init.body))).toEqual({ From: "Yalla <hello@example.com>", To: "parent@example.com", Subject: "Hello", TextBody: "Body text", MessageStream: "outbound", TrackOpens: true });
   });
 
   it("reports Postmark's error message when a send is rejected", async () => {

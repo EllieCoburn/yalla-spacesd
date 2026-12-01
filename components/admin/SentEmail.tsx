@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { fmtDateTime } from "@/lib/time";
 
 /**
  * A sent email, shown in place as the family saw it. The email is rendered into a sandboxed frame (no scripts,
@@ -28,4 +29,25 @@ export function ExpandableMessage({ summary, children }: { summary: ReactNode; c
       {children}
     </details>
   );
+}
+
+type Tracked = { mode: string; status: string; deliveredAt: Date | null; firstOpenedAt: Date | null; lastOpenedAt: Date | null; openCount: number; bouncedAt: Date | null };
+
+/**
+ * What Postmark reported for a live email: opened (first and last time, how often), delivered, or bounced.
+ * Opens are a hint (Apple Mail loads images for the reader; blocked images hide real opens).
+ */
+export function MessageTracking({ m }: { m: Tracked }) {
+  if (m.mode !== "live") return null;
+  if (m.bouncedAt) return <span className="text-[#8a2333]">Bounced {fmtDateTime(m.bouncedAt)}</span>;
+  if (m.openCount > 0 && m.lastOpenedAt)
+    return (
+      <span className="text-blue" title="Opens are reported when the email's images load. Apple Mail can load them for the reader, and blocked images hide real opens.">
+        Opened {fmtDateTime(m.firstOpenedAt ?? m.lastOpenedAt)}
+        {m.openCount > 1 ? ` · ${m.openCount} times, last ${fmtDateTime(m.lastOpenedAt)}` : ""}
+      </span>
+    );
+  // Nothing reported (e.g. sent before tracking was set up): say nothing rather than "not opened".
+  if (m.deliveredAt) return <span>Delivered {fmtDateTime(m.deliveredAt)} · not opened yet</span>;
+  return null;
 }

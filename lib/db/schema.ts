@@ -1101,8 +1101,14 @@ export const messages = pgTable(
     createdBy: text("created_by"),
     createdAt: createdAt(),
     sentAt: ts("sent_at"),
+    // Reported by Postmark (webhook): delivered to the recipient's mail server, opened (a tracking image loaded), bounced.
+    deliveredAt: ts("delivered_at"),
+    firstOpenedAt: ts("first_opened_at"),
+    lastOpenedAt: ts("last_opened_at"),
+    openCount: integer("open_count").default(0).notNull(),
+    bouncedAt: ts("bounced_at"),
   },
-  (t) => [index("messages_family_idx").on(t.familyId), index("messages_related_idx").on(t.relatedType, t.relatedId)],
+  (t) => [index("messages_family_idx").on(t.familyId), index("messages_related_idx").on(t.relatedType, t.relatedId), index("messages_provider_ref_idx").on(t.providerRef)],
 );
 
 /* ───────────────────────── Family portal sign-in ───────────────────────── */
