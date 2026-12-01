@@ -481,17 +481,19 @@ export async function checkoutLabel(db: Executor, bookingId: string, opts: { wal
   const discountNotes = inv
     ? await db.select({ description: invoiceLines.description }).from(invoiceLines).where(and(eq(invoiceLines.invoiceId, inv.id), eq(invoiceLines.kind, "discount")))
     : [];
-  const familyDeal = discountNotes.some((d) => d.description.startsWith("Sibling discount"))
-    ? " · sibling discount applied"
-    : discountNotes.some((d) => d.description.startsWith("Family rate"))
-      ? " · family rate applied"
-      : "";
+  const sibling = discountNotes.some((d) => d.description.startsWith("Sibling discount"));
+  const familyRate = discountNotes.some((d) => d.description.startsWith("Family rate"));
+  // Other discounts too (a coupon, or one staff added): say "discounts", so the name doesn't undersell the saving.
+  const others = discountNotes.some((d) => !d.description.startsWith("Sibling discount") && !d.description.startsWith("Family rate"));
+  const familyDeal = others && discountNotes.length ? " · discounts applied" : sibling ? " · sibling discount applied" : familyRate ? " · family rate applied" : "";
+  const days = new Set(sessionsBooked.map((r) => r.session.localDate)).size;
   const who = children.length > 1 ? ` · ${children.length} children (${children.join(" & ")})` : "";
   const base =
     sessionsBooked.length === 1
       ? `${title(sessionsBooked[0])} · ${fmtDate(sessionsBooked[0].session.localDate, "EEE, MMM d")}`
       : programs.length === 1
-        ? `${programs[0]} · ${sessionsBooked.length} sessions`
+        ? // Siblings in different age groups are separate sessions on the same day: count days, as families do.
+          `${programs[0]} · ${days < sessionsBooked.length ? `${days} day${days === 1 ? "" : "s"}` : `${sessionsBooked.length} sessions`}`
         : `Yalla booking · ${sessionsBooked.length} sessions`;
   const name = `${base}${who}${familyDeal}`.slice(0, 250);
   const lines = sessionsBooked.map((s) => {
@@ -538,6 +540,13 @@ async function invoiceForBooking(db: Executor, actor: Actor, bookingId: string, 
     if (line) lines.push(line);
   }
   return createInvoice(db, actor, { familyId: b.familyId, bookingId, description: `Booking ${b.reference}`, lines, applyWallet: opts.applyWallet });
+}
+
+/** The booking's open invoice, created if checkout never made one (for staff sending a payment link). */
+export async function openInvoiceForBooking(db: DB, actor: Actor, bookingId: string) {
+  const [inv] = await db.select({ id: invoices.id, status: invoices.status }).from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
+  if (inv) return inv.id;
+  return (await invoiceForBooking(db, actor, bookingId, { applyWallet: false })).id;
 }
 
 /* ── Checkout (public & payment links) ── */

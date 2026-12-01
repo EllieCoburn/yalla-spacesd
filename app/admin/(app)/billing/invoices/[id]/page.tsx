@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ActionForm, Disclosure, MoneyField, SelectField, TextField } from "@/components/admin/forms";
+import { ActionForm, Disclosure, MoneyField, SelectField, TextArea, TextField } from "@/components/admin/forms";
 import { RefundForm } from "@/components/admin/billing/RefundForm";
 import { btn, Card, DL, Money, Notice, PageHeader, Pill, Status, Table } from "@/components/admin/ui";
 import { invoiceDetail } from "@/lib/admin/queries/billing";
@@ -277,7 +277,14 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                 ) : null}
                 <ActionForm action={paymentLinkAction} submit={{ label: "Send payment link", variant: "secondary", pending: "Sending…" }}>
                   <input type="hidden" name="invoiceId" value={i.id} />
-                  <p className="text-[0.82rem] text-ink-soft">Emails a secure checkout link for the remaining balance to the family’s billing contacts.</p>
+                  <p className="text-[0.82rem] text-ink-soft">Emails a secure checkout link for the remaining balance to the family’s billing contacts, with every charge and discount itemized. Any Yalla Wallet balance is applied first.</p>
+                  <TextArea
+                    name="note"
+                    label="Personal note (optional)"
+                    rows={3}
+                    placeholder="e.g. We’ve added some extra discounts to your Camp Yalla booking. Everything is below, ready whenever you are."
+                    hint="Shown at the top of the email, before the itemized invoice."
+                  />
                 </ActionForm>
                 <Disclosure label="Record an approved offline payment">
                   <ActionForm action={offlinePaymentAction} submit={{ label: "Record payment" }} resetOnSuccess>

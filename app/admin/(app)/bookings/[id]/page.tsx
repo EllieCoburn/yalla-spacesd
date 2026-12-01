@@ -209,8 +209,9 @@ export default async function BookingDetailPage({ params, searchParams }: { para
             Held until {b.holdExpiresAt ? fmtDateTime(b.holdExpiresAt) : "—"}. After that, the spots are released automatically. Payment status changes only when the payment provider confirms it.
           </p>
           <div className="flex flex-wrap gap-3">
-            <ActionForm action={paymentLinkAction} submit={{ label: "Send payment link", variant: "secondary" }}>
+            <ActionForm action={paymentLinkAction} submit={{ label: "Send payment link", variant: "secondary", pending: "Sending…" }}>
               <input type="hidden" name="bookingId" value={b.id} />
+              <TextArea name="note" label="Personal note (optional)" rows={2} placeholder="e.g. We’ve added some extra discounts to your booking. It’s ready whenever you are." hint="Shown at the top of the email." />
             </ActionForm>
             <ActionForm action={confirmNowAction} submit={{ label: "Confirm now, bill later" }} confirm={{ title: "Confirm without waiting for payment?", body: "An invoice will be left open for the amount due.", confirmLabel: "Confirm booking" }}>
               <input type="hidden" name="bookingId" value={b.id} />

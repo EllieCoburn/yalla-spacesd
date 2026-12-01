@@ -14,7 +14,8 @@ import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
 import { autoApplyWallet, issueCredit, restoreWalletPayment } from "@/lib/playpass/wallet";
 import { recordWalletCredit } from "@/lib/playpass/credit-notice";
-import { credits, discounts, guardians, invoiceLines, invoices, payments, refunds, scheduledCharges } from "@/lib/db/schema";
+import { bookings, credits, discounts, guardians, invoiceLines, invoices, payments, refunds, scheduledCharges } from "@/lib/db/schema";
+import { fmtDateTime } from "@/lib/time";
 import { notifyFamily } from "@/lib/notify";
 import { activeProvider, providerFor } from "@/lib/payments/provider";
 import { randomToken } from "@/lib/auth/crypto";
@@ -420,7 +421,11 @@ export async function skipScheduledCharge(db: Executor, actor: Actor, chargeId: 
 
 /* ── Payment links for open invoices ── */
 
-export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: string, baseUrl: string) {
+/**
+ * Emails the family a checkout link for what's left on an invoice. `note` is an optional personal message from staff,
+ * shown first (e.g. "We've added extra discounts to your booking"). A booking whose spots are still on hold says so.
+ */
+export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: string, baseUrl: string, opts: { note?: string | null } = {}) {
   const [inv] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!inv || inv.status !== "open") throw new OpsError("invalid", "Payment links can only be sent for unpaid invoices.");
   // Their Yalla Wallet pays first; the link is only for what's left.
@@ -434,6 +439,15 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
   // Itemized, with anything already taken from their wallet said up front (email and payment page).
   const { paymentRequestVars } = await import("./receipts");
   const summary = await paymentRequestVars(db, invoiceId);
+  // A booking that isn't paid yet: its spots are being held, so the email reads as "ready to check out", not a bill.
+  const [held] = inv.bookingId
+    ? await db
+        .select({ until: bookings.holdExpiresAt })
+        .from(bookings)
+        .where(and(eq(bookings.id, inv.bookingId), inArray(bookings.status, ["held", "pending_payment"])))
+    : [];
+  const holdUntil = held?.until && held.until > new Date() ? held.until : null;
+  const note = opts.note?.trim().slice(0, 1000) ?? "";
   const idem = `invoice-link:${inv.id}:${t.balance}:${new Date().toISOString().slice(0, 10)}`;
   const [existing] = await db.select().from(payments).where(eq(payments.idempotencyKey, idem));
   let url: string;
@@ -472,7 +486,17 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
   await notifyFamily(db, {
     key: "payment_request",
     familyId: inv.familyId,
-    vars: { invoice_number: inv.number, amount: usd(t.balance), line_items: inv.description ?? "", payment_link: url, service: summary.service, payment_summary: summary.payment_summary },
+    vars: {
+      invoice_number: inv.number,
+      amount: usd(t.balance),
+      line_items: inv.description ?? "",
+      payment_link: url,
+      service: summary.service,
+      payment_summary: summary.payment_summary,
+      note: note ? `${note}\n\n` : "",
+      hold_note: holdUntil ? ` Your spots are saved until ${fmtDateTime(holdUntil)}.` : "",
+      request_subject: holdUntil ? `Your Yalla booking is ready to check out (invoice ${inv.number})` : `Payment for invoice ${inv.number}`,
+    },
     related: { type: "invoice", id: inv.id },
     createdBy: actor.name,
   });

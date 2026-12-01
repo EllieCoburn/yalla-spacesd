@@ -75,7 +75,13 @@ export const voidAction = adminAction("billing.manage", async ({ db, actor, str 
 });
 
 export const paymentLinkAction = adminAction("billing.manage", async ({ db, actor, str }) => {
-  const res = await sendInvoicePaymentLink(db, actor, str("invoiceId"), await baseUrl());
+  // From a booking page the form sends the booking: use its open invoice (created now if checkout never made one).
+  let invoiceId = str("invoiceId");
+  if (!invoiceId && str("bookingId")) {
+    const { openInvoiceForBooking } = await import("@/lib/ops/bookings");
+    invoiceId = await openInvoiceForBooking(db, actor, str("bookingId"));
+  }
+  const res = await sendInvoicePaymentLink(db, actor, invoiceId, await baseUrl(), { note: str("note") });
   const wallet = res.walletCents ? `$${(res.walletCents / 100).toFixed(2)} was paid from their Yalla Wallet first. ` : "";
   if (res.paidInFull) return { message: `${wallet}Nothing is left to pay, so no payment link was sent.`, data: res };
   return { message: `${wallet}${res.provider === "test" ? "Payment request for the rest captured (test mode — nothing was emailed). The family’s link uses the test checkout." : "Payment request sent for what’s left."}`, data: res };
