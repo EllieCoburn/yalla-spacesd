@@ -136,6 +136,7 @@ export function CalendarView({ initialDate }: { initialDate?: string }) {
         </>
       )}
       <p className="text-[0.75rem] text-ink-soft">Drag a planned transaction to another day to move it. Recurring payments move just that occurrence.</p>
+      {mode === "month" ? <MonthBreakdown month={focus.slice(0, 7)} /> : null}
     </div>
   );
 }
@@ -204,27 +205,7 @@ function DayPanel({ date, day, entries, onOpen, today, onClose }: { date: string
         <p className="px-5 pt-3 text-[0.8rem] text-ink-soft">Past day: showing what was recorded as received or paid.</p>
       ) : null}
       {entries.length ? (
-        <ul className="divide-y divide-ink/6">
-          {entries.map((e, k) => (
-            <li key={`${e.itemId}:${k}`}>
-              <button type="button" onClick={() => onOpen(e)} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-left text-[0.85rem] hover:bg-mist/30">
-                <EntityDot color={L.entity(e.entityId)?.color} />
-                <span className="min-w-0 flex-1">
-                  {e.description}{" "}
-                  <span className="ml-1 inline-flex gap-1 align-middle">
-                    {e.status === "actual" ? <Tag tone="ok">Actual</Tag> : null}
-                    {e.transfer ? <Tag tone="transfer">Transfer</Tag> : null}
-                    {e.overdue ? <Tag tone="warn">Past due</Tag> : null}
-                    {e.certainty === "uncertain" && e.status === "planned" ? <Tag tone="warn">Uncertain</Tag> : null}
-                    {e.virtual ? <Tag>Recurring</Tag> : null}
-                  </span>
-                </span>
-                <span className="text-[0.75rem] text-ink-soft">{L.category(e.categoryId)?.name}</span>
-                <span className={`w-28 text-right tabular-nums ${amountClass(e.cents, e.transfer)}`}>{money(e.cents)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <GroupedEntries entries={entries} onOpen={onOpen} />
       ) : (
         <p className="px-5 py-4 text-[0.85rem] text-ink-soft">Nothing scheduled.</p>
       )}
@@ -260,3 +241,185 @@ function Legend() {
   );
 }
 
+
+/* ───────── Grouping: money in / money out → entity → category ───────── */
+
+type Group = { key: string; label: string; total: number; entries: Entry[] };
+type Side = { entities: { id: string; name: string; color?: string; total: number; cats: Group[] }[]; total: number };
+
+/** Split entries into money in, money out and transfers; each by entity, then category, with subtotals. */
+function useGrouped(entries: Entry[]) {
+  const { data } = useFin();
+  const L = useLookups();
+  return useMemo(() => {
+    const side = (pick: (e: Entry) => boolean): Side => {
+      const list = entries.filter(pick);
+      const entities = data.entities
+        .map((ent) => {
+          const mine = list.filter((e) => e.entityId === ent.id);
+          const cats = new Map<string, Group>();
+          for (const e of mine) {
+            const key = e.categoryId ?? "none";
+            const g = cats.get(key) ?? { key, label: L.category(e.categoryId)?.name ?? "Uncategorized", total: 0, entries: [] };
+            g.total += Math.abs(e.cents);
+            g.entries.push(e);
+            cats.set(key, g);
+          }
+          return { id: ent.id, name: ent.name, color: ent.color, total: mine.reduce((s, e) => s + Math.abs(e.cents), 0), cats: [...cats.values()].sort((a, b) => b.total - a.total) };
+        })
+        .filter((x) => x.total > 0);
+      return { entities, total: entities.reduce((s, x) => s + x.total, 0) };
+    };
+    return {
+      in: side((e) => !e.transfer && e.cents > 0),
+      out: side((e) => !e.transfer && e.cents < 0),
+      transfers: entries.filter((e) => e.transfer),
+    };
+  }, [entries, data.entities, data.categories]);
+}
+
+function GroupedEntries({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entry) => void }) {
+  const g = useGrouped(entries);
+  const L = useLookups();
+  return (
+    <div className="grid gap-px bg-ink/6 lg:grid-cols-2">
+      {(
+        [
+          ["Money in", g.in, "in"],
+          ["Money out", g.out, "out"],
+        ] as const
+      ).map(([title, side, dir]) => (
+        <div key={title} className="bg-[#fffefb]">
+          <div className={`flex items-center justify-between px-5 py-2 text-[0.78rem] font-semibold tracking-[0.04em] uppercase ${dir === "in" ? "bg-[#e6f0ea]/60 text-[#2c6447]" : "bg-[#f6e3e5]/60 text-[#8a2333]"}`}>
+            <span>{title}</span>
+            <span className="tabular-nums">{dir === "in" ? "+" : "−"}{money(side.total)}</span>
+          </div>
+          {side.entities.length ? (
+            side.entities.map((ent) => (
+              <div key={ent.id} className="border-t border-ink/6">
+                <div className="flex items-center justify-between px-5 pt-2 pb-1 text-[0.82rem] font-semibold text-ink">
+                  <span className="flex items-center gap-2">
+                    <EntityDot color={ent.color} /> {ent.name}
+                  </span>
+                  <span className="tabular-nums">{money(ent.total)}</span>
+                </div>
+                {ent.cats.map((c) => (
+                  <CategoryGroup key={c.key} group={c} dir={dir} onOpen={onOpen} />
+                ))}
+              </div>
+            ))
+          ) : (
+            <p className="px-5 py-3 text-[0.82rem] text-ink-soft">Nothing.</p>
+          )}
+        </div>
+      ))}
+      {g.transfers.length ? (
+        <div className="bg-[#fffefb] lg:col-span-2">
+          <div className="bg-[#e9e9fb]/60 px-5 py-2 text-[0.78rem] font-semibold tracking-[0.04em] text-[#3d40b8] uppercase">Transfers between accounts</div>
+          {g.transfers.map((e, k) => (
+            <button key={`${e.itemId}:${k}`} type="button" onClick={() => onOpen(e)} className="flex w-full items-center gap-3 px-5 py-1.5 text-left text-[0.82rem] hover:bg-mist/30">
+              <EntityDot color={L.entity(e.entityId)?.color} />
+              <span className="flex-1">{e.description}</span>
+              <span className="tabular-nums text-[#3d40b8]">{money(e.cents)}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CategoryGroup({ group, dir, onOpen }: { group: Group; dir: "in" | "out"; onOpen: (e: Entry) => void }) {
+  const [open, setOpen] = useState(group.entries.length <= 4);
+  return (
+    <div className="pb-1">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center justify-between px-5 py-1 pl-9 text-left text-[0.8rem] text-ink-soft hover:bg-mist/30">
+        <span>
+          {open ? "▾" : "▸"} {group.label} <span className="text-ink/40">· {group.entries.length}</span>
+        </span>
+        <span className={`tabular-nums font-medium ${dir === "in" ? "text-[#2c6447]" : "text-[#8a2333]"}`}>{money(group.total)}</span>
+      </button>
+      {open ? (
+        <ul>
+          {group.entries
+            .slice()
+            .sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))
+            .map((e, k) => (
+              <li key={`${e.itemId}:${k}`}>
+                <button type="button" onClick={() => onOpen(e)} className="flex w-full items-center gap-2 py-1 pr-5 pl-14 text-left text-[0.8rem] hover:bg-mist/30">
+                  <span className="min-w-0 flex-1 truncate">
+                    {e.description}
+                    {e.status === "actual" ? <Tag tone="ok">Actual</Tag> : null}
+                    {e.overdue ? <Tag tone="warn">Past due</Tag> : null}
+                    {e.certainty === "uncertain" && e.status === "planned" ? <Tag tone="warn">Uncertain</Tag> : null}
+                  </span>
+                  <span className="tabular-nums text-ink">{money(Math.abs(e.cents))}</span>
+                </button>
+              </li>
+            ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+/** The month at a glance: for each entity, money in and out by category, and net. */
+function MonthBreakdown({ month }: { month: string }) {
+  const { fc, data } = useFin();
+  const entries = useMemo(() => fc.days.filter((d) => d.date.startsWith(month)).flatMap((d) => d.entries), [fc.days, month]);
+  const g = useGrouped(entries);
+  const ids = [...new Set([...g.in.entities.map((e) => e.id), ...g.out.entities.map((e) => e.id)])];
+  const ents = data.entities.filter((e) => ids.includes(e.id));
+  if (!ents.length) return null;
+  return (
+    <section className="rounded-xl border border-ink/10 bg-[#fffefb]">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink/8 px-5 py-3.5">
+        <h3 className="text-[0.95rem] font-semibold text-ink">{fmtDay(`${month}-01`, "month")} at a glance</h3>
+        <p className="text-[0.75rem] text-ink-soft tabular-nums">
+          In <span className="text-[#2c6447]">{money(g.in.total, true)}</span> · Out <span className="text-[#8a2333]">{money(g.out.total, true)}</span> · Net{" "}
+          <span className={g.in.total - g.out.total < 0 ? "text-[#8a2333]" : "text-[#2c6447]"}>{money(g.in.total - g.out.total, true)}</span>
+          {fc.from > `${month}-01` ? ` (from ${fmtDay(fc.from, "day")})` : ""}
+        </p>
+      </div>
+      <div className={`grid gap-px bg-ink/6 ${ents.length === 3 ? "lg:grid-cols-3" : ents.length === 2 ? "lg:grid-cols-2" : ""}`}>
+        {ents.map((ent) => {
+          const inn = g.in.entities.find((x) => x.id === ent.id);
+          const out = g.out.entities.find((x) => x.id === ent.id);
+          const net = (inn?.total ?? 0) - (out?.total ?? 0);
+          return (
+            <div key={ent.id} className="bg-[#fffefb] px-5 py-3">
+              <p className="flex items-center justify-between text-[0.88rem] font-semibold text-ink">
+                <span className="flex items-center gap-2">
+                  <EntityDot color={ent.color} /> {ent.name}
+                </span>
+                <span className={`tabular-nums ${net < 0 ? "text-[#8a2333]" : "text-[#2c6447]"}`}>{money(net, true)}</span>
+              </p>
+              {(
+                [
+                  ["Money in", inn, "text-[#2c6447]"],
+                  ["Money out", out, "text-[#8a2333]"],
+                ] as const
+              ).map(([title, side, cls]) => (
+                <div key={title} className="mt-2">
+                  <p className={`flex justify-between text-[0.72rem] font-semibold tracking-[0.04em] uppercase ${cls}`}>
+                    <span>{title}</span>
+                    <span className="tabular-nums">{money(side?.total ?? 0, true)}</span>
+                  </p>
+                  <ul className="mt-0.5 space-y-0.5 text-[0.8rem]">
+                    {(side?.cats ?? []).map((c) => (
+                      <li key={c.key} className="flex justify-between gap-2">
+                        <span className="text-ink-soft">{c.label}</span>
+                        <span className="tabular-nums">{money(c.total, true)}</span>
+                      </li>
+                    ))}
+                    {!side ? <li className="text-ink-soft">—</li> : null}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
