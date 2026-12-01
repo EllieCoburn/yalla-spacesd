@@ -1,3 +1,5 @@
+import { SentEmail } from "@/components/admin/SentEmail";
+import { sentEmailHtml } from "@/lib/admin/message-email";
 import Link from "next/link";
 import { and, desc, eq, gte, ilike, lte, or } from "drizzle-orm";
 import { ManualMessage } from "@/components/admin/billing/ManualMessage";
@@ -152,7 +154,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
         </FilterField>
       </FilterBar>
       <div className={`grid gap-6 ${selected ? "xl:grid-cols-[1.3fr_1fr]" : ""}`}>
-        <Card padded={false}>
+        <Card padded={false} className="min-w-0 overflow-x-auto">
           {rows.length === 0 ? (
             <div className="p-5">
               <Empty title="No messages match" />
@@ -179,7 +181,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
           )}
         </Card>
         {selected ? (
-          <Card title="Message" actions={<Link href={qs({})} className="text-ink-soft hover:text-ink">Close</Link>}>
+          <Card className="min-w-0" title="Message" actions={<Link href={qs({})} className="text-ink-soft hover:text-ink">Close</Link>}>
             <dl className="space-y-1.5 text-[0.84rem]">
               <div className="flex gap-2">
                 <dt className="w-20 text-ink-soft">To</dt>
@@ -210,10 +212,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
                 </div>
               ) : null}
             </dl>
-            <div className="mt-4 rounded-lg border border-ink/10 bg-white">
-              <p className="border-b border-ink/8 px-4 py-2.5 text-[0.9rem] font-medium">{hideMoney(selected.m.subject)}</p>
-              <pre className="px-4 py-3 font-sans text-[0.85rem] leading-relaxed whitespace-pre-wrap">{hideMoney(selected.m.body)}</pre>
-            </div>
+            <SentEmail id={selected.m.id} title={selected.m.subject} html={sentEmailHtml(selected.m, { seeMoney })} />
           </Card>
         ) : null}
       </div>
