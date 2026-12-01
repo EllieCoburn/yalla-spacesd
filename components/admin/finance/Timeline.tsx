@@ -14,12 +14,14 @@ export function Timeline({ initialFilter }: { initialFilter?: string }) {
   const [dir, setDir] = useState<"" | "in" | "out" | "transfer">("");
   const [cat, setCat] = useState("");
   const [q, setQ] = useState("");
+  // Long lists show in pages so nothing is silently cut off.
+  const [limit, setLimit] = useState(300);
   const [editing, setEditing] = useState<{ id: string; field: "amount" | "date" } | null>(null);
   const [val, setVal] = useState<{ cents: number | null; date: string | null }>({ cents: null, date: null });
   const [quick, setQuick] = useState({ description: "", cents: null as number | null, date: data.today as string | null, direction: "out" as "in" | "out", accountId: data.accounts[0]?.id ?? "" });
 
   const inScope = (i: FinItem) => scope.kind === "all" || (scope.kind === "entity" ? i.entityId === scope.entityId || data.accounts.find((a) => a.id === i.toAccountId)?.entityId === scope.entityId : i.accountId === scope.accountId || i.toAccountId === scope.accountId);
-  const rows = useMemo(() => {
+  const allRows = useMemo(() => {
     const t = data.today;
     const needle = q.trim().toLowerCase();
     return fc.items
@@ -36,11 +38,11 @@ export function Timeline({ initialFilter }: { initialFilter?: string }) {
       .filter((i) => !dir || i.direction === dir)
       .filter((i) => !cat || i.categoryId === cat)
       .filter((i) => !needle || i.description.toLowerCase().includes(needle) || (i.notes ?? "").toLowerCase().includes(needle) || String(i.amountCents / 100).includes(needle))
-      .sort((a, b) => ((a.status === "actual" ? a.actualDate : a.date) ?? "9999").localeCompare((b.status === "actual" ? b.actualDate : b.date) ?? "9999") || b.amountCents - a.amountCents)
-      .slice(0, 400);
+      .sort((a, b) => ((a.status === "actual" ? a.actualDate : a.date) ?? "9999").localeCompare((b.status === "actual" ? b.actualDate : b.date) ?? "9999") || b.amountCents - a.amountCents);
   }, [fc.items, filter, dir, cat, q, scope, data.today, horizon]);
+  const rows = allRows.slice(0, limit);
 
-  const total = rows.reduce((s, i) => s + (i.direction === "in" ? 1 : i.direction === "out" ? -1 : 0) * (i.status === "actual" ? (i.actualCents ?? i.amountCents) : i.amountCents), 0);
+  const total = allRows.reduce((s, i) => s + (i.direction === "in" ? 1 : i.direction === "out" ? -1 : 0) * (i.status === "actual" ? (i.actualCents ?? i.amountCents) : i.amountCents), 0);
 
   async function saveInline(i: FinItem) {
     if (!editing) return;
@@ -122,7 +124,7 @@ export function Timeline({ initialFilter }: { initialFilter?: string }) {
         </select>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search transactions" className="h-8 w-44 rounded-lg border border-ink/15 bg-white px-2.5 text-[0.8rem]" />
         <span className="ml-auto text-[0.78rem] text-ink-soft tabular-nums">
-          {rows.length} shown · net <span className={amountClass(total)}>{money(total)}</span>
+          {allRows.length > rows.length ? `${rows.length} of ${allRows.length}` : allRows.length} shown · net <span className={amountClass(total)}>{money(total)}</span>
         </span>
       </div>
 
@@ -209,6 +211,15 @@ export function Timeline({ initialFilter }: { initialFilter?: string }) {
           </tbody>
         </table>
       </div>
+      {allRows.length > rows.length ? (
+        <div className="flex flex-wrap items-center justify-center gap-2 text-[0.8rem] text-ink-soft">
+          Showing {rows.length} of {allRows.length}.
+          <SmallButton onClick={() => setLimit(limit + 300)}>Show more</SmallButton>
+          <SmallButton tone="ghost" onClick={() => setLimit(allRows.length)}>
+            Show all
+          </SmallButton>
+        </div>
+      ) : null}
       {filter === "unscheduled" ? <UnsplitLines /> : null}
       {editing ? (
         <p className="text-[0.75rem] text-ink-soft">
