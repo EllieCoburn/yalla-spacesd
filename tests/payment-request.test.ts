@@ -1,4 +1,4 @@
-/** Staff sending a payment link for a booking that's still on hold: a personal note, "ready to check out", and the hold time. */
+/** Staff sending a payment link for a booking that's still on hold: a personal note, "Looks like we almost made plans!", and the hold time. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import * as s from "@/lib/db/schema";
@@ -24,13 +24,13 @@ async function heldCamp() {
 }
 
 describe("Payment request for a booking on hold", () => {
-  it("leads with the staff note, says the spots are saved, and reads as ready to check out", async () => {
+  it("leads with the staff note, says the spots are saved, and reads as an invitation, not a bill", async () => {
     const { f, hold } = await heldCamp();
     const invoiceId = await openInvoiceForBooking(db(), owner, hold.booking.id);
     await db().insert(invoiceLines).values({ invoiceId, kind: "discount", description: "Yalla family discount (25%)", unitCents: -4000, amountCents: -4000 });
     await sendInvoicePaymentLink(db(), owner, invoiceId, "http://test", { note: "We’ve added some extra discounts to your Camp Yalla booking." });
     const [msg] = await db().select().from(s.messages).where(and(eq(s.messages.templateKey, "payment_request"), eq(s.messages.familyId, f.family.id)));
-    expect(msg.subject).toMatch(/^Your Yalla booking is ready to check out \(invoice INV-/);
+    expect(msg.subject).toBe("Looks like we almost made plans!");
     expect(msg.body).toMatch(/^Hi \w+,\n\nWe’ve added some extra discounts to your Camp Yalla booking\.\n\nHere’s invoice INV-/);
     expect(msg.body).toContain("Your spots are saved until");
     // Two days, not four sessions; and more than a sibling discount, so "discounts applied".

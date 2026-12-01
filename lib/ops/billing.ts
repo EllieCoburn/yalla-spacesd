@@ -439,7 +439,7 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
   // Itemized, with anything already taken from their wallet said up front (email and payment page).
   const { paymentRequestVars } = await import("./receipts");
   const summary = await paymentRequestVars(db, invoiceId);
-  // A booking that isn't paid yet: its spots are being held, so the email reads as "ready to check out", not a bill.
+  // A booking that isn't paid yet: its spots are being held, so the email reads as an invitation to finish booking, not a bill.
   const [held] = inv.bookingId
     ? await db
         .select({ until: bookings.holdExpiresAt })
@@ -495,7 +495,7 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
       payment_summary: summary.payment_summary,
       note: note ? `${note}\n\n` : "",
       hold_note: holdUntil ? ` Your spots are saved until ${fmtDateTime(holdUntil)}.` : "",
-      request_subject: holdUntil ? `Your Yalla booking is ready to check out (invoice ${inv.number})` : `Payment for invoice ${inv.number}`,
+      request_subject: holdUntil ? "Looks like we almost made plans!" : `Payment for invoice ${inv.number}`,
     },
     related: { type: "invoice", id: inv.id },
     createdBy: actor.name,

@@ -662,7 +662,7 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   reason: "Card declined",
   hold_until: "Mon 2 Nov 2026, 9:30am",
   payment_link: "https://example.com/pay/sample",
-  request_subject: "Your Yalla booking is ready to check out (invoice INV-1001-AB)",
+  request_subject: "Looks like we almost made plans!",
   note: "We’ve added some extra discounts to your Camp Yalla booking. Everything is below, ready whenever you are.\n\n",
   hold_note: " Your spots are saved until Thu 3 Dec 2026, 1:06pm.",
   payment_summary:
