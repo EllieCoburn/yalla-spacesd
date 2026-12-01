@@ -84,6 +84,8 @@ export type FinItem = {
   notes: string | null;
   /** True for a recurring occurrence worked out from its series (not stored until edited). */
   virtual?: boolean;
+  /** Cut back or dropped because its loan is paid off by then (forecast only; the saved item is unchanged). */
+  capped?: boolean;
 };
 export type FinLoan = {
   id: string;

@@ -536,7 +536,6 @@ function LoanCard({ loan, onEdit }: { loan: FinLoan; onEdit: () => void }) {
           </div>
         </dl>
       </div>
-      {p.overScheduledCents > 0 ? <p className="mt-2 text-[0.78rem] text-[#8a5212]">Scheduled repayments exceed the balance by {money(p.overScheduledCents)}; they’d stop once it’s paid off.</p> : null}
 
       {upcoming.length ? (
         <div className="mt-3 overflow-x-auto">

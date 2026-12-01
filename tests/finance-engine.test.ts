@@ -292,3 +292,29 @@ describe("Closing the gap", () => {
     expect(monthlyNeed([day("2026-12-01", 5000)], "2026-12-01").perMonthCents).toBe(0);
   });
 });
+
+describe("Loan payoff", () => {
+  it("stops counting repayments once the balance is cleared", async () => {
+    const { capLoanRepayments } = await import("@/lib/finance/engine");
+    const loan = { id: "L", entityId: "yalla", name: "Loan", lender: null, balanceCents: 100000, balanceAsOf: "2026-12-01", rateBps: null, paymentCents: null, seriesId: null, payoffDate: null, notes: null };
+    const line = { id: "R", entityId: "yalla", accountId: "y", categoryId: null, name: "Loan repayment", direction: "out" as const, month: "2026-12-01", budgetCents: 0, forecastCents: 0, source: "manual", verified: true, estimate: false, notes: null, loanId: "L" };
+    const rep = (date: string, cents: number) => item({ accountId: "y", direction: "out", amountCents: cents, date, budgetLineId: "R" });
+    const d = data({ accounts: [acct("y", "yalla", 500000)], lines: [line], loans: [loan], items: [rep("2026-12-05", 60000), rep("2026-12-12", 60000), rep("2026-12-19", 60000)] });
+    const capped = capLoanRepayments(d, d.items);
+    expect(capped.map((i) => [i.amountCents, i.status])).toEqual([[60000, "planned"], [40000, "planned"], [60000, "cancelled"]]);
+    const f = forecast(d, { kind: "all" }, { to: "2026-12-31" });
+    expect(f.metrics.outflowCents).toBe(100000);
+    expect(d.items[2].status).toBe("planned"); // the saved data isn't changed
+  });
+});
+
+describe("Loan final date", () => {
+  it("never counts a repayment after the loan's final repayment date", async () => {
+    const { capLoanRepayments } = await import("@/lib/finance/engine");
+    const loan = { id: "L", entityId: "yalla", name: "Loan", lender: null, balanceCents: 1000000, balanceAsOf: "2026-12-01", rateBps: null, paymentCents: null, seriesId: null, payoffDate: "2026-12-15", notes: null };
+    const line = { id: "R", entityId: "yalla", accountId: "y", categoryId: null, name: "Loan repayment", direction: "out" as const, month: "2026-12-01", budgetCents: 0, forecastCents: 0, source: "manual", verified: true, estimate: false, notes: null, loanId: "L" };
+    const rep = (date: string) => item({ accountId: "y", direction: "out", amountCents: 50000, date, budgetLineId: "R" });
+    const d = data({ lines: [line], loans: [loan], items: [rep("2026-12-10"), rep("2026-12-20")] });
+    expect(capLoanRepayments(d, d.items).map((i) => i.status)).toEqual(["planned", "cancelled"]);
+  });
+});

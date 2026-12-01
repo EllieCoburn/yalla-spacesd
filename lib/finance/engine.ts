@@ -364,7 +364,7 @@ export function forecast(data: FinData, scope: Scope, opts: { from?: string; to:
   const from = opts.from ?? data.today;
   const starts = data.accounts.map((a) => a.anchor?.localDate ?? data.today);
   const earliest = [from, ...starts].sort()[0];
-  const items = expandItems(data, earliest, opts.to);
+  const items = capLoanRepayments(data, expandItems(data, earliest, opts.to));
   const all = ledgers(data, items, opts.to);
   const scoped = accountsIn(data, scope).map((a) => all.get(a.id)!).filter(Boolean);
   const days = combine(scoped, from, opts.to);
@@ -415,7 +415,8 @@ export function monthlyRows(data: FinData, months: string[]): Map<string, MonthR
   const out = new Map<string, MonthRow[]>(months.map((m) => [m, []]));
   const first = `${months[0]}-01`;
   const last = lastOfMonth(`${months[months.length - 1]}-01`);
-  const items = expandItems(data, first, last);
+  const anchors = data.loans.map((l) => l.balanceAsOf).filter((d): d is string => !!d && d < first);
+  const items = capLoanRepayments(data, expandItems(data, [first, ...anchors].sort()[0], last));
   for (const l of data.lines) {
     const m = monthKey(l.month);
     if (!out.has(m)) continue;
@@ -428,7 +429,8 @@ export function monthlyRows(data: FinData, months: string[]): Map<string, MonthR
       direction: l.direction,
       categoryId: l.categoryId,
       budget: l.optional ? st.scheduledCents : l.budgetCents,
-      forecast: l.optional ? st.scheduledCents : Math.max(l.forecastCents, st.scheduledCents),
+      // Possible costs, and loan repayments (which stop at payoff), count only what's actually scheduled.
+      forecast: l.optional || l.loanId ? st.scheduledCents : Math.max(l.forecastCents, st.scheduledCents),
       actual: st.actualCents,
       source: "line",
       possible: l.optional ? st.possibleCents : 0,
@@ -658,6 +660,46 @@ export function monthTotals(days: Day[]) {
     r.closing = d.closing;
     r.low = Math.min(r.low, d.closing);
     out.set(m, r);
+  }
+  return out;
+}
+
+/* ───────── Loans stop being repaid once they're paid off ───────── */
+
+/**
+ * Scheduled repayments linked to a loan stop at payoff: counted from the loan's last entered balance, the repayment
+ * that clears it is cut to what's left and later ones are dropped (marked `capped`), as is anything scheduled after
+ * the loan's final repayment date. Recorded (actual) repayments are
+ * never changed. Returns a new array; the input isn't modified.
+ */
+export function capLoanRepayments(data: Pick<FinData, "loans" | "lines" | "series">, items: FinItem[]): FinItem[] {
+  const out = items.slice();
+  for (const loan of data.loans) {
+    if (loan.balanceCents == null || !loan.balanceAsOf) continue;
+    const lineIds = new Set(data.lines.filter((l) => l.loanId === loan.id).map((l) => l.id));
+    const seriesIds = new Set(data.series.filter((s) => s.loanId === loan.id).map((s) => s.id));
+    if (!lineIds.size && !seriesIds.size) continue;
+    const idx = out
+      .map((i, k) => ({ i, k }))
+      .filter(({ i }) => i.direction === "out" && i.status !== "cancelled" && ((i.budgetLineId && lineIds.has(i.budgetLineId)) || (i.seriesId && seriesIds.has(i.seriesId))))
+      .map(({ i, k }) => ({ i, k, date: (i.status === "actual" ? (i.actualDate ?? i.date) : i.date) ?? "" }))
+      .filter((x) => x.date && x.date > loan.balanceAsOf!)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.k - b.k);
+    let left = loan.balanceCents;
+    for (const { i, k } of idx) {
+      const cents = i.status === "actual" ? (i.actualCents ?? i.amountCents) : i.amountCents;
+      if (i.status === "actual") {
+        left -= cents;
+        continue;
+      }
+      // Nothing is owed after the balance is cleared or after the loan's final repayment date.
+      const pastFinal = !!loan.payoffDate && (i.date ?? "") > loan.payoffDate;
+      if (left <= 0 || pastFinal) out[k] = { ...i, status: "cancelled", capped: true };
+      else if (cents > left) {
+        out[k] = { ...i, amountCents: left, capped: true };
+        left = 0;
+      } else left -= cents;
+    }
   }
   return out;
 }
