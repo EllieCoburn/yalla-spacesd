@@ -281,3 +281,14 @@ describe("Possible costs", () => {
     expect(forecast(dated, { kind: "all" }, { to: "2026-12-31" }).metrics.outflowCents).toBe(20000);
   });
 });
+
+describe("Closing the gap", () => {
+  it("finds the smallest fixed monthly top-up that keeps every day at or above zero", async () => {
+    const { monthlyNeed } = await import("@/lib/finance/engine");
+    const day = (date: string, closing: number) => ({ date, opening: 0, inflow: 0, outflow: 0, closing, intradayLow: closing, entries: [] });
+    // −$300 in Dec needs $300 (1 month); −$1,000 by Feb needs $1,000/3 → $333.34 (3 months). The larger wins.
+    const days = [day("2026-12-01", 0), day("2026-12-20", -30000), day("2027-01-15", -50000), day("2027-02-10", -100000), day("2027-02-28", -90000)];
+    expect(monthlyNeed(days, "2026-12-01")).toEqual({ perMonthCents: 33334, months: 3, totalCents: 100002 });
+    expect(monthlyNeed([day("2026-12-01", 5000)], "2026-12-01").perMonthCents).toBe(0);
+  });
+});

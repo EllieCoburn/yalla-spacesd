@@ -623,3 +623,41 @@ export function loanProgress(loan: FinData["loans"][number], data: Pick<FinData,
     repayments: after.map((r) => ({ ...r, done: r.date <= data.today })),
   };
 }
+
+/* ───────── What it takes to close the gap ───────── */
+
+/**
+ * The smallest fixed extra amount, arriving at the start of each month from `from` on (the first one on `from`),
+ * that keeps every day's closing balance at or above zero. Early shortfalls count against fewer months, so a deficit
+ * that's deep early costs more per month than the same deficit late.
+ */
+export function monthlyNeed(days: Day[], from: string): { perMonthCents: number; months: number; totalCents: number } {
+  let need = 0;
+  let k = 0;
+  let cur = "";
+  for (const d of days) {
+    if (d.date < from) continue;
+    const m = monthKey(d.date);
+    if (m !== cur) {
+      cur = m;
+      k++;
+    }
+    if (d.closing < 0) need = Math.max(need, Math.ceil(-d.closing / k));
+  }
+  return { perMonthCents: need, months: k, totalCents: need * k };
+}
+
+/** Money in, out and net per month (transfers inside the scope net out), with each month's closing balance. */
+export function monthTotals(days: Day[]) {
+  const out = new Map<string, { inflow: number; outflow: number; closing: number; low: number }>();
+  for (const d of days) {
+    const m = monthKey(d.date);
+    const r = out.get(m) ?? { inflow: 0, outflow: 0, closing: d.closing, low: d.closing };
+    r.inflow += d.inflow;
+    r.outflow += d.outflow;
+    r.closing = d.closing;
+    r.low = Math.min(r.low, d.closing);
+    out.set(m, r);
+  }
+  return out;
+}

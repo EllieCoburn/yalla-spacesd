@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { addDays, daysBetween, fmtDay, lastOfMonth, monthKey } from "@/lib/finance/dates";
-import { flows, lineStatus } from "@/lib/finance/engine";
+import { flows, forecast, lineStatus, monthlyNeed, monthTotals } from "@/lib/finance/engine";
 import { BalanceChart } from "./BalanceChart";
 import { amountClass, DateInput, EntityDot, money, SmallButton, Tag, useFin, useLookups } from "./kit";
 
@@ -155,12 +155,14 @@ export function Overview() {
         />
         <Kpi label="Lowest balance" value={money(m.lowest.cents, true)} tone={m.lowest.cents < 0 ? "bad" : m.lowest.cents < reserve ? "warn" : undefined} sub={`${fmtDay(m.lowest.date)}`} onClick={() => go("calendar", { date: m.lowest.date })} />
         <Kpi
-          label="Funding needed"
-          value={money(Math.max(m.fundingNeededCents, fc.fundingNeededByAccountCents), true)}
-          tone={m.fundingNeededCents || fc.fundingNeededByAccountCents ? "bad" : "good"}
+          label={scope.kind === "all" ? "Funding needed (pooled)" : "Funding needed"}
+          value={money(m.fundingNeededCents, true)}
+          tone={m.fundingNeededCents ? "bad" : "good"}
           sub={
-            fc.fundingNeededByAccountCents > m.fundingNeededCents ? (
-              <>Per account (cash doesn’t move between them by itself); combined: {money(m.fundingNeededCents, true)}</>
+            scope.kind === "all" && fc.perAccount.length > 1 ? (
+              <>
+                All accounts as one pot. Separately: {fc.perAccount.map((p) => `${L.entity(p.ledger.account.entityId)?.name ?? p.ledger.account.name} ${money(p.metrics.fundingNeededCents, true)}`).join(" · ")}
+              </>
             ) : reserve ? (
               <>To keep your reserve: {money(m.fundingToReserveCents, true)}</>
             ) : (
@@ -203,6 +205,8 @@ export function Overview() {
           </div>
         ))}
       </div>
+
+      {scope.kind === "all" ? <GapPlan /> : null}
 
       <section className="rounded-xl border border-ink/10 bg-[#fffefb] p-4 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -317,5 +321,110 @@ function Alert({ tone, children, action }: { tone: "bad" | "warn" | "info"; chil
       <div className="min-w-0 flex-1">{children}</div>
       {action}
     </div>
+  );
+}
+
+/** The pooled plan: what it takes to close the gap, and each month's in, out and net, pooled and by entity. */
+function GapPlan() {
+  const { data, fc, horizon } = useFin();
+  const t = data.today;
+  const plan = useMemo(() => {
+    const pooled = { name: "All (pooled)", color: "", need: monthlyNeed(fc.days, t), months: monthTotals(fc.days), funding: fc.metrics.fundingNeededCents };
+    const ents = data.entities.map((e) => {
+      const f = forecast(data, { kind: "entity", entityId: e.id }, { to: horizon });
+      return { name: e.name, color: e.color, need: monthlyNeed(f.days, t), months: monthTotals(f.days), funding: f.metrics.fundingNeededCents };
+    });
+    // Skip leading months with nothing in or out (e.g. the last day of a month).
+    const keys = [...pooled.months.keys()];
+    const first = keys.findIndex((k) => pooled.months.get(k)!.inflow || pooled.months.get(k)!.outflow);
+    return { pooled, ents, monthKeys: first > 0 ? keys.slice(first) : keys };
+  }, [data, fc, horizon, t]);
+  const { pooled, ents, monthKeys } = plan;
+  const net = (r?: { inflow: number; outflow: number }) => (r ? r.inflow - r.outflow : 0);
+  const cls = (c: number) => (c < 0 ? "text-[#8a2333]" : c > 0 ? "text-[#2c6447]" : "text-ink-soft");
+  return (
+    <section className="rounded-xl border border-ink/10 bg-[#fffefb]">
+      <div className="border-b border-ink/8 px-5 py-3.5">
+        <h2 className="text-[0.95rem] font-semibold text-ink">Closing the gap</h2>
+        <p className="text-[0.75rem] text-ink-soft">Everything pooled into one plan, and each entity on its own. “Extra each month” is the smallest fixed amount, added at the start of every month from now through {fmtDay(horizon, "day")}, that keeps the balance from ever going below zero.</p>
+      </div>
+      <div className="grid gap-px bg-ink/6 sm:grid-cols-4">
+        {[pooled, ...ents].map((x, k) => (
+          <div key={x.name} className={`bg-[#fffefb] px-5 py-3 ${k === 0 ? "sm:bg-[#f6e3e5]/30" : ""}`}>
+            <p className="flex items-center gap-1.5 text-[0.72rem] font-medium tracking-[0.04em] text-ink-soft uppercase">
+              {x.color ? <EntityDot color={x.color} /> : null}
+              {x.name}
+            </p>
+            <p className={`mt-1 font-serif leading-none tabular-nums ${k === 0 ? "text-[1.7rem]" : "text-[1.3rem]"} ${x.need.perMonthCents ? "text-[#8a2333]" : "text-[#2c6447]"}`}>
+              {x.need.perMonthCents ? `${money(x.need.perMonthCents, true)}/mo` : "On track"}
+            </p>
+            <p className="mt-1 text-[0.74rem] text-ink-soft">
+              {x.need.perMonthCents ? `extra each month · ${money(x.need.totalCents, true)} over ${x.need.months} months` : "no extra needed"}
+              <br />
+              Deepest shortfall: {money(x.funding, true)}
+            </p>
+          </div>
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[820px] text-[0.8rem] tabular-nums">
+          <thead>
+            <tr className="border-t border-b border-ink/8 text-[0.68rem] tracking-[0.04em] text-ink-soft uppercase">
+              <th className="px-5 py-2 text-left font-medium">Month</th>
+              <th className="px-3 py-2 text-right font-medium">In (pooled)</th>
+              <th className="px-3 py-2 text-right font-medium">Out (pooled)</th>
+              <th className="px-3 py-2 text-right font-medium">Net (pooled)</th>
+              <th className="px-3 py-2 text-right font-medium">Pooled balance at month end</th>
+              {ents.map((e) => (
+                <th key={e.name} className="px-3 py-2 text-right font-medium">
+                  <span className="inline-flex items-center gap-1">
+                    <EntityDot color={e.color} /> {e.name} net
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-ink/6">
+            {monthKeys.map((mk) => {
+              const r = pooled.months.get(mk)!;
+              return (
+                <tr key={mk}>
+                  <td className="px-5 py-1.5">{fmtDay(`${mk}-01`, "month")}</td>
+                  <td className="px-3 py-1.5 text-right text-[#2c6447]">{money(r.inflow, true)}</td>
+                  <td className="px-3 py-1.5 text-right text-[#8a2333]">{money(r.outflow, true)}</td>
+                  <td className={`px-3 py-1.5 text-right font-medium ${cls(net(r))}`}>{money(net(r), true)}</td>
+                  <td className={`px-3 py-1.5 text-right ${r.closing < 0 ? "text-[#8a2333]" : ""}`}>{money(r.closing, true)}</td>
+                  {ents.map((e) => (
+                    <td key={e.name} className={`px-3 py-1.5 text-right ${cls(net(e.months.get(mk)))}`}>
+                      {money(net(e.months.get(mk)), true)}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot className="border-t-2 border-ink/15 font-medium">
+            <tr>
+              <td className="px-5 py-1.5">Total</td>
+              <td className="px-3 py-1.5 text-right text-[#2c6447]">{money([...pooled.months.values()].reduce((a, r) => a + r.inflow, 0), true)}</td>
+              <td className="px-3 py-1.5 text-right text-[#8a2333]">{money([...pooled.months.values()].reduce((a, r) => a + r.outflow, 0), true)}</td>
+              <td className={`px-3 py-1.5 text-right ${cls([...pooled.months.values()].reduce((a, r) => a + net(r), 0))}`}>{money([...pooled.months.values()].reduce((a, r) => a + net(r), 0), true)}</td>
+              <td />
+              {ents.map((e) => {
+                const tot = [...e.months.values()].reduce((a, r) => a + net(r), 0);
+                return (
+                  <td key={e.name} className={`px-3 py-1.5 text-right ${cls(tot)}`}>
+                    {money(tot, true)}
+                  </td>
+                );
+              })}
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <p className="border-t border-ink/8 px-5 py-2 text-[0.74rem] text-ink-soft">
+        Starts from the balances you’ve entered ({data.accounts.filter((a) => !a.anchor).length ? `${data.accounts.filter((a) => !a.anchor).map((a) => a.name).join(", ")} not entered yet, so counted as $0` : "all entered"}). Undated and possible costs aren’t included.
+      </p>
+    </section>
   );
 }
