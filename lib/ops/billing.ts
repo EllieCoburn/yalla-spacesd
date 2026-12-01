@@ -14,7 +14,7 @@ import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
 import { autoApplyWallet, issueCredit, restoreWalletPayment } from "@/lib/playpass/wallet";
 import { recordWalletCredit } from "@/lib/playpass/credit-notice";
-import { bookings, credits, discounts, guardians, invoiceLines, invoices, payments, refunds, scheduledCharges } from "@/lib/db/schema";
+import { bookingItems, bookings, credits, discounts, guardians, invoiceLines, invoices, payments, refunds, scheduledCharges, sessions } from "@/lib/db/schema";
 import { fmtDateTime } from "@/lib/time";
 import { notifyFamily } from "@/lib/notify";
 import { activeProvider, providerFor } from "@/lib/payments/provider";
@@ -447,6 +447,18 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
         .where(and(eq(bookings.id, inv.bookingId), inArray(bookings.status, ["held", "pending_payment"])))
     : [];
   const holdUntil = held?.until && held.until > new Date() ? held.until : null;
+  // How many different days the booking covers ("your preferred day" or "days").
+  const heldDays = holdUntil
+    ? new Set(
+        (
+          await db
+            .select({ day: sessions.localDate })
+            .from(bookingItems)
+            .innerJoin(sessions, eq(sessions.id, bookingItems.sessionId))
+            .where(eq(bookingItems.bookingId, inv.bookingId!))
+        ).map((r) => r.day),
+      ).size
+    : 0;
   const note = opts.note?.trim().slice(0, 1000) ?? "";
   const idem = `invoice-link:${inv.id}:${t.balance}:${new Date().toISOString().slice(0, 10)}`;
   const [existing] = await db.select().from(payments).where(eq(payments.idempotencyKey, idem));
@@ -496,6 +508,11 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
       note: note ? `${note}\n\n` : "",
       hold_note: holdUntil ? ` Your spots are saved until ${fmtDateTime(holdUntil)}.` : "",
       request_subject: holdUntil ? "Looks like we almost made plans!" : `Payment for invoice ${inv.number}`,
+      // A booking on hold reads as finishing the booking; an ordinary invoice as paying it.
+      pay_prompt: holdUntil
+        ? `Your Yalla adventure is almost booked! Complete your reservation before your preferred ${heldDays === 1 ? "day fills" : "days fill"} up.`
+        : `You can pay the ${usd(t.balance)} left securely here:`,
+      pay_button: holdUntil ? `[Complete My Booking](${url})` : url,
     },
     related: { type: "invoice", id: inv.id },
     createdBy: actor.name,

@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import * as s from "@/lib/db/schema";
 import { invoiceLines } from "@/lib/db/schema";
 import { sendInvoicePaymentLink } from "@/lib/ops/billing";
+import { emailHtml } from "@/lib/notify/html";
 import { checkoutLabel, createHold, openInvoiceForBooking } from "@/lib/ops/bookings";
 import { db, family, owner, program, reset, session } from "./helpers";
 
@@ -36,6 +37,22 @@ describe("Payment request for a booking on hold", () => {
     // Two days, not four sessions; and more than a sibling discount, so "discounts applied".
     expect(msg.body).toContain("Camp Yalla · 2 days · 2 children (Taia & Isa) · discounts applied");
     expect(msg.body).toContain("$$- Yalla family discount (25%) | −$40.00");
+    // Ends as finishing a booking, with a "Complete My Booking" button (not "Pay securely").
+    expect(msg.body).toMatch(/Your Yalla adventure is almost booked! Complete your reservation before your preferred days fill up\.\n\[Complete My Booking\]\(http:\/\/test\/pay\/test\/[^)]+\)\n\nThank you,/);
+    const html = emailHtml({ key: "payment_request", subject: msg.subject, body: msg.body, audience: "billing" });
+    expect(html).toContain(">Complete My Booking<");
+    expect(html).not.toContain("Pay securely");
+    expect(html).toMatch(/<p style="text-align:center;[^>]*>Your Yalla adventure is almost booked!/);
+  });
+
+  it("one day booked: \"your preferred day fills up\"", async () => {
+    const camp = await program({ kind: "camp", name: "Camp Yalla", priceCents: 16000 });
+    const d = await session(camp.id, { capacity: 8, priceCents: 16000 }, 5, "09:00", "15:00");
+    const f = await family("One");
+    const hold = await createHold(db(), owner, { familyId: f.family.id, items: [{ sessionId: d.id, childId: f.children[0].id }], source: "public", acknowledgePaperwork: true });
+    await sendInvoicePaymentLink(db(), owner, await openInvoiceForBooking(db(), owner, hold.booking.id), "http://test");
+    const [msg] = await db().select().from(s.messages).where(and(eq(s.messages.templateKey, "payment_request"), eq(s.messages.familyId, f.family.id)));
+    expect(msg.body).toContain("before your preferred day fills up.");
   });
 
   it("an ordinary invoice keeps the plain subject and no note or hold line", async () => {
@@ -47,6 +64,8 @@ describe("Payment request for a booking on hold", () => {
     expect(msg.subject).toMatch(/^Payment for invoice INV-/);
     expect(msg.body).not.toContain("spots are saved");
     expect(msg.body).toMatch(/^Hi \w+,\n\nHere’s invoice INV-/);
+    expect(msg.body).toMatch(/You can pay the \$[\d,.]+ left securely here:\nhttp:\/\/test\/pay\/test\//);
+    expect(emailHtml({ key: "payment_request", subject: msg.subject, body: msg.body, audience: "billing" })).toContain("Pay securely");
   });
 
   it("the booking's open invoice is reused, not duplicated", async () => {

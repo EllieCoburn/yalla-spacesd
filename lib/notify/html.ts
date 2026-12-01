@@ -273,6 +273,7 @@ export function bodyHtml(body: string, key: string) {
     kinds.push(kind);
   };
   const label = BUTTON[key] ?? "Open";
+  const leadIns = new Set<number>();
 
   // The sign-off: the last block if it's short and ends with "Yalla" (or is a closing phrase).
   let signOff: string[] | null = null;
@@ -342,6 +343,16 @@ export function bodyHtml(body: string, key: string) {
         push(button(l, label), "button");
         continue;
       }
+      // "[Complete My Booking](link)" on its own line: a button with its own words.
+      const named = l.match(/^\[([^\]]{1,60})\]\((https?:\/\/[^)\s]+)\)$/);
+      if (named) {
+        // Its lead-in sits centered above it, like a "…here:" line does for a plain link.
+        const lead = para.length > 0;
+        flush();
+        if (lead) leadIns.add(out.length - 1);
+        push(button(named[2], named[1]), "button");
+        continue;
+      }
       const tail = l.match(/^(.*?):\s*(https?:\/\/\S+)$/);
       if (tail) {
         para.push(`${tail[1]}.`.replace(/\.\.$/, "."));
@@ -360,7 +371,7 @@ export function bodyHtml(body: string, key: string) {
   const centerClosing = lastButton >= 0 && kinds.slice(lastButton + 1).every((k) => k === "para");
   if (centerClosing) for (let i = lastButton + 1; i < out.length; i++) out[i] = out[i].replace('<p style="', '<p style="text-align:center;');
   // A short lead-in that introduces the closing button ("…for your family:") sits centered above it too.
-  if (centerClosing && kinds[lastButton - 1] === "para" && /:<\/p>$/.test(out[lastButton - 1])) out[lastButton - 1] = out[lastButton - 1].replace('<p style="', '<p style="text-align:center;');
+  if (centerClosing && kinds[lastButton - 1] === "para" && (/:<\/p>$/.test(out[lastButton - 1]) || leadIns.has(lastButton - 1))) out[lastButton - 1] = out[lastButton - 1].replace('<p style="', '<p style="text-align:center;');
   if (signOff) {
     const [lead, name] = signOff.length === 2 ? signOff : [null, signOff[0]];
     const signature = /^yalla$/i.test(name.trim()) ? "Team Yalla" : name;

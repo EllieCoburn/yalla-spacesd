@@ -75,7 +75,7 @@ export async function paymentRequestVars(db: Executor, invoiceId: string) {
     t.playPassApplied ? `${usd(t.playPassApplied)} from your Play Pass` : "",
     t.creditApplied - t.walletApplied - t.playPassApplied > 0 ? `${usd(t.creditApplied - t.walletApplied - t.playPassApplied)} of account credit` : "",
   ].filter(Boolean);
-  const note = applied.length ? `Good news: ${applied.join(" and ")} has already been taken off, so you only pay ${usd(Math.max(t.balance, 0))}.\n\n` : "";
+  const note = applied.length ? `Good news: ${applied.join(" and ")} has been automatically applied, so you only pay ${usd(Math.max(t.balance, 0))}.\n\n` : "";
   return {
     service,
     payment_summary: note + invoiceTable(lines, t, { paidCents: 0, last: "Left to pay" }),
