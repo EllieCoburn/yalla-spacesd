@@ -53,9 +53,13 @@ export default async function BookATourPage() {
 
             <div className="hairline mt-14 border-t pt-10">
               <h2 className="display text-[1.9rem]">Private tours</h2>
-              <p className="mt-3 text-ink-soft">Private tours are available by appointment for families exploring Club Yalla when we have a current or anticipated opening for their child.</p>
-              <div className="mt-8">
-                <TourForm variant="private" />
+              <p className="mt-3 text-ink-soft">
+                Private tours are for families applying to Club Yalla. Once you’ve applied, if we have a current or upcoming spot for your child, a member of our team will be in touch to schedule a private tour.
+              </p>
+              <div className="mt-8 flex justify-center">
+                <Link href="/apply" className="inline-flex h-14 items-center justify-center rounded-full bg-ink px-10 text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue">
+                  Apply for Club Yalla
+                </Link>
               </div>
             </div>
 
@@ -109,7 +113,7 @@ export default async function BookATourPage() {
                     </Link>
                   ),
                 },
-                { label: "Tour times", value: "Group tours at 4:30pm on the first and third Tuesday of each month. Private Club Yalla tours by appointment." },
+                { label: "Tour times", value: "Group tours at 4:30pm on the first and third Tuesday of each month. Private tours are arranged with Club Yalla applicants when there’s a spot for their child." },
                 { label: "Arriving", value: "Your tour guide will meet you in the front lobby at the time of your tour." },
               ]}
             />

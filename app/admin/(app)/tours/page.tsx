@@ -211,14 +211,14 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader
         title="Tours"
-        subtitle={`Group tours are at ${TOUR_TIME_LABEL} on the first and third Tuesday of each month. Families sign up on the website; private tour requests come to the Inbox.`}
+        subtitle={`Group tours are at ${TOUR_TIME_LABEL} on the first and third Tuesday of each month; families sign up on the website. Private tours are by invitation: send one below to a Club Yalla applicant when there’s a spot.`}
         actions={
           <div className="flex gap-3 text-[0.85rem]">
             <Link href="/book-a-tour" target="_blank" className="text-blue hover:underline">
               Open the tour page
             </Link>
             <Link href="/admin/inbox" className="text-blue hover:underline">
-              Tour requests (Inbox)
+              Applications (Inbox)
             </Link>
           </div>
         }
