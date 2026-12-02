@@ -35,7 +35,11 @@ export const createBookingAction = adminAction("bookings.manage", async ({ db, a
   const mode = str("mode") || "invoice";
   if (!familyId) throw new OpsError("invalid", "Choose a family.");
   if (!sessionIds.length) throw new OpsError("invalid", "Choose at least one session.");
-  const items: ItemRequest[] = sessionIds.flatMap((sessionId): ItemRequest[] => (childIds.length ? childIds.map((childId) => ({ sessionId, childId })) : [{ sessionId, childId: null }]));
+  // Sessions booked as a half day (Yalla Flex) carry the program's half-day extra; createHold validates and prices it.
+  const halfKey = str("halfDayKey");
+  const halfIds = new Set(halfKey ? all("halfSessionIds").filter(Boolean) : []);
+  const addons = (sessionId: string) => (halfIds.has(sessionId) ? [halfKey] : undefined);
+  const items: ItemRequest[] = sessionIds.flatMap((sessionId): ItemRequest[] => (childIds.length ? childIds.map((childId) => ({ sessionId, childId, addons: addons(sessionId) })) : [{ sessionId, childId: null }]));
   const wantsOverride = bool("override");
   if (wantsOverride && !can(staff, "capacity.override")) throw new OpsError("forbidden", "You don’t have permission to override capacity.");
   const hold = await createHold(db, actor, {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ActionForm, Checkbox, TextField } from "@/components/admin/forms";
 import { Notice, Pill } from "@/components/admin/ui";
 import type { ActionState } from "@/lib/admin/action";
@@ -18,7 +18,33 @@ export type SessionOption = {
   prices: Record<string, number | null>;
   generalPrice: number | null;
   ages: { childId: string; months: number }[];
+  /** Set when the session can be booked as a half day (Yalla Flex): the child's hours and each child's half-day price. */
+  half: { time: string; prices: Record<string, number | null> } | null;
 };
+
+/** A two-option segmented switch. */
+function Segmented<T extends string>({ label, value, options, onChange, size = "md" }: { label: string; value: T; options: { v: T; title: string; detail?: string }[]; onChange: (v: T) => void; size?: "sm" | "md" }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full border border-ink/12 bg-mist/40 p-0.5">
+      {options.map((o) => {
+        const on = o.v === value;
+        return (
+          <button
+            key={o.v}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.v)}
+            className={`rounded-full text-left transition-all duration-200 ${size === "sm" ? "px-3 py-1 text-[0.76rem]" : "px-4 py-1.5 text-[0.82rem]"} ${on ? "bg-ink text-chalk shadow-sm" : "text-ink-soft hover:text-ink"}`}
+          >
+            <span className="font-medium">{o.title}</span>
+            {o.detail ? <span className={on ? "text-chalk/70" : "text-ink-soft/80"}> · {o.detail}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 const money = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -28,6 +54,7 @@ export function NewBookingForm({
   program,
   kids,
   sessions,
+  halfDayKey,
   canOverride,
   blocking,
 }: {
@@ -36,6 +63,8 @@ export function NewBookingForm({
   program: { id: string; name: string; unit: string; min: number | null; max: number | null; status: string };
   kids: { id: string; name: string; age: string; cohort: string | null }[];
   sessions: SessionOption[];
+  /** The program's half-day extra, when it offers one (Yalla Flex). */
+  halfDayKey: string | null;
   canOverride: boolean;
   blocking: string[];
 }) {
@@ -43,18 +72,41 @@ export function NewBookingForm({
   const [childIds, setChildIds] = useState<string[]>(perChild && kids.length === 1 ? [kids[0].id] : []);
   const [sessionIds, setSessionIds] = useState<string[]>([]);
   const [override, setOverride] = useState(false);
+  // Day length: the default for newly picked days, plus the days booked as half days.
+  const [defaultLength, setDefaultLength] = useState<"full" | "half">("full");
+  const [halfIds, setHalfIds] = useState<string[]>([]);
+  const offersHalf = !!halfDayKey && sessions.some((s) => s.half);
+  const isHalf = (s: SessionOption) => !!s.half && halfIds.includes(s.id);
+  const setLength = (s: SessionOption, len: "full" | "half") => setHalfIds((ids) => (len === "half" && s.half ? [...new Set([...ids, s.id])] : ids.filter((x) => x !== s.id)));
+  const pickSession = (s: SessionOption) => {
+    const on = sessionIds.includes(s.id);
+    setSessionIds(on ? sessionIds.filter((x) => x !== s.id) : [...sessionIds, s.id]);
+    setLength(s, !on && defaultLength === "half" ? "half" : "full");
+  };
+  const setAllLengths = (len: "full" | "half") => {
+    setDefaultLength(len);
+    setHalfIds(len === "half" ? sessions.filter((s) => s.half && sessionIds.includes(s.id)).map((s) => s.id) : []);
+  };
+  /** One child's price for a day at its chosen length (the first chosen child stands in when none is given). */
+  const priceOf = (s: SessionOption, childId?: string) => {
+    const c = childId ?? childIds[0];
+    if (isHalf(s)) return c ? (s.half!.prices[c] ?? null) : (Object.values(s.half!.prices)[0] ?? null);
+    return c ? (s.prices[c] ?? null) : s.generalPrice;
+  };
+  const halfCount = sessionIds.filter((id) => halfIds.includes(id)).length;
 
   const selected = sessions.filter((s) => sessionIds.includes(s.id));
   const needed = perChild ? childIds.length : 1;
 
-  const { total, lines, unpriced } = useMemo(() => {
+  const { total, lines, unpriced } = (() => {
     const lines: { label: string; cents: number | null }[] = [];
     for (const s of selected) {
-      if (perChild) for (const c of childIds) lines.push({ label: `${s.date} · ${kids.find((k) => k.id === c)?.name}`, cents: s.prices[c] ?? null });
-      else lines.push({ label: s.date, cents: s.generalPrice });
+      const tag = isHalf(s) ? " · Half day" : offersHalf && s.half ? " · Full day" : "";
+      if (perChild) for (const c of childIds) lines.push({ label: `${s.date} · ${kids.find((k) => k.id === c)?.name}${tag}`, cents: priceOf(s, c) });
+      else lines.push({ label: `${s.date}${tag}`, cents: s.generalPrice });
     }
     return { lines, total: lines.reduce((sum, l) => sum + (l.cents ?? 0), 0), unpriced: lines.some((l) => l.cents == null) };
-  }, [selected, childIds, perChild, kids]);
+  })();
 
   const shortfalls = selected.filter((s) => needed > s.remaining);
   const beyondHard = shortfalls.filter((s) => needed - s.remaining > s.hardRoom);
@@ -74,6 +126,12 @@ export function NewBookingForm({
       {sessionIds.map((s) => (
         <input key={s} type="hidden" name="sessionIds" value={s} />
       ))}
+      {halfDayKey ? <input type="hidden" name="halfDayKey" value={halfDayKey} /> : null}
+      {sessionIds
+        .filter((id) => halfIds.includes(id))
+        .map((s) => (
+          <input key={s} type="hidden" name="halfSessionIds" value={s} />
+        ))}
 
       <div className="space-y-5">
         {program.status !== "published" ? (
@@ -102,18 +160,39 @@ export function NewBookingForm({
 
         <fieldset className="rounded-xl border border-ink/10 bg-[#fffefb] p-5">
           <legend className="px-1 text-[0.95rem] font-semibold text-ink">Sessions · {program.name}</legend>
+          {offersHalf ? (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-mist/30 px-3.5 py-3">
+              <span>
+                <span className="block text-[0.84rem] font-medium text-ink">Day length</span>
+                <span className="text-[0.74rem] text-ink-soft">Applies to every day you pick. Fine-tune any day below.</span>
+              </span>
+              <Segmented
+                label="Day length for all days"
+                value={defaultLength}
+                onChange={setAllLengths}
+                options={[
+                  { v: "full", title: "Full days" },
+                  { v: "half", title: "Half days" },
+                ]}
+              />
+            </div>
+          ) : null}
           {sessions.length === 0 ? <p className="text-[0.85rem] text-ink-soft">No upcoming sessions in this range.</p> : null}
           <ul className="mt-1 divide-y divide-ink/6">
             {sessions.map((s) => {
               const disabled = s.state === "not_offered";
               const on = sessionIds.includes(s.id);
+              const half = on && isHalf(s);
+              const fullPrice = s.half ? (childIds[0] ? s.prices[childIds[0]] : s.generalPrice) : null;
+              const halfPrice = s.half ? (childIds[0] ? s.half.prices[childIds[0]] : Object.values(s.half.prices)[0]) : null;
               return (
                 <li key={s.id}>
                   <label className={`flex items-center gap-3 py-2.5 ${disabled ? "opacity-50" : "cursor-pointer"}`}>
-                    <input type="checkbox" disabled={disabled} checked={on} onChange={() => toggle(sessionIds, setSessionIds, s.id)} className="h-4 w-4 rounded border-ink/30" />
+                    <input type="checkbox" disabled={disabled} checked={on} onChange={() => pickSession(s)} className="h-4 w-4 rounded border-ink/30" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[0.86rem] text-ink">
-                        {s.date} · {s.time}
+                        {s.date} · {half ? s.half!.time : s.time}
+                        {half ? <span className="ml-2 rounded-full bg-blue/10 px-2 py-0.5 text-[0.68rem] font-medium text-blue">Half day</span> : null}
                       </span>
                       <span className="text-[0.75rem] text-ink-soft">
                         {s.label}
@@ -142,6 +221,20 @@ export function NewBookingForm({
                       </Pill>
                     )}
                   </label>
+                  {on && s.half && offersHalf ? (
+                    <div className="-mt-0.5 pb-3 pl-7">
+                      <Segmented
+                        size="sm"
+                        label={`Day length on ${s.date}`}
+                        value={half ? "half" : "full"}
+                        onChange={(len) => setLength(s, len)}
+                        options={[
+                          { v: "full", title: "Full day", detail: `${s.time}${fullPrice != null ? ` · ${money(fullPrice)}` : ""}` },
+                          { v: "half", title: "Half day", detail: `${s.half.time}${halfPrice != null ? ` · ${money(halfPrice)}` : ""}` },
+                        ]}
+                      />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
@@ -151,7 +244,14 @@ export function NewBookingForm({
 
       <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
         <section className="rounded-xl border border-ink/10 bg-[#fffefb] p-5" aria-live="polite">
-          <h2 className="text-[0.95rem] font-semibold text-ink">Summary</h2>
+          <h2 className="flex items-baseline justify-between gap-3 text-[0.95rem] font-semibold text-ink">
+            Summary
+            {offersHalf && sessionIds.length ? (
+              <span className="text-[0.74rem] font-normal text-ink-soft">
+                {sessionIds.length - halfCount} full · {halfCount} half
+              </span>
+            ) : null}
+          </h2>
           {lines.length === 0 ? (
             <p className="mt-2 text-[0.85rem] text-ink-soft">Choose {perChild ? "children and " : ""}sessions to see pricing.</p>
           ) : (

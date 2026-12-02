@@ -12,6 +12,7 @@ import { availabilityFor, publicState } from "@/lib/ops/capacity";
 import { searchFamilies } from "@/lib/ops/families";
 import { blockingPaperwork } from "@/lib/ops/forms";
 import { addDaysISO, ageInMonths, ageLabel, fmtDate, fmtTime, todayLA } from "@/lib/time";
+import { addonsFor } from "@/lib/booking/addons";
 import { createBookingAction } from "../actions";
 
 export const metadata = { title: "New booking" };
@@ -75,6 +76,8 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
   const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.from ?? "") ? sp.from! : todayLA();
 
   let options: SessionOption[] = [];
+  // Programs with a day-length choice (Yalla Flex): staff can book any session as a half day.
+  const halfDay = program ? (addonsFor(program.kind, program.slug).find((a) => a.dayLength === "half") ?? null) : null;
   if (program) {
     const rows = await db
       .select({ s: sessions, cohortName: cohorts.name })
@@ -93,6 +96,9 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
       const prices: Record<string, number | null> = {};
       for (const k of kids) prices[k.c.id] = (await priceFor(db, s, program, k.c)).cents;
       const general = (await priceFor(db, s, program, null)).cents;
+      const halfPrices: Record<string, number | null> = {};
+      if (halfDay) for (const k of kids) halfPrices[k.c.id] = (await priceFor(db, s, program, k.c, [halfDay.key])).cents;
+      const halfEnds = halfDay?.endsAfterStartMinutes ? new Date(s.startsAt.getTime() + halfDay.endsAfterStartMinutes * 60_000) : null;
       options.push({
         id: s.id,
         label: s.title ?? program.name,
@@ -105,6 +111,7 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
         stateLabel: s.endsAt < new Date() ? "Already happened" : st.state === "closed" ? st.reason : st.state === "not_offered" ? "Not offered" : st.state === "full" ? "Fully booked" : `${a.remaining} left`,
         prices,
         generalPrice: general,
+        half: halfDay && halfEnds ? { time: `${fmtTime(s.startsAt)}–${fmtTime(halfEnds)}`, prices: halfPrices } : null,
         ages: kids.map((k) => ({ childId: k.c.id, months: ageInMonths(k.c.birthDate, s.localDate) })),
       });
     }
@@ -154,6 +161,7 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
           program={{ id: program.id, name: program.name, unit: program.bookingUnit, min: program.minAgeMonths, max: program.maxAgeMonths, status: program.status }}
           kids={kids.map((k) => ({ id: k.c.id, name: `${k.c.preferredName || k.c.firstName} ${k.c.lastName}`, age: ageLabel(k.c.birthDate, todayLA()), cohort: k.cohortName }))}
           sessions={options}
+          halfDayKey={halfDay?.key ?? null}
           canOverride={can(staff, "capacity.override")}
           blocking={[...new Set(blocking.map((b) => b.title))]}
         />
