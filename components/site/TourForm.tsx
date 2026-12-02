@@ -33,11 +33,11 @@ export function SendButton({ children, className }: { children: string; classNam
   );
 }
 
-/** A tour request to the Inbox. `private`: a private Club Yalla tour (no program choice). */
+/** A tour request to the Inbox. `private`: a request for a private tour (by special request; no program choice). */
 export function TourForm({ variant }: { variant?: "private" } = {}) {
   const priv = variant === "private";
   const [state, action] = useActionState<EnquiryState, FormData>(submitEnquiryAction, undefined);
-  const [interests, setInterests] = useState<string[]>(priv ? ["club-yalla"] : []);
+  const [interests, setInterests] = useState<string[]>(priv ? ["Private tour"] : []);
   const [needInterest, setNeedInterest] = useState(false);
 
   if (state?.ok) {
@@ -45,7 +45,7 @@ export function TourForm({ variant }: { variant?: "private" } = {}) {
       <div className="flex min-h-[28rem] flex-col items-center justify-center text-center">
         <Mark name="arch" className="h-14 w-auto text-blue" />
         <h3 className="display mt-8 text-[2.2rem]">Thank you.</h3>
-        <p className="mt-4 max-w-sm text-ink-soft">{priv ? "We’ll be in touch about a private tour." : "We’ll be in touch shortly to find a time for your visit."}</p>
+        <p className="mt-4 max-w-sm text-ink-soft">{priv ? "We’ve received your request and will be in touch." : "We’ll be in touch shortly to find a time for your visit."}</p>
       </div>
     );
   }
