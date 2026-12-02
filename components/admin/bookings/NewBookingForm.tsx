@@ -182,7 +182,8 @@ export function NewBookingForm({
             {sessions.map((s) => {
               const disabled = s.state === "not_offered";
               const on = sessionIds.includes(s.id);
-              const half = on && isHalf(s);
+              // A picked day shows its own length; any other day previews the length it would get if picked.
+              const half = !!s.half && (on ? isHalf(s) : defaultLength === "half");
               const fullPrice = s.half ? (childIds[0] ? s.prices[childIds[0]] : s.generalPrice) : null;
               const halfPrice = s.half ? (childIds[0] ? s.half.prices[childIds[0]] : Object.values(s.half.prices)[0]) : null;
               return (
