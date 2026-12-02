@@ -33,9 +33,11 @@ export function SendButton({ children, className }: { children: string; classNam
   );
 }
 
-export function TourForm() {
+/** A tour request to the Inbox. `private`: a private Club Yalla tour (no program choice). */
+export function TourForm({ variant }: { variant?: "private" } = {}) {
+  const priv = variant === "private";
   const [state, action] = useActionState<EnquiryState, FormData>(submitEnquiryAction, undefined);
-  const [interests, setInterests] = useState<string[]>([]);
+  const [interests, setInterests] = useState<string[]>(priv ? ["club-yalla"] : []);
   const [needInterest, setNeedInterest] = useState(false);
 
   if (state?.ok) {
@@ -43,7 +45,7 @@ export function TourForm() {
       <div className="flex min-h-[28rem] flex-col items-center justify-center text-center">
         <Mark name="arch" className="h-14 w-auto text-blue" />
         <h3 className="display mt-8 text-[2.2rem]">Thank you.</h3>
-        <p className="mt-4 max-w-sm text-ink-soft">We’ll be in touch shortly to find a time for your visit.</p>
+        <p className="mt-4 max-w-sm text-ink-soft">{priv ? "We’ll be in touch about a private tour." : "We’ll be in touch shortly to find a time for your visit."}</p>
       </div>
     );
   }
@@ -78,6 +80,7 @@ export function TourForm() {
         </Field>
       </div>
 
+      {priv ? null : (
       <fieldset>
         <legend className="text-[0.7rem] tracking-[0.18em] text-ink-soft uppercase">I’m interested in</legend>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -107,9 +110,10 @@ export function TourForm() {
           </p>
         ) : null}
       </fieldset>
+      )}
 
       <Field name="when" required>
-        Days that suit you for a 4:30pm tour
+        {priv ? "Days and times that suit you" : "Days that suit you for a 4:30pm tour"}
       </Field>
 
       <label className="relative block">
@@ -122,7 +126,7 @@ export function TourForm() {
           {state.error}
         </p>
       ) : null}
-      <SendButton className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue sm:w-auto sm:px-10">Request a tour</SendButton>
+      <SendButton className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue sm:w-auto sm:px-10">{priv ? "Request a private tour" : "Request a tour"}</SendButton>
     </form>
   );
 }

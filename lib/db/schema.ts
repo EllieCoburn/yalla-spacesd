@@ -1031,6 +1031,40 @@ export const enquiries = pgTable(
   (t) => [index("enquiries_status_idx").on(t.status, t.createdAt)],
 );
 
+/**
+ * Group tour sign-ups (the 1st and 3rd Tuesday of each month at 4:30pm; see lib/ops/tours.ts). Prospective families
+ * aren't Yalla families yet, so this stands alone. Private tours stay requests in the Inbox.
+ */
+export const tourRegistrations = pgTable(
+  "tour_registrations",
+  {
+    id: id(),
+    tourDate: text("tour_date").notNull(), // YYYY-MM-DD, Pacific
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    childBirth: text("child_birth"), // date of birth or due date, YYYY-MM-DD
+    interests: text("interests"),
+    message: text("message"),
+    status: text("status").notNull().default("confirmed"), // confirmed | cancelled
+    attendance: text("attendance"), // attended | no_show, recorded by staff after the tour
+    cancelledAt: ts("cancelled_at"),
+    cancelledBy: text("cancelled_by"), // "family" or the staff member's name
+    reminderSentAt: ts("reminder_sent_at"),
+    ip: text("ip"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tour_registrations_date_idx").on(t.tourDate, t.status), index("tour_registrations_email_idx").on(t.email)],
+);
+
+/** A group tour date that won't happen (a holiday, a closure), with the reason families are told. */
+export const tourClosures = pgTable("tour_closures", {
+  tourDate: text("tour_date").primaryKey(),
+  reason: text("reason"),
+  createdBy: text("created_by"),
+  createdAt: createdAt(),
+});
+
 /** Account credit ledger: positive = granted, negative = applied. */
 export const credits = pgTable("credits", {
   id: id(),

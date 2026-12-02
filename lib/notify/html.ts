@@ -87,6 +87,8 @@ const BUTTON: Record<string, string> = {
   cohort_drop_in_cancelled: "See upcoming drop-ins",
   staff_invite: "Set your password",
   payment_receipt: "Book more with Yalla",
+  tour_cancelled: "Choose another tour date",
+  staff_tour_signup: "Open Tours",
   flex_thank_you: "Book your next Flex day",
 };
 

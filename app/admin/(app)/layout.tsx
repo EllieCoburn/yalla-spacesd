@@ -17,6 +17,7 @@ const NAV: (NavItem & { perm: Permission | Permission[] })[] = [
   { href: "/admin/calendar", label: "Calendar", icon: "roster", group: "Daily", perm: "roster.view" },
   { href: "/admin/kiosk", label: "Check-in kiosk", icon: "roster", group: "Daily", perm: "attendance.manage" },
   { href: "/admin/inbox", label: "Inbox", icon: "inbox", group: "Daily", perm: "families.view", mobile: true },
+  { href: "/admin/tours", label: "Tours", icon: "schedule", group: "Daily", perm: "families.view" },
   { href: "/admin/bookings", label: "Bookings", icon: "bookings", group: "Daily", perm: "bookings.view", mobile: true },
   { href: "/admin/carts", label: "Carts & checkouts", icon: "bookings", group: "Daily", perm: "bookings.view" },
   { href: "/admin/waitlist", label: "Waitlist", icon: "waitlist", group: "Daily", perm: "bookings.view" },

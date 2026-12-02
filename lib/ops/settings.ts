@@ -18,6 +18,13 @@ export const POLICIES = {
     default: 35,
     decision: false,
   } as PolicyDef<number>,
+  "tours.groupCapacity": {
+    group: "Booking",
+    label: "Group tour size (families)",
+    help: "How many families can sign up for each group tour (4:30pm on the 1st and 3rd Tuesday). When a tour is full, families choose another date.",
+    default: 8,
+    decision: false,
+  } as PolicyDef<number>,
   "notifications.staffEmails": {
     group: "Notifications",
     label: "Send website messages to",

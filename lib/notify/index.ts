@@ -52,6 +52,10 @@ export type TemplateKey =
   | "staff_new_enquiry"
   | "enquiry_received"
   | "tour_received"
+  | "tour_confirmed"
+  | "tour_reminder"
+  | "tour_cancelled"
+  | "staff_tour_signup"
   | "application_received"
   | "event_received"
   | "family_welcome"
@@ -236,6 +240,34 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     body: "# We can’t wait to meet you!\n\nHi {{name}},\n\nThank you for your interest in Yalla! We’ve received your tour request, and a member of our team will be reaching out soon to coordinate a time for you to visit.\n\nWe’re looking forward to showing you around, introducing you to our spaces and programs, and answering any questions you may have.\n\n## Your tour request details\n\n{{details}}\n\n## Get to know Yalla\n\nIn the meantime, feel free to explore our programs and get a better sense of what makes Yalla special.\n\n{{explore}}\n\nHave a question before your visit? You’re always welcome to connect with our team directly at hello@yallaspacesd.com.\n\nWarmly,\nTeam Yalla",
     essential: true,
     audience: "family",
+  },
+  tour_confirmed: {
+    name: "Group tour sign-up confirmed (to families)",
+    subject: "You’re signed up for a Yalla tour on {{date}}",
+    body: "# See you soon!\n\nHi {{name}},\n\nThanks for signing up for a group tour of Yalla. Here are the details:\n\n{{details}}\n\nYour tour guide will meet you in the front lobby. We’ll send you a reminder the evening before. You can also [add it to your calendar]({{calendar_link}}).\n\nIf your plans change, please [cancel your spot]({{manage_link}}) so another family can come.\n\nWarmly,\nTeam Yalla",
+    essential: true,
+    audience: "family",
+  },
+  tour_reminder: {
+    name: "Group tour reminder, the evening before (to families)",
+    subject: "See you tomorrow at 4:30pm for your Yalla tour",
+    body: "Hi {{name}},\n\nJust a reminder that your group tour of Yalla is tomorrow.\n\n{{details}}\n\nYour tour guide will meet you in the front lobby.\n\nCan’t make it after all? Please [cancel your spot]({{manage_link}}) so another family can come.\n\nSee you soon,\nTeam Yalla",
+    essential: true,
+    audience: "family",
+  },
+  tour_cancelled: {
+    name: "Group tour called off (to families)",
+    subject: "Your Yalla tour on {{date}} is cancelled",
+    body: "Hi {{name}},\n\nWe’re sorry, but we’ve had to cancel the group tour on {{date}}.{{reason}}\n\nWe’d still love to show you around. You can choose another date here:\n{{book_link}}\n\nWarmly,\nTeam Yalla",
+    essential: true,
+    audience: "family",
+  },
+  staff_tour_signup: {
+    name: "New group tour sign-up (to staff)",
+    subject: "Tour sign-up: {{name}} · {{date}}",
+    body: "{{name}} signed up for the group tour on {{date}} ({{count}} of {{capacity}} families so far).\n\n{{details}}\n\n{{link}}",
+    essential: true,
+    audience: "staff",
   },
   application_received: {
     name: "Club Yalla application received (to families)",
@@ -583,6 +615,10 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   staff_new_enquiry: ["kind", "kind_label", "name", "details", "link"],
   enquiry_received: ["name", "kind", "details"],
   tour_received: ["name", "details", "interests", "explore"],
+  tour_confirmed: ["name", "date", "details", "calendar_link", "manage_link"],
+  tour_reminder: ["name", "date", "details", "manage_link"],
+  tour_cancelled: ["name", "date", "reason", "book_link"],
+  staff_tour_signup: ["name", "date", "count", "capacity", "details", "link"],
   family_welcome: ["guardian_first_name", "portal_link"],
   staff_family_joined: ["family_name", "details", "link"],
   staff_new_booking: ["summary", "details", "reference", "link"],
@@ -663,6 +699,10 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   hold_until: "Mon 2 Nov 2026, 9:30am",
   payment_link: "https://example.com/pay/sample",
   request_subject: "Looks like we almost made plans!",
+  calendar_link: "https://example.com/book-a-tour/calendar?r=sample",
+  manage_link: "https://example.com/book-a-tour/manage?r=sample",
+  count: "3",
+  capacity: "8",
   note: "We’ve added some extra discounts to your Camp Yalla booking. Everything is below, ready whenever you are.\n\n",
   hold_note: " Your spots are saved until Thu 3 Dec 2026, 1:06pm.",
   pay_prompt: "Your Yalla adventure is almost booked! Complete your reservation before your preferred day fills up.",

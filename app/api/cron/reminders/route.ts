@@ -6,7 +6,7 @@ import { trustedBaseUrl } from "@/lib/base-url";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Evening run (Vercel Cron): reminders for tomorrow's sessions and Flex first-day thank-yous. Safe to run more than once. */
+/** Evening run (Vercel Cron): reminders for tomorrow's sessions and group tours, and Flex first-day thank-yous. Safe to run more than once. */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || !isDbConfigured()) return new Response("Cron is not configured", { status: 503 });
@@ -24,5 +24,8 @@ export async function GET(req: Request) {
   // This run is at 6pm Pacific (7pm in summer): new Flex families' first-day thank-you goes out now too.
   const { sendFlexThankYous } = await import("@/lib/ops/flex-thank-you");
   const thankYous = await sendFlexThankYous(getDb(), { baseUrl });
-  return Response.json({ ...reminders, flexWelcomes: welcomes.sent, campWelcomes: campWelcomes.sent, flexThankYous: thankYous.sent });
+  // Group tours tomorrow (4:30pm on the 1st and 3rd Tuesday): a reminder to everyone signed up.
+  const { sendTourReminders } = await import("@/lib/ops/tours");
+  const tourReminders = await sendTourReminders(getDb(), { baseUrl }).catch(() => 0);
+  return Response.json({ ...reminders, flexWelcomes: welcomes.sent, campWelcomes: campWelcomes.sent, flexThankYous: thankYous.sent, tourReminders });
 }
