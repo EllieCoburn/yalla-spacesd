@@ -78,7 +78,8 @@ export function PrivateTourPicker({ i, k, name, note, options, chosen, hasPhone,
         <h1 className="display mt-6 text-[2.4rem]">
           {lastRelease > lastBook ? "Choose another time" : changing ? "Choose a different time" : <>Hi {name}, choose your tour time</>}
         </h1>
-        <p className="mx-auto mt-3 max-w-md text-ink-soft">{note ?? "We’ve set aside these times for your private tour of Yalla. Pick the one that works best for you."}</p>
+        <p className="mx-auto mt-3 max-w-md text-ink-soft">Team Yalla is inviting you for a private tour of our community. Choose the time that works best for you.</p>
+        {note ? <p className="mx-auto mt-2 max-w-md text-ink-soft">{note}</p> : null}
       </div>
 
       <fieldset>

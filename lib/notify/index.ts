@@ -268,7 +268,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   private_tour_invite: {
     name: "Private tour invitation (to families)",
     subject: "Choose a time for your private tour of Yalla",
-    body: "Hi {{name}},\n\n{{note}}We’d love to show you around Yalla. We’ve set aside these times for your private tour:\n\n{{options}}\n\nPick the one that works best for you:\n{{link}}\n\nWarmly,\nTeam Yalla",
+    body: "Hi {{name}},\n\nTeam Yalla is inviting you for a private tour of our community. These are the times we’ve set aside for you:\n\n{{options}}\n\n{{note}}Choose the one that works best for you:\n{{link}}\n\nWarmly,\nTeam Yalla",
     essential: true,
     audience: "family",
   },

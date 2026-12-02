@@ -26,8 +26,7 @@ describe("Private tour invitations", () => {
     expect(inv.options.map((o) => tourTimeLabel(o))).toEqual(["Tuesday, December 8 at 10:00am", "Wednesday, December 9 at 4:30pm", "Thursday, December 10 at 9:30am"]);
     const [m] = await msgs("private_tour_invite");
     expect(m.subject).toBe("Choose a time for your private tour of Yalla");
-    expect(m.body).toContain("Hi Lauren,\n\nSo nice to chat today!\n\nWe’d love to show you around Yalla.");
-    expect(m.body).toContain("• Tuesday, December 8 at 10:00am\n• Wednesday, December 9 at 4:30pm\n• Thursday, December 10 at 9:30am");
+    expect(m.body).toContain("Hi Lauren,\n\nTeam Yalla is inviting you for a private tour of our community. These are the times we’ve set aside for you:\n\n• Tuesday, December 8 at 10:00am\n• Wednesday, December 9 at 4:30pm\n• Thursday, December 10 at 9:30am\n\nSo nice to chat today!\n\nChoose the one that works best for you:");
     const k = new URL(`http://x${tourInvitePath(inv.id)}`).searchParams.get("k");
     expect(validLinkKey("tourinvite", inv.id, k)).toBe(true);
     expect(validLinkKey("tour", inv.id, k)).toBe(false);

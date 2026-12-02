@@ -97,7 +97,7 @@ function PrivateTours({ invites, manage }: { invites: TourInvite[]; manage: bool
                 ))}
               </div>
               <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
-                <TextArea name="note" label="Personal note (optional)" rows={2} placeholder="e.g. It was lovely talking with you today! Here are a few times for your tour." hint="Shown at the top of their email and their page." />
+                <TextArea name="note" label="Personal note (optional)" rows={2} hint="Optional. Shown in their email, after the times (for example who will show them around)." />
                 <TextField name="minutes" type="number" label="Tour length (minutes)" defaultValue={45} />
               </div>
             </ActionForm>
