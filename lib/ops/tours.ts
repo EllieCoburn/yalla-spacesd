@@ -221,10 +221,8 @@ export async function reopenTourDate(db: Executor, actor: Actor, date: string) {
 /** Evening before: a reminder to everyone signed up for tomorrow's tour. Safe to run more than once. */
 export async function sendTourReminders(db: Executor, opts: { baseUrl: string; now?: Date }) {
   const tomorrow = addDaysISO(todayLA(opts.now ?? new Date()), 1);
-  if (!isGroupTourDate(tomorrow)) return 0;
   const [closed] = await db.select().from(tourClosures).where(eq(tourClosures.tourDate, tomorrow));
-  if (closed) return 0;
-  const due = await db
+  const due = !isGroupTourDate(tomorrow) || closed ? [] : await db
     .select()
     .from(tourRegistrations)
     .where(and(eq(tourRegistrations.tourDate, tomorrow), eq(tourRegistrations.status, "confirmed"), isNull(tourRegistrations.reminderSentAt)));
@@ -239,12 +237,14 @@ export async function sendTourReminders(db: Executor, opts: { baseUrl: string; n
     await notifyStaff(db, {
       key: "tour_reminder",
       to: r.email,
-      vars: { name: r.name.split(" ")[0], date: tourDateLabel(r.tourDate), details: tourDetails(r.tourDate, opts.baseUrl), manage_link: `${opts.baseUrl}${tourManagePath(r.id)}` },
+      vars: { name: r.name.split(" ")[0], time: TOUR_TIME_LABEL, date: tourDateLabel(r.tourDate), details: tourDetails(r.tourDate, opts.baseUrl), manage_link: `${opts.baseUrl}${tourManagePath(r.id)}` },
       relatedType: "tour",
       relatedId: r.id,
     }).catch((e) => console.error("[tour reminder failed]", (e as Error).message?.slice(0, 120)));
   }
-  return due.length;
+  // Private tours tomorrow, too.
+  const { sendPrivateTourReminders } = await import("./private-tours");
+  return due.length + (await sendPrivateTourReminders(db, opts));
 }
 
 /** Sign-ups for the admin Tours page: these dates, everyone (cancelled too), in sign-up order. */

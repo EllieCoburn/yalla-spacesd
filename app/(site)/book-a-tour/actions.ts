@@ -55,3 +55,34 @@ export async function cancelTourAction(_: TourCancelState, form: FormData): Prom
     return { error: e instanceof OpsError ? e.message : FALLBACK };
   }
 }
+
+export type PrivateTourState = { ok?: boolean; at?: string; released?: boolean; error?: string; t?: number } | undefined;
+
+/** A family picks (or changes) their private tour time from their personal link. */
+export async function bookPrivateTourAction(_: PrivateTourState, form: FormData): Promise<PrivateTourState> {
+  const v = (k: string) => String(form.get(k) ?? "").trim();
+  const id = v("i").slice(0, 60);
+  if (!isDbConfigured() || !validLinkKey("tourinvite", id, v("k"))) return { error: "This link isn’t valid. Please use the link in your email.", t: Date.now() };
+  if (!v("at")) return { error: "Please choose a time.", t: Date.now() };
+  try {
+    const { baseUrl } = await requestContext();
+    const { bookTourInvite } = await import("@/lib/ops/private-tours");
+    const inv = await bookTourInvite(getDb(), { id, at: v("at"), phone: v("phone") || null, childBirth: v("childBirth") || null, message: v("message") || null, baseUrl });
+    revalidatePath("/book-a-tour/private");
+    return { ok: true, at: inv.chosenAt!.toISOString(), t: Date.now() };
+  } catch (e) {
+    if (e instanceof OpsError) return { error: e.message, t: Date.now() };
+    console.error("[private tour booking failed]", (e as Error).message?.slice(0, 200));
+    return { error: FALLBACK, t: Date.now() };
+  }
+}
+
+/** "I can’t make it": frees their time so they can pick another. */
+export async function releasePrivateTourAction(_: PrivateTourState, form: FormData): Promise<PrivateTourState> {
+  const id = String(form.get("i") ?? "").slice(0, 60);
+  if (!isDbConfigured() || !validLinkKey("tourinvite", id, String(form.get("k") ?? ""))) return { error: "This link isn’t valid. Please use the link in your email." };
+  const { releaseTourInvite } = await import("@/lib/ops/private-tours");
+  await releaseTourInvite(getDb(), id);
+  revalidatePath("/book-a-tour/private");
+  return { released: true, t: Date.now() };
+}

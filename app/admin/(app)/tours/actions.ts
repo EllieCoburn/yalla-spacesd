@@ -39,3 +39,37 @@ export const tourAttendanceAction = adminAction("families.manage", async ({ db, 
   revalidatePath("/admin/tours");
   return v === "attended" ? "Marked as came." : v === "no_show" ? "Marked as didn’t come." : "Cleared.";
 });
+
+export const createTourInviteAction = adminAction("families.manage", async ({ db, actor, str, num }) => {
+  const { createTourInvite, tourTimeLabel } = await import("@/lib/ops/private-tours");
+  const options = [1, 2, 3, 4, 5, 6].map((n) => ({ date: str(`date${n}`), time: str(`time${n}`) }));
+  const inv = await createTourInvite(db, actor, { name: str("name"), email: str("email"), phone: str("phone") || null, note: str("note") || null, options, minutes: num("minutes") ?? 45, baseUrl: await baseUrl() });
+  revalidatePath("/admin/tours");
+  return `Invitation sent to ${inv.email} with ${inv.options.length} time${inv.options.length === 1 ? "" : "s"} (${inv.options.map((o) => tourTimeLabel(o)).join("; ")}).`;
+});
+
+export const resendTourInviteAction = adminAction("families.manage", async ({ db, str }) => {
+  const { eq } = await import("drizzle-orm");
+  const { tourInvites } = await import("@/lib/db/schema");
+  const { sendTourInvite } = await import("@/lib/ops/private-tours");
+  const [inv] = await db.select().from(tourInvites).where(eq(tourInvites.id, str("id")));
+  if (!inv || inv.status === "cancelled") throw new OpsError("invalid", "That invitation is closed.");
+  await sendTourInvite(db, inv, await baseUrl());
+  return `Invitation re-sent to ${inv.email}.`;
+});
+
+export const cancelTourInviteAction = adminAction("families.manage", async ({ db, actor, str }) => {
+  const { cancelTourInvite } = await import("@/lib/ops/private-tours");
+  await cancelTourInvite(db, actor, str("id"));
+  revalidatePath("/admin/tours");
+  return "Invitation withdrawn. The family’s link no longer works (they aren’t emailed).";
+});
+
+export const inviteAttendanceAction = adminAction("families.manage", async ({ db, actor, str }) => {
+  const v = str("attendance");
+  if (!["attended", "no_show", ""].includes(v)) throw new OpsError("invalid", "Choose came or didn’t come.");
+  const { setInviteAttendance } = await import("@/lib/ops/private-tours");
+  await setInviteAttendance(db, actor, str("id"), (v || null) as "attended" | "no_show" | null);
+  revalidatePath("/admin/tours");
+  return v === "attended" ? "Marked as came." : v === "no_show" ? "Marked as didn’t come." : "Cleared.";
+});

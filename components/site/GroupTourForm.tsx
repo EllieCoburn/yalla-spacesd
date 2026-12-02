@@ -112,11 +112,13 @@ export function GroupTourForm({ tours }: { tours: TourOption[] }) {
       </label>
 
       {state?.error ? (
-        <p role="alert" className="text-[0.9rem] text-oxblood">
+        <p role="alert" className="text-center text-[0.9rem] text-oxblood">
           {state.error}
         </p>
       ) : null}
-      <SendButton className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue sm:w-auto sm:px-10">Sign up for this tour</SendButton>
+      <div className="flex justify-center">
+        <SendButton className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue sm:w-auto sm:px-10">Sign up for this tour</SendButton>
+      </div>
     </form>
   );
 }

@@ -89,6 +89,8 @@ const BUTTON: Record<string, string> = {
   payment_receipt: "Book more with Yalla",
   tour_cancelled: "Choose another tour date",
   staff_tour_signup: "Open Tours",
+  private_tour_invite: "Choose my tour time",
+  staff_private_tour_booked: "Open Tours",
   flex_thank_you: "Book your next Flex day",
 };
 

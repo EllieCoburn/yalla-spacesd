@@ -56,6 +56,9 @@ export type TemplateKey =
   | "tour_reminder"
   | "tour_cancelled"
   | "staff_tour_signup"
+  | "private_tour_invite"
+  | "private_tour_confirmed"
+  | "staff_private_tour_booked"
   | "application_received"
   | "event_received"
   | "family_welcome"
@@ -250,7 +253,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   },
   tour_reminder: {
     name: "Group tour reminder, the evening before (to families)",
-    subject: "See you tomorrow at 4:30pm for your Yalla tour",
+    subject: "See you tomorrow at {{time}} for your Yalla tour",
     body: "Hi {{name}},\n\nJust a reminder that your group tour of Yalla is tomorrow.\n\n{{details}}\n\nYour tour guide will meet you in the front lobby.\n\nCan’t make it after all? Please [cancel your spot]({{manage_link}}) so another family can come.\n\nSee you soon,\nTeam Yalla",
     essential: true,
     audience: "family",
@@ -261,6 +264,27 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     body: "Hi {{name}},\n\nWe’re sorry, but we’ve had to cancel the group tour on {{date}}.{{reason}}\n\nWe’d still love to show you around. You can choose another date here:\n{{book_link}}\n\nWarmly,\nTeam Yalla",
     essential: true,
     audience: "family",
+  },
+  private_tour_invite: {
+    name: "Private tour invitation (to families)",
+    subject: "Choose a time for your private tour of Yalla",
+    body: "Hi {{name}},\n\n{{note}}We’d love to show you around Yalla. We’ve set aside these times for your private tour:\n\n{{options}}\n\nPick the one that works best for you:\n{{link}}\n\nWarmly,\nTeam Yalla",
+    essential: true,
+    audience: "family",
+  },
+  private_tour_confirmed: {
+    name: "Private tour booked (to families)",
+    subject: "Your private tour of Yalla: {{date}}",
+    body: "# See you soon!\n\nHi {{name}},\n\nYour private tour is booked. Here are the details:\n\n{{details}}\n\nYour tour guide will meet you in the front lobby. We’ll send you a reminder the evening before. You can also [add it to your calendar]({{calendar_link}}).\n\nIf you need a different time, you can [change or cancel your tour]({{manage_link}}).\n\nWarmly,\nTeam Yalla",
+    essential: true,
+    audience: "family",
+  },
+  staff_private_tour_booked: {
+    name: "Private tour booked (to staff)",
+    subject: "Private tour booked: {{name}} · {{date}}",
+    body: "{{name}} chose {{date}} for their private tour{{changed}}.\n\n{{details}}\n\n{{link}}",
+    essential: true,
+    audience: "staff",
   },
   staff_tour_signup: {
     name: "New group tour sign-up (to staff)",
@@ -616,7 +640,10 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   enquiry_received: ["name", "kind", "details"],
   tour_received: ["name", "details", "interests", "explore"],
   tour_confirmed: ["name", "date", "details", "calendar_link", "manage_link"],
-  tour_reminder: ["name", "date", "details", "manage_link"],
+  tour_reminder: ["name", "time", "date", "details", "manage_link"],
+  private_tour_invite: ["name", "note", "options", "link"],
+  private_tour_confirmed: ["name", "date", "details", "calendar_link", "manage_link"],
+  staff_private_tour_booked: ["name", "date", "changed", "details", "link"],
   tour_cancelled: ["name", "date", "reason", "book_link"],
   staff_tour_signup: ["name", "date", "count", "capacity", "details", "link"],
   family_welcome: ["guardian_first_name", "portal_link"],
@@ -700,6 +727,8 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   payment_link: "https://example.com/pay/sample",
   request_subject: "Looks like we almost made plans!",
   calendar_link: "https://example.com/book-a-tour/calendar?r=sample",
+  options: "• Tuesday, December 8 at 10:00am\n• Wednesday, December 9 at 4:30pm\n• Thursday, December 10 at 9:30am",
+  changed: "",
   manage_link: "https://example.com/book-a-tour/manage?r=sample",
   count: "3",
   capacity: "8",

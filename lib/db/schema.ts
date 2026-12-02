@@ -1057,6 +1057,37 @@ export const tourRegistrations = pgTable(
   (t) => [index("tour_registrations_date_idx").on(t.tourDate, t.status), index("tour_registrations_email_idx").on(t.email)],
 );
 
+/**
+ * A private tour offered to one family: staff choose a few times, the family picks one from a personal link
+ * (see lib/ops/private-tours.ts).
+ */
+export const tourInvites = pgTable(
+  "tour_invites",
+  {
+    id: id(),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    /** A personal line from staff, shown at the top of the email and the page. */
+    note: text("note"),
+    /** The times offered (ISO instants), earliest first. */
+    options: jsonb("options").$type<string[]>().notNull(),
+    minutes: integer("minutes").default(45).notNull(),
+    status: text("status").notNull().default("open"), // open (no time chosen) | booked | cancelled (withdrawn by staff)
+    chosenAt: ts("chosen_at"),
+    childBirth: text("child_birth"),
+    message: text("message"),
+    bookedAt: ts("booked_at"),
+    reminderSentAt: ts("reminder_sent_at"),
+    cancelledAt: ts("cancelled_at"),
+    cancelledBy: text("cancelled_by"),
+    attendance: text("attendance"),
+    createdBy: text("created_by"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tour_invites_status_idx").on(t.status, t.chosenAt)],
+);
+
 /** A group tour date that won't happen (a holiday, a closure), with the reason families are told. */
 export const tourClosures = pgTable("tour_closures", {
   tourDate: text("tour_date").primaryKey(),

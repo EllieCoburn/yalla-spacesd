@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { ActionForm, Checkbox, Disclosure, TextField } from "@/components/admin/forms";
+import { ActionForm, Checkbox, Disclosure, TextArea, TextField } from "@/components/admin/forms";
 import { Card, Empty, PageHeader, Pill, Stat, Table } from "@/components/admin/ui";
 import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/staff";
 import { getDb } from "@/lib/db";
 import { groupTourDates, TOUR_TIME_LABEL, toursFor, tourRegistrationsFor, tourStartsAt, upcomingTours, type TourDate } from "@/lib/ops/tours";
-import { addDaysISO, ageLabel, fmtDate, fmtDateTime, todayLA } from "@/lib/time";
-import { cancelTourSignupAction, closeTourDateAction, reopenTourDateAction, tourAttendanceAction } from "./actions";
+import { addDaysISO, ageLabel, fmtDate, fmtDateTime, localDateOf, todayLA } from "@/lib/time";
+import { recentTourInvites, tourTimeLabel, type TourInvite } from "@/lib/ops/private-tours";
+import { cancelTourInviteAction, cancelTourSignupAction, closeTourDateAction, createTourInviteAction, inviteAttendanceAction, reopenTourDateAction, resendTourInviteAction, tourAttendanceAction } from "./actions";
 
 export const metadata = { title: "Tours" };
 
@@ -67,6 +68,108 @@ function People({ rows, date, manage, past }: { rows: Reg[]; date: string; manag
   );
 }
 
+function inviteStatus(inv: TourInvite) {
+  if (inv.status === "cancelled") return <Pill tone="muted">Withdrawn</Pill>;
+  if (inv.status === "booked" && inv.chosenAt) return <Pill tone={inv.chosenAt > new Date() ? "positive" : "neutral"}>{inv.chosenAt > new Date() ? "Booked" : "Toured"}</Pill>;
+  if (inv.options.every((o) => new Date(o) <= new Date())) return <Pill tone="warning">Times passed</Pill>;
+  return <Pill tone="info">Waiting for them to choose</Pill>;
+}
+
+function PrivateTours({ invites, manage }: { invites: TourInvite[]; manage: boolean }) {
+  return (
+    <Card id="private" title="Private tours" actions={<span className="text-ink-soft">Offer a family a few times; they pick one from their own link</span>} padded={false}>
+      {manage ? (
+        <div className="border-b border-ink/8 px-5 py-4">
+          <Disclosure label="Invite a family to a private tour">
+            <ActionForm action={createTourInviteAction} submit={{ label: "Send invitation", pending: "Sending…" }} resetOnSuccess>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <TextField name="name" label="Family name" required />
+                <TextField name="email" type="email" label="Email" required />
+                <TextField name="phone" type="tel" label="Phone (optional)" />
+              </div>
+              <p className="mt-2 text-[0.8rem] font-medium text-ink">Times to offer (Pacific time). Fill in as many as you like.</p>
+              <div className="grid gap-x-3 gap-y-2 sm:grid-cols-2">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div key={n} className="grid grid-cols-[1fr_8rem] gap-2">
+                    <TextField name={`date${n}`} type="date" label={`Option ${n} date`} required={n === 1} />
+                    <TextField name={`time${n}`} type="time" label="Time" required={n === 1} />
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+                <TextArea name="note" label="Personal note (optional)" rows={2} placeholder="e.g. It was lovely talking with you today! Here are a few times for your tour." hint="Shown at the top of their email and their page." />
+                <TextField name="minutes" type="number" label="Tour length (minutes)" defaultValue={45} />
+              </div>
+            </ActionForm>
+          </Disclosure>
+        </div>
+      ) : null}
+      {invites.length === 0 ? (
+        <p className="px-5 py-4 text-[0.85rem] text-ink-soft">No private tour invitations yet.</p>
+      ) : (
+        <Table head={["Family", "Times offered", "Status", "Sent", ""]} dense>
+          {invites.map((inv) => {
+            const past = !!inv.chosenAt && inv.chosenAt <= new Date();
+            return (
+              <tr key={inv.id} className={inv.status === "cancelled" ? "text-ink-soft" : ""}>
+                <td>
+                  <p className="font-medium">{inv.name}</p>
+                  <a href={`mailto:${inv.email}`} className="text-[0.8rem] text-blue hover:underline">
+                    {inv.email}
+                  </a>
+                  {inv.phone ? <p className="text-[0.8rem] text-ink-soft">{inv.phone}</p> : null}
+                  {inv.childBirth ? <p className="text-[0.75rem] text-ink-soft">Child: {inv.childBirth > localDateOf(new Date()) ? `due ${fmtDate(inv.childBirth, "MMM d")}` : ageLabel(inv.childBirth, localDateOf(new Date()))}</p> : null}
+                  {inv.message ? <p className="max-w-[16rem] text-[0.75rem] text-ink-soft">“{inv.message}”</p> : null}
+                </td>
+                <td className="text-[0.8rem]">
+                  <ul className="space-y-0.5">
+                    {inv.options.map((o) => {
+                      const chosen = inv.status === "booked" && inv.chosenAt?.getTime() === new Date(o).getTime();
+                      return (
+                        <li key={o} className={chosen ? "font-semibold text-ink" : new Date(o) <= new Date() ? "text-ink-soft line-through decoration-ink/30" : ""}>
+                          {chosen ? "✓ " : ""}
+                          {tourTimeLabel(o)}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </td>
+                <td>{inviteStatus(inv)}</td>
+                <td className="text-[0.75rem] whitespace-nowrap text-ink-soft">
+                  {fmtDateTime(inv.createdAt)}
+                  {inv.createdBy ? <p>by {inv.createdBy}</p> : null}
+                </td>
+                <td className="whitespace-nowrap">
+                  {manage && inv.status !== "cancelled" && !past ? (
+                    <div className="flex gap-1">
+                      <ActionForm action={resendTourInviteAction} submit={{ label: "Resend", variant: "ghost" }}>
+                        <input type="hidden" name="id" value={inv.id} />
+                      </ActionForm>
+                      <ActionForm action={cancelTourInviteAction} submit={{ label: "Withdraw", variant: "ghost" }} confirm={{ title: `Withdraw ${inv.name}’s invitation?`, body: "Their link stops working and any time they chose is released. They aren’t emailed.", confirmLabel: "Withdraw", danger: true }}>
+                        <input type="hidden" name="id" value={inv.id} />
+                      </ActionForm>
+                    </div>
+                  ) : null}
+                  {manage && inv.status === "booked" && past ? (
+                    <div className="flex gap-1">
+                      {(["attended", "no_show"] as const).map((a) => (
+                        <ActionForm key={a} action={inviteAttendanceAction} submit={{ label: a === "attended" ? (inv.attendance === a ? "✓ Came" : "Came") : inv.attendance === a ? "✓ Didn’t come" : "Didn’t come", variant: inv.attendance === a ? "secondary" : "ghost" }}>
+                          <input type="hidden" name="id" value={inv.id} />
+                          <input type="hidden" name="attendance" value={inv.attendance === a ? "" : a} />
+                        </ActionForm>
+                      ))}
+                    </div>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
+    </Card>
+  );
+}
+
 export default async function ToursPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const staff = await requirePermission("families.view");
   const manage = can(staff, "families.manage");
@@ -79,6 +182,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
   const regs = await tourRegistrationsFor(db, pastDates.at(-1) ?? today, upcoming.at(-1)?.date ?? today);
   const byDate = (d: string) => regs.filter((r) => r.tourDate === d).sort((a, b) => (a.status === b.status ? 0 : a.status === "confirmed" ? -1 : 1));
   const next = upcoming.find((t) => !t.closed && tourStartsAt(t.date) > new Date());
+  const invites = await recentTourInvites(db);
   const signedUp = upcoming.reduce((s, t) => s + t.taken, 0);
 
   return (
@@ -92,7 +196,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
               Open the tour page
             </Link>
             <Link href="/admin/inbox" className="text-blue hover:underline">
-              Private tour requests
+              Tour requests (Inbox)
             </Link>
           </div>
         }
@@ -105,6 +209,8 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
       </div>
 
       <div className="space-y-5">
+        <PrivateTours invites={invites} manage={manage} />
+        <h2 className="pt-4 text-[0.95rem] font-semibold text-ink">Group tours</h2>
         {upcoming.length === 0 ? <Empty title="No upcoming tours" /> : null}
         {upcoming.map((t) => (
           <Card
