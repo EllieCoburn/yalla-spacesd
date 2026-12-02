@@ -15,7 +15,7 @@ type Reg = Awaited<ReturnType<typeof tourRegistrationsFor>>[number];
 
 function statusPill(t: TourDate) {
   if (t.closed) return <Pill tone="critical">Called off</Pill>;
-  if (t.spotsLeft === 0) return <Pill tone="warning">Full</Pill>;
+  if (t.spotsLeft === 0) return <Pill tone="warning">Full{t.waitlisted ? ` · ${t.waitlisted} waiting` : ""}</Pill>;
   if (!t.open) return <Pill tone="neutral">Sign-ups closed</Pill>;
   return <Pill tone="positive">Open · {t.spotsLeft} left</Pill>;
 }
@@ -26,10 +26,12 @@ function People({ rows, date, manage, past }: { rows: Reg[]; date: string; manag
     <Table head={["Name", "Contact", "Child", "Interested in", "Signed up", ""]} dense>
       {rows.map((r) => {
         const off = r.status === "cancelled";
+        const waitNo = r.status === "waitlist" ? rows.filter((x) => x.status === "waitlist").indexOf(r) + 1 : 0;
         return (
-          <tr key={r.id} className={off ? "text-ink-soft line-through decoration-ink/30" : ""}>
+          <tr key={r.id} className={off ? "text-ink-soft line-through decoration-ink/30" : waitNo ? "bg-[#f8eedd]/40" : ""}>
             <td>
               <p className="font-medium">{r.name}</p>
+              {waitNo ? <Pill tone="warning">Waitlist #{waitNo}</Pill> : null}
               {r.message ? <p className="max-w-[16rem] text-[0.75rem] text-ink-soft no-underline">“{r.message}”</p> : null}
             </td>
             <td className="text-[0.8rem]">
@@ -202,7 +204,9 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
   const pastDates = groupTourDates(addDaysISO(today, -62), addDaysISO(today, -1)).reverse();
   const past = await toursFor(db, pastDates);
   const regs = await tourRegistrationsFor(db, pastDates.at(-1) ?? today, upcoming.at(-1)?.date ?? today);
-  const byDate = (d: string) => regs.filter((r) => r.tourDate === d).sort((a, b) => (a.status === b.status ? 0 : a.status === "confirmed" ? -1 : 1));
+  // Coming first, then the waitlist in order, then cancelled.
+  const rank = { confirmed: 0, waitlist: 1, cancelled: 2 } as Record<string, number>;
+  const byDate = (d: string) => regs.filter((r) => r.tourDate === d).sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || +a.createdAt - +b.createdAt);
   const next = upcoming.find((t) => !t.closed && tourStartsAt(t.date) > new Date());
   const invites = await recentTourInvites(db);
   const signedUp = upcoming.reduce((s, t) => s + t.taken, 0);

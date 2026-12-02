@@ -6,14 +6,14 @@ import { Mark } from "@/components/brand/Mark";
 import { programs } from "@/content/programs";
 import { Field, SendButton } from "./TourForm";
 
-export type TourOption = { date: string; label: string; spotsLeft: number; open: boolean; closed: boolean; closedReason: string | null };
+export type TourOption = { date: string; label: string; spotsLeft: number; open: boolean; waitlistOpen: boolean; closed: boolean; closedReason: string | null };
 
 const legend = "text-[0.7rem] tracking-[0.18em] text-ink-soft uppercase";
 
 /** Group tour sign-up: choose one of the upcoming dates, then your details. */
 export function GroupTourForm({ tours }: { tours: TourOption[] }) {
   const [state, action] = useActionState<TourSignupState, FormData>(signUpForTourAction, undefined);
-  const firstOpen = tours.find((t) => t.open)?.date ?? "";
+  const firstOpen = (tours.find((t) => t.open) ?? tours.find((t) => t.waitlistOpen))?.date ?? "";
   const [date, setDate] = useState(firstOpen);
   const [interests, setInterests] = useState<string[]>([]);
 
@@ -22,15 +22,21 @@ export function GroupTourForm({ tours }: { tours: TourOption[] }) {
     return (
       <div className="flex min-h-[24rem] flex-col items-center justify-center text-center">
         <Mark name="arch" className="h-14 w-auto text-blue" />
-        <h3 className="display mt-8 text-[2.2rem]">You’re signed up.</h3>
+        <h3 className="display mt-8 text-[2.2rem]">{state.waitlist ? "You’re on the waitlist." : "You’re signed up."}</h3>
         <p className="mt-4 max-w-sm text-ink-soft">
-          See you {t ? <>on {t.label}</> : "soon"} at 4:30pm. We’ve sent the details{state.email ? <> to {state.email}</> : null}, and we’ll send a reminder the evening before.
+          {state.waitlist ? (
+            <>The tour {t ? <>on {t.label}</> : null} is full. If a spot opens, it’s yours, and we’ll email you{state.email ? <> at {state.email}</> : null} right away.</>
+          ) : (
+            <>
+              See you {t ? <>on {t.label}</> : "soon"} at 4:30pm. We’ve sent the details{state.email ? <> to {state.email}</> : null}, and we’ll send a reminder the evening before.
+            </>
+          )}
         </p>
       </div>
     );
   }
 
-  if (!tours.some((t) => t.open))
+  if (!tours.some((t) => t.open || t.waitlistOpen))
     return (
       <p className="text-ink-soft">
         All of our upcoming group tours are full. Please check back soon, or email <a href="mailto:hello@yallaspacesd.com" className="underline decoration-blue/40 underline-offset-4">hello@yallaspacesd.com</a>.
@@ -47,17 +53,26 @@ export function GroupTourForm({ tours }: { tours: TourOption[] }) {
         <div className="mt-4 grid gap-2 sm:grid-cols-2">
           {tours.map((t) => {
             const on = date === t.date;
-            const note = t.closed ? (t.closedReason ? `No tour: ${t.closedReason}` : "No tour this day") : !t.open ? (t.spotsLeft === 0 ? "Full" : "Sign-ups closed") : t.spotsLeft <= 3 ? `${t.spotsLeft} ${t.spotsLeft === 1 ? "place" : "places"} left` : "4:30pm";
+            const choosable = t.open || t.waitlistOpen;
+            const note = t.closed ? (t.closedReason ? `No tour: ${t.closedReason}` : "No tour this day") : t.waitlistOpen ? "Tour full · Join waitlist" : !t.open ? "Sign-ups closed" : t.spotsLeft <= 2 ? `${t.spotsLeft} ${t.spotsLeft === 1 ? "place" : "places"} left` : "4:30pm";
             return (
               <label
                 key={t.date}
-                className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-colors ${
-                  !t.open ? "cursor-not-allowed border-ink/10 text-ink/40" : on ? "border-ink bg-ink text-chalk" : "border-ink/20 hover:border-ink/60"
+                className={`flex gap-3 rounded-2xl border px-4 py-3 transition-colors ${t.waitlistOpen ? "flex-col items-start gap-0.5" : "items-center justify-between"} ${
+                  !choosable
+                    ? "cursor-not-allowed border-ink/10 text-ink/40"
+                    : t.waitlistOpen
+                      ? on
+                        ? "cursor-pointer border-ink/50 bg-ink/10 text-ink"
+                        : "cursor-pointer border-dashed border-ink/20 text-ink/50 hover:border-ink/40"
+                      : on
+                        ? "cursor-pointer border-ink bg-ink text-chalk"
+                        : "cursor-pointer border-ink/20 hover:border-ink/60"
                 }`}
               >
-                <input type="radio" name="tourDate" value={t.date} checked={on} disabled={!t.open} onChange={() => setDate(t.date)} className="sr-only" />
+                <input type="radio" name="tourDate" value={t.date} checked={on} disabled={!choosable} onChange={() => setDate(t.date)} className="sr-only" />
                 <span className="text-[0.95rem]">{t.label}</span>
-                <span className={`text-[0.78rem] ${on ? "text-chalk/80" : "text-ink-soft"} ${!t.open ? "text-ink/40" : ""}`}>{note}</span>
+                <span className={`text-[0.78rem] whitespace-nowrap ${on && t.open ? "text-chalk/80" : "text-ink-soft"} ${!choosable ? "text-ink/40" : ""}`}>{note}</span>
               </label>
             );
           })}
@@ -117,7 +132,7 @@ export function GroupTourForm({ tours }: { tours: TourOption[] }) {
         </p>
       ) : null}
       <div className="flex justify-center">
-        <SendButton className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue sm:w-auto sm:px-10">Sign up for this tour</SendButton>
+        <SendButton className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue sm:w-auto sm:px-10">{tours.find((t) => t.date === date)?.waitlistOpen ? "Join the waitlist" : "Sign up for this tour"}</SendButton>
       </div>
     </form>
   );

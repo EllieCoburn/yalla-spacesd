@@ -26,10 +26,10 @@ export const reopenTourDateAction = adminAction("families.manage", async ({ db, 
 });
 
 export const cancelTourSignupAction = adminAction("families.manage", async ({ db, actor, str }) => {
-  await cancelTourRegistration(db, str("id"), { actor });
+  await cancelTourRegistration(db, str("id"), { actor }, { baseUrl: await baseUrl() });
   revalidatePath("/admin/tours");
   revalidatePath("/book-a-tour");
-  return "Sign-up cancelled (the family isn’t emailed).";
+  return "Sign-up cancelled (the family isn’t emailed). If anyone was on the waitlist, the first family got the place and was emailed.";
 });
 
 export const tourAttendanceAction = adminAction("families.manage", async ({ db, actor, str }) => {

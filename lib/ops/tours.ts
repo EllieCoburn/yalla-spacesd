@@ -46,7 +46,21 @@ export const tourStartsAt = (d: string) => zonedDateTime(d, TOUR_TIME);
 export const tourSignupClosesAt = (d: string) => zonedDateTime(d, CLOSES_AT);
 export const tourDateLabel = (d: string) => fmtDate(d, "EEEE, MMMM d");
 
-export type TourDate = { date: string; label: string; capacity: number; taken: number; spotsLeft: number; closedReason: string | null; closed: boolean; open: boolean };
+export type TourDate = {
+  date: string;
+  label: string;
+  capacity: number;
+  taken: number;
+  spotsLeft: number;
+  /** Families waiting for a place, in the order they joined. */
+  waitlisted: number;
+  closedReason: string | null;
+  closed: boolean;
+  /** A place can be booked now. */
+  open: boolean;
+  /** Full, but families can still join the waitlist (until noon on the day). */
+  waitlistOpen: boolean;
+};
 
 /** Upcoming group tours with their places left, and whether each can still be booked. */
 export async function upcomingTours(db: Executor, opts: { now?: Date; days?: number } = {}): Promise<TourDate[]> {
@@ -58,22 +72,31 @@ export async function upcomingTours(db: Executor, opts: { now?: Date; days?: num
 /** Places taken and left, and whether sign-ups are open, for these tour dates. */
 export async function toursFor(db: Executor, dates: string[], now = new Date()): Promise<TourDate[]> {
   if (!dates.length) return [];
-  const capacity = Number(await getPolicy(db, "tours.groupCapacity")) || 8;
+  const capacity = Number(await getPolicy(db, "tours.groupCapacity")) || 5;
   const closures = new Map((await db.select().from(tourClosures).where(inArray(tourClosures.tourDate, dates))).map((c) => [c.tourDate, c.reason ?? ""]));
-  const counts = new Map(
-    (
-      await db
-        .select({ d: tourRegistrations.tourDate, n: sql<number>`count(*)::int` })
-        .from(tourRegistrations)
-        .where(and(inArray(tourRegistrations.tourDate, dates), eq(tourRegistrations.status, "confirmed")))
-        .groupBy(tourRegistrations.tourDate)
-    ).map((r) => [r.d, r.n]),
-  );
+  const rows = await db
+    .select({ d: tourRegistrations.tourDate, status: tourRegistrations.status, n: sql<number>`count(*)::int` })
+    .from(tourRegistrations)
+    .where(and(inArray(tourRegistrations.tourDate, dates), inArray(tourRegistrations.status, ["confirmed", "waitlist"])))
+    .groupBy(tourRegistrations.tourDate, tourRegistrations.status);
+  const count = (d: string, status: string) => rows.find((r) => r.d === d && r.status === status)?.n ?? 0;
   return dates.map((date) => {
-    const taken = counts.get(date) ?? 0;
+    const taken = count(date, "confirmed");
     const closed = closures.has(date);
     const spotsLeft = Math.max(0, capacity - taken);
-    return { date, label: tourDateLabel(date), capacity, taken, spotsLeft, closedReason: closed ? closures.get(date) || null : null, closed, open: !closed && spotsLeft > 0 && now < tourSignupClosesAt(date) };
+    const beforeCutoff = !closed && now < tourSignupClosesAt(date);
+    return {
+      date,
+      label: tourDateLabel(date),
+      capacity,
+      taken,
+      spotsLeft,
+      waitlisted: count(date, "waitlist"),
+      closedReason: closed ? closures.get(date) || null : null,
+      closed,
+      open: beforeCutoff && spotsLeft > 0,
+      waitlistOpen: beforeCutoff && spotsLeft === 0,
+    };
   });
 }
 
@@ -115,9 +138,10 @@ export async function registerForTour(db: DB, input: TourSignup, now = new Date(
     const [already] = await tx
       .select({ id: tourRegistrations.id })
       .from(tourRegistrations)
-      .where(and(eq(tourRegistrations.tourDate, tour.date), eq(tourRegistrations.email, email), eq(tourRegistrations.status, "confirmed")));
+      .where(and(eq(tourRegistrations.tourDate, tour.date), eq(tourRegistrations.email, email), inArray(tourRegistrations.status, ["confirmed", "waitlist"])));
     if (already) throw new OpsError("duplicate", `You’re already signed up for ${tour.label}. Check your email for the details.`);
-    if (tour.spotsLeft <= 0) throw new OpsError("full", `The tour on ${tour.label} is full. Please choose another date.`);
+    // Full: they join the waitlist (in order) and get the first place that opens.
+    const status = tour.spotsLeft > 0 ? "confirmed" : "waitlist";
     // A gentle limit on repeat sign-ups from one connection.
     if (input.ip) {
       const [recent] = await tx
@@ -128,15 +152,16 @@ export async function registerForTour(db: DB, input: TourSignup, now = new Date(
     }
     const [r] = await tx
       .insert(tourRegistrations)
-      .values({ tourDate: tour.date, name, email, phone, childBirth: birth, interests: input.interests?.trim().slice(0, 500) || null, message: input.message?.trim().slice(0, 2000) || null, ip: input.ip ?? null })
+      .values({ tourDate: tour.date, name, email, phone, childBirth: birth, interests: input.interests?.trim().slice(0, 500) || null, message: input.message?.trim().slice(0, 2000) || null, ip: input.ip ?? null, status })
       .returning();
     return { r, tour };
   });
 
   if (input.notify !== false) {
     const first = name.split(" ")[0];
+    const waiting = reg.r.status === "waitlist";
     await notifyStaff(db, {
-      key: "tour_confirmed",
+      key: waiting ? "tour_waitlisted" : "tour_confirmed",
       to: email,
       vars: { name: first, date: reg.tour.label, details: tourDetails(reg.r.tourDate, input.baseUrl), manage_link: `${input.baseUrl}${tourManagePath(reg.r.id)}`, calendar_link: `${input.baseUrl}${tourCalendarPath(reg.r.id)}` },
       relatedType: "tour",
@@ -154,7 +179,14 @@ export async function registerForTour(db: DB, input: TourSignup, now = new Date(
       await notifyStaff(db, {
         key: "staff_tour_signup",
         to,
-        vars: { name, date: reg.tour.label, count: String(reg.tour.taken + 1), capacity: String(reg.tour.capacity), details: lines.join("\n"), link: `${input.baseUrl}/admin/tours?date=${reg.r.tourDate}` },
+        vars: {
+          name,
+          date: reg.tour.label,
+          what: waiting ? "joined the waitlist for" : "signed up for",
+          count: waiting ? `the tour is full; ${reg.tour.waitlisted + 1} on the waitlist` : `${reg.tour.taken + 1} of ${reg.tour.capacity} families so far`,
+          details: lines.join("\n"),
+          link: `${input.baseUrl}/admin/tours?date=${reg.r.tourDate}`,
+        },
         relatedType: "tour",
         relatedId: reg.r.id,
         replyTo: email,
@@ -189,8 +221,8 @@ export async function addTourGuest(db: Executor, actor: Actor, input: { tourDate
   return r;
 }
 
-/** A family (from their email link) or staff cancels a sign-up. */
-export async function cancelTourRegistration(db: Executor, id: string, by: { family: true } | { actor: Actor }) {
+/** A family (from their email link) or staff cancels a sign-up. A confirmed place that frees up goes to the waitlist. */
+export async function cancelTourRegistration(db: Executor, id: string, by: { family: true } | { actor: Actor }, opts: { baseUrl?: string; now?: Date } = {}) {
   const [r] = await db.select().from(tourRegistrations).where(eq(tourRegistrations.id, id));
   if (!r) throw new OpsError("not_found", "We couldn’t find that tour sign-up.");
   if (r.status === "cancelled") return r;
@@ -200,7 +232,40 @@ export async function cancelTourRegistration(db: Executor, id: string, by: { fam
     .where(eq(tourRegistrations.id, id))
     .returning();
   if ("actor" in by) await audit(db, by.actor, { action: "tour.cancel_signup", entityType: "tour", entityId: id, summary: `Cancelled ${r.name}’s tour on ${tourDateLabel(r.tourDate)}` });
+  if (r.status === "confirmed" && opts.baseUrl) await fillFromWaitlist(db, r.tourDate, { baseUrl: opts.baseUrl, now: opts.now });
   return u;
+}
+
+/**
+ * Gives free places on a tour to the waitlist, first come first served, until the tour starts. Each family moved
+ * up is emailed a confirmation. Returns how many were moved up.
+ */
+export async function fillFromWaitlist(db: Executor, date: string, opts: { baseUrl: string; now?: Date }) {
+  const now = opts.now ?? new Date();
+  if (now >= tourStartsAt(date)) return 0;
+  const [tour] = await toursFor(db, [date], now);
+  if (!tour || tour.closed || tour.spotsLeft <= 0) return 0;
+  const waiting = await db
+    .select()
+    .from(tourRegistrations)
+    .where(and(eq(tourRegistrations.tourDate, date), eq(tourRegistrations.status, "waitlist")))
+    .orderBy(asc(tourRegistrations.createdAt))
+    .limit(tour.spotsLeft);
+  let moved = 0;
+  for (const w of waiting) {
+    const [u] = await db.update(tourRegistrations).set({ status: "confirmed" }).where(and(eq(tourRegistrations.id, w.id), eq(tourRegistrations.status, "waitlist"))).returning();
+    if (!u) continue;
+    moved++;
+    if (u.email)
+      await notifyStaff(db, {
+        key: "tour_spot_opened",
+        to: u.email,
+        vars: { name: u.name.split(" ")[0], date: tourDateLabel(date), details: tourDetails(date, opts.baseUrl), manage_link: `${opts.baseUrl}${tourManagePath(u.id)}`, calendar_link: `${opts.baseUrl}${tourCalendarPath(u.id)}` },
+        relatedType: "tour",
+        relatedId: u.id,
+      }).catch((e) => console.error("[tour waitlist email failed]", (e as Error).message?.slice(0, 120)));
+  }
+  return moved;
 }
 
 /** Staff record whether someone came. */
@@ -220,7 +285,7 @@ export async function closeTourDate(db: DB, actor: Actor, input: { date: string;
     const rows = await tx
       .update(tourRegistrations)
       .set({ status: "cancelled", cancelledAt: new Date(), cancelledBy: actor.name })
-      .where(and(eq(tourRegistrations.tourDate, input.date), eq(tourRegistrations.status, "confirmed")))
+      .where(and(eq(tourRegistrations.tourDate, input.date), inArray(tourRegistrations.status, ["confirmed", "waitlist"])))
       .returning();
     await audit(tx, actor, { action: "tour.close_date", entityType: "tour", entityId: input.date, summary: `Called off the ${tourDateLabel(input.date)} group tour${reason ? ` (${reason})` : ""}; ${rows.length} sign-up${rows.length === 1 ? "" : "s"} cancelled` });
     return rows;

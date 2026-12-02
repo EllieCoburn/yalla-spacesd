@@ -39,6 +39,19 @@ export default async function ManageTour({ searchParams }: { searchParams: Promi
               Choose another date
             </Link>
           </>
+        ) : r.status === "waitlist" ? (
+          <>
+            <h1 className="display mt-8 text-[2.2rem]">You’re on the waitlist.</h1>
+            <p className="mt-4 text-ink-soft">
+              The group tour on <strong className="font-medium text-ink">{tourDateLabel(r.tourDate)}</strong> is full. If a spot opens, it’s yours, and we’ll email you right away.
+            </p>
+            {tourStartsAt(r.tourDate) > new Date() ? (
+              <>
+                <p className="mt-10 text-[0.9rem] text-ink-soft">Rather choose another date? Leave the waitlist, then sign up for a different tour.</p>
+                <CancelTourForm r={r.id} k={key} label="Leave the waitlist" />
+              </>
+            ) : null}
+          </>
         ) : (
           <>
             <h1 className="display mt-8 text-[2.2rem]">See you {tourStartsAt(r.tourDate) > new Date() ? "soon" : "again"}, {r.name.split(" ")[0]}.</h1>

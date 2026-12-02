@@ -6,12 +6,12 @@ import { cancelTourAction, type TourCancelState } from "@/app/(site)/book-a-tour
 import { SendButton } from "./TourForm";
 
 /** Cancel button on the tour page reached from the confirmation email. */
-export function CancelTourForm({ r, k }: { r: string; k: string }) {
+export function CancelTourForm({ r, k, label = "Cancel my spot" }: { r: string; k: string; label?: string }) {
   const [state, action] = useActionState<TourCancelState, FormData>(cancelTourAction, undefined);
   if (state?.ok)
     return (
       <div className="mt-8">
-        <p className="text-ink">Your spot is cancelled. Thanks for letting us know.</p>
+        <p className="text-ink">Done. Thanks for letting us know.</p>
         <Link href="/book-a-tour" className="mt-6 inline-flex h-12 items-center rounded-full bg-ink px-7 text-[0.9rem] text-chalk hover:bg-blue">
           Choose another date
         </Link>
@@ -26,7 +26,7 @@ export function CancelTourForm({ r, k }: { r: string; k: string }) {
           {state.error}
         </p>
       ) : null}
-      <SendButton className="inline-flex h-12 items-center rounded-full border border-ink px-7 text-[0.9rem] text-ink transition-colors hover:bg-ink hover:text-chalk">Cancel my spot</SendButton>
+      <SendButton className="inline-flex h-12 items-center rounded-full border border-ink px-7 text-[0.9rem] text-ink transition-colors hover:bg-ink hover:text-chalk">{label}</SendButton>
     </form>
   );
 }

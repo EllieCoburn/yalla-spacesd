@@ -23,7 +23,7 @@ const mapsLink = `https://www.google.com/maps/search/?api=1&query=${mapsQuery}`;
 
 export default async function BookATourPage() {
   // Today's tour drops off once sign-ups close at noon; full or called-off dates stay, so families see why.
-  const tours = (isDbConfigured() ? await upcomingTours(getDb()).catch(() => []) : []).filter((t) => t.open || t.closed || t.spotsLeft === 0);
+  const tours = (isDbConfigured() ? await upcomingTours(getDb()).catch(() => []) : []).filter((t) => t.open || t.closed || t.waitlistOpen);
   return (
     <>
       <PageHero
@@ -48,7 +48,7 @@ export default async function BookATourPage() {
               Group tours are held at <strong className="font-medium text-ink">4:30 PM on the first and third Tuesday of each month</strong>. These tours are a wonderful opportunity to explore our space, learn more about our programs, and ask questions about the Yalla experience.
             </p>
             <div className="mt-8">
-              {tours.length ? <GroupTourForm tours={tours.map(({ date, label, spotsLeft, open, closed, closedReason }) => ({ date, label, spotsLeft, open, closed, closedReason }))} /> : <TourForm />}
+              {tours.length ? <GroupTourForm tours={tours.map(({ date, label, spotsLeft, open, waitlistOpen, closed, closedReason }) => ({ date, label, spotsLeft, open, waitlistOpen, closed, closedReason }))} /> : <TourForm />}
             </div>
 
             <div className="hairline mt-14 border-t pt-10">

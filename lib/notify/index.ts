@@ -56,6 +56,8 @@ export type TemplateKey =
   | "tour_reminder"
   | "tour_cancelled"
   | "staff_tour_signup"
+  | "tour_waitlisted"
+  | "tour_spot_opened"
   | "private_tour_invite"
   | "private_tour_confirmed"
   | "staff_private_tour_booked"
@@ -286,10 +288,24 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     essential: true,
     audience: "staff",
   },
+  tour_waitlisted: {
+    name: "Group tour waitlist (to families)",
+    subject: "You’re on the waitlist for the Yalla tour on {{date}}",
+    body: "Hi {{name}},\n\nThanks for your interest in touring Yalla! The group tour on {{date}} is full, so we’ve added you to the waitlist.\n\nIf a spot opens up, we’ll save it for you and email you right away with the details.\n\nIf your plans change, you can [leave the waitlist]({{manage_link}}).\n\nWarmly,\nTeam Yalla",
+    essential: true,
+    audience: "family",
+  },
+  tour_spot_opened: {
+    name: "Group tour spot opened from the waitlist (to families)",
+    subject: "Good news: you’re booked for the Yalla tour on {{date}}",
+    body: "# A spot opened up!\n\nHi {{name}},\n\nA family can no longer make it, so your spot on the group tour is confirmed. Here are the details:\n\n{{details}}\n\nYour tour guide will meet you in the front lobby. You can also [add it to your calendar]({{calendar_link}}).\n\nIf you can’t make it, please [cancel your spot]({{manage_link}}) so another family can come.\n\nWarmly,\nTeam Yalla",
+    essential: true,
+    audience: "family",
+  },
   staff_tour_signup: {
     name: "New group tour sign-up (to staff)",
     subject: "Tour sign-up: {{name}} · {{date}}",
-    body: "{{name}} signed up for the group tour on {{date}} ({{count}} of {{capacity}} families so far).\n\n{{details}}\n\n{{link}}",
+    body: "{{name}} {{what}} the group tour on {{date}} ({{count}}).\n\n{{details}}\n\n{{link}}",
     essential: true,
     audience: "staff",
   },
@@ -645,7 +661,9 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   private_tour_confirmed: ["name", "date", "details", "calendar_link", "manage_link"],
   staff_private_tour_booked: ["name", "date", "changed", "details", "link"],
   tour_cancelled: ["name", "date", "reason", "book_link"],
-  staff_tour_signup: ["name", "date", "count", "capacity", "details", "link"],
+  staff_tour_signup: ["name", "what", "date", "count", "details", "link"],
+  tour_waitlisted: ["name", "date", "manage_link"],
+  tour_spot_opened: ["name", "date", "details", "calendar_link", "manage_link"],
   family_welcome: ["guardian_first_name", "portal_link"],
   staff_family_joined: ["family_name", "details", "link"],
   staff_new_booking: ["summary", "details", "reference", "link"],
@@ -730,7 +748,8 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   options: "• Tuesday, December 8 at 10:00am\n• Wednesday, December 9 at 4:30pm\n• Thursday, December 10 at 9:30am",
   changed: "",
   manage_link: "https://example.com/book-a-tour/manage?r=sample",
-  count: "3",
+  count: "3 of 5 families so far",
+  what: "signed up for",
   capacity: "8",
   note: "We’ve added some extra discounts to your Camp Yalla booking. Everything is below, ready whenever you are.\n\n",
   hold_note: " Your spots are saved until Thu 3 Dec 2026, 1:06pm.",

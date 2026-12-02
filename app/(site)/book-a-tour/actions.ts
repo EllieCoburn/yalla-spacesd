@@ -7,7 +7,7 @@ import { validLinkKey } from "@/lib/links";
 import { cancelTourRegistration, registerForTour } from "@/lib/ops/tours";
 import { requestContext } from "../portal/session";
 
-export type TourSignupState = { ok?: boolean; date?: string; email?: string; error?: string; at?: number } | undefined;
+export type TourSignupState = { ok?: boolean; date?: string; email?: string; waitlist?: boolean; error?: string; at?: number } | undefined;
 
 const FALLBACK = "We couldn’t sign you up just now. Please email hello@yallaspacesd.com or call 619.775.4008.";
 
@@ -32,7 +32,7 @@ export async function signUpForTourAction(_: TourSignupState, form: FormData): P
       baseUrl,
     });
     revalidatePath("/book-a-tour");
-    return { ok: true, date: r.tourDate, email: r.email, at: Date.now() };
+    return { ok: true, date: r.tourDate, email: r.email, waitlist: r.status === "waitlist", at: Date.now() };
   } catch (e) {
     if (e instanceof OpsError) return { error: e.message, at: Date.now() };
     console.error("[tour sign-up failed]", (e as Error).message?.slice(0, 200));
@@ -48,7 +48,8 @@ export async function cancelTourAction(_: TourCancelState, form: FormData): Prom
   const key = String(form.get("k") ?? "");
   if (!isDbConfigured() || !validLinkKey("tour", id, key)) return { error: "This link isn’t valid. Please use the link in your email." };
   try {
-    await cancelTourRegistration(getDb(), id, { family: true });
+    const { baseUrl } = await requestContext();
+    await cancelTourRegistration(getDb(), id, { family: true }, { baseUrl });
     revalidatePath("/book-a-tour");
     return { ok: true };
   } catch (e) {
