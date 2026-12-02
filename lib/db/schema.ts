@@ -1041,7 +1041,7 @@ export const tourRegistrations = pgTable(
     id: id(),
     tourDate: text("tour_date").notNull(), // YYYY-MM-DD, Pacific
     name: text("name").notNull(),
-    email: text("email").notNull(),
+    email: text("email").notNull(), // "" when staff added someone without one
     phone: text("phone"),
     childBirth: text("child_birth"), // date of birth or due date, YYYY-MM-DD
     interests: text("interests"),
@@ -1052,6 +1052,8 @@ export const tourRegistrations = pgTable(
     cancelledBy: text("cancelled_by"), // "family" or the staff member's name
     reminderSentAt: ts("reminder_sent_at"),
     ip: text("ip"),
+    source: text("source").notNull().default("website"), // website | staff
+    addedBy: text("added_by"),
     createdAt: createdAt(),
   },
   (t) => [index("tour_registrations_date_idx").on(t.tourDate, t.status), index("tour_registrations_email_idx").on(t.email)],

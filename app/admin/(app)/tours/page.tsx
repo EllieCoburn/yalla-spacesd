@@ -7,7 +7,7 @@ import { getDb } from "@/lib/db";
 import { groupTourDates, TOUR_TIME_LABEL, toursFor, tourRegistrationsFor, tourStartsAt, upcomingTours, type TourDate } from "@/lib/ops/tours";
 import { addDaysISO, ageLabel, fmtDate, fmtDateTime, localDateOf, todayLA } from "@/lib/time";
 import { recentTourInvites, tourTimeLabel, type TourInvite } from "@/lib/ops/private-tours";
-import { cancelTourInviteAction, cancelTourSignupAction, closeTourDateAction, createTourInviteAction, inviteAttendanceAction, reopenTourDateAction, resendTourInviteAction, tourAttendanceAction } from "./actions";
+import { addTourGuestAction, cancelTourInviteAction, cancelTourSignupAction, closeTourDateAction, createTourInviteAction, inviteAttendanceAction, reopenTourDateAction, resendTourInviteAction, tourAttendanceAction } from "./actions";
 
 export const metadata = { title: "Tours" };
 
@@ -33,15 +33,20 @@ function People({ rows, date, manage, past }: { rows: Reg[]; date: string; manag
               {r.message ? <p className="max-w-[16rem] text-[0.75rem] text-ink-soft no-underline">“{r.message}”</p> : null}
             </td>
             <td className="text-[0.8rem]">
-              <a href={`mailto:${r.email}`} className="text-blue hover:underline">
-                {r.email}
-              </a>
+              {r.email ? (
+                <a href={`mailto:${r.email}`} className="text-blue hover:underline">
+                  {r.email}
+                </a>
+              ) : (
+                <span className="text-ink-soft">No email</span>
+              )}
               {r.phone ? <p className="text-ink-soft">{r.phone}</p> : null}
             </td>
             <td className="text-[0.8rem] whitespace-nowrap">{r.childBirth ? (r.childBirth > date ? `Due ${fmtDate(r.childBirth, "MMM d")}` : ageLabel(r.childBirth, date)) : "—"}</td>
             <td className="max-w-[12rem] text-[0.8rem]">{r.interests ?? "—"}</td>
             <td className="text-[0.75rem] whitespace-nowrap text-ink-soft">
               {fmtDateTime(r.createdAt)}
+              {r.source === "staff" ? <p className="no-underline">Added by {r.addedBy ?? "staff"}</p> : null}
               {off ? <p className="no-underline">Cancelled{r.cancelledBy ? ` by ${r.cancelledBy === "family" ? "the family" : r.cancelledBy}` : ""}</p> : null}
             </td>
             <td className="whitespace-nowrap">
@@ -65,6 +70,23 @@ function People({ rows, date, manage, past }: { rows: Reg[]; date: string; manag
         );
       })}
     </Table>
+  );
+}
+
+function AddGuest({ date }: { date: string }) {
+  return (
+    <Disclosure label="Add a family">
+      <ActionForm action={addTourGuestAction} submit={{ label: "Add to this tour" }} resetOnSuccess>
+        <input type="hidden" name="date" value={date} />
+        <div className="grid gap-3 sm:grid-cols-3">
+          <TextField name="name" label="Name" required />
+          <TextField name="email" type="email" label="Email (optional)" />
+          <TextField name="phone" type="tel" label="Phone (optional)" />
+        </div>
+        <TextField name="message" label="Note (optional)" />
+        <p className="text-[0.78rem] text-ink-soft">For someone you spoke with, or who just turned up. No email is sent, and it works even if the tour is full or has passed.</p>
+      </ActionForm>
+    </Disclosure>
   );
 }
 
@@ -232,9 +254,10 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
             padded={false}
           >
             {t.closed ? <p className="border-b border-ink/8 px-5 py-3 text-[0.85rem] text-[#8a2333]">Called off{t.closedReason ? `: ${t.closedReason}` : ""}. It isn’t offered on the website.</p> : null}
-            <People rows={byDate(t.date)} date={t.date} manage={manage} past={false} />
+            <People rows={byDate(t.date)} date={t.date} manage={manage} past={tourStartsAt(t.date) <= new Date()} />
             {manage ? (
-              <div className="border-t border-ink/8 px-5 py-3">
+              <div className="space-y-2 border-t border-ink/8 px-5 py-3">
+                {!t.closed ? <AddGuest date={t.date} /> : null}
                 {t.closed ? (
                   <ActionForm action={reopenTourDateAction} submit={{ label: "Reopen this tour", variant: "secondary" }}>
                     <input type="hidden" name="date" value={t.date} />
@@ -257,14 +280,19 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
           </Card>
         ))}
 
-        {past.some((t) => byDate(t.date).length) ? (
+        {past.length ? (
           <>
             <h2 className="pt-6 text-[0.95rem] font-semibold text-ink">Recent tours</h2>
             {past
-              .filter((t) => byDate(t.date).length)
+              .filter((t) => !t.closed || byDate(t.date).length)
               .map((t) => (
                 <Card key={t.date} title={`${fmtDate(t.date, "EEEE, MMMM d")} · ${TOUR_TIME_LABEL}`} actions={<span className="text-ink-soft">{byDate(t.date).filter((r) => r.attendance === "attended").length} came</span>} padded={false}>
                   <People rows={byDate(t.date)} date={t.date} manage={manage} past />
+                  {manage ? (
+                    <div className="border-t border-ink/8 px-5 py-3">
+                      <AddGuest date={t.date} />
+                    </div>
+                  ) : null}
                 </Card>
               ))}
           </>

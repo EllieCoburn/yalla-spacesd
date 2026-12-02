@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import * as s from "@/lib/db/schema";
 import { validLinkKey } from "@/lib/links";
-import { cancelTourRegistration, closeTourDate, groupTourDates, isGroupTourDate, registerForTour, sendTourReminders, tourIcs, tourManagePath, upcomingTours } from "@/lib/ops/tours";
+import { addTourGuest, cancelTourRegistration, closeTourDate, groupTourDates, isGroupTourDate, registerForTour, sendTourReminders, tourIcs, tourManagePath, upcomingTours } from "@/lib/ops/tours";
 import { db, owner, reset } from "./helpers";
 
 beforeEach(reset);
@@ -103,4 +103,21 @@ it("calendar invite starts at 4:30pm Pacific", () => {
   const ics = tourIcs({ id: "abc", tourDate: "2026-12-15" }, "http://test");
   expect(ics).toContain("DTSTART:20261216T003000Z");
   expect(ics).toContain("DTEND:20261216T011500Z");
+});
+
+describe("Staff adding a family", () => {
+  it("works for a full or past tour, without an email address, and sends nothing", async () => {
+    for (let i = 0; i < 8; i++) await registerForTour(db(), { ...base, email: `f${i}@example.com`, tourDate: "2026-12-15", notify: false }, NOW);
+    const r = await addTourGuest(db(), owner, { tourDate: "2026-12-15", name: "Smith family" });
+    expect(r).toMatchObject({ email: "", source: "staff", addedBy: owner.name, status: "confirmed" });
+    await addTourGuest(db(), owner, { tourDate: "2026-12-01", name: "Past family", email: "past@example.com" });
+    await expect(addTourGuest(db(), owner, { tourDate: "2026-12-01", name: "Again", email: "PAST@example.com" })).rejects.toThrow(/already on this tour/);
+    await expect(addTourGuest(db(), owner, { tourDate: "2026-12-08", name: "Wrong day" })).rejects.toThrow(/isn’t a group tour date/);
+    expect(await db().select().from(s.messages)).toHaveLength(0);
+    // Calling the date off emails the 8 who signed up online, and skips the family with no address.
+    expect(await closeTourDate(db(), owner, { date: "2026-12-15", baseUrl: "http://test" })).toBe(9);
+    const sent = await msgs("tour_cancelled");
+    expect(sent).toHaveLength(8);
+    expect(sent.every((m) => m.toAddress.endsWith("@example.com"))).toBe(true);
+  });
 });

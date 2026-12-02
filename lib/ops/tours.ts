@@ -164,6 +164,31 @@ export async function registerForTour(db: DB, input: TourSignup, now = new Date(
   return reg.r;
 }
 
+/**
+ * Staff add a family to a group tour themselves (after a call, or someone who just turned up). No emails are sent,
+ * and the usual limits don't apply: past tours, full tours and after the noon cut-off are all allowed.
+ */
+export async function addTourGuest(db: Executor, actor: Actor, input: { tourDate: string; name: string; email?: string | null; phone?: string | null; message?: string | null }) {
+  if (!isGroupTourDate(input.tourDate)) throw new OpsError("invalid", "That isn’t a group tour date.");
+  const name = input.name.trim().slice(0, 200);
+  if (!name) throw new OpsError("invalid", "Add the family’s name.");
+  const email = input.email?.trim().toLowerCase().slice(0, 200) ?? "";
+  if (email && !EMAIL.test(email)) throw new OpsError("invalid", "Check the email address.");
+  if (email) {
+    const [already] = await db
+      .select({ id: tourRegistrations.id })
+      .from(tourRegistrations)
+      .where(and(eq(tourRegistrations.tourDate, input.tourDate), eq(tourRegistrations.email, email), eq(tourRegistrations.status, "confirmed")));
+    if (already) throw new OpsError("duplicate", "They’re already on this tour.");
+  }
+  const [r] = await db
+    .insert(tourRegistrations)
+    .values({ tourDate: input.tourDate, name, email, phone: input.phone?.trim().slice(0, 40) || null, message: input.message?.trim().slice(0, 2000) || null, source: "staff", addedBy: actor.name })
+    .returning();
+  await audit(db, actor, { action: "tour.add_guest", entityType: "tour", entityId: r.id, summary: `Added ${name} to the ${tourDateLabel(input.tourDate)} group tour` });
+  return r;
+}
+
 /** A family (from their email link) or staff cancels a sign-up. */
 export async function cancelTourRegistration(db: Executor, id: string, by: { family: true } | { actor: Actor }) {
   const [r] = await db.select().from(tourRegistrations).where(eq(tourRegistrations.id, id));
@@ -201,7 +226,7 @@ export async function closeTourDate(db: DB, actor: Actor, input: { date: string;
     return rows;
   });
   if (input.notify !== false)
-    for (const r of cancelled)
+    for (const r of cancelled.filter((x) => x.email))
       await notifyStaff(db, {
         key: "tour_cancelled",
         to: r.email,
@@ -226,7 +251,7 @@ export async function sendTourReminders(db: Executor, opts: { baseUrl: string; n
     .select()
     .from(tourRegistrations)
     .where(and(eq(tourRegistrations.tourDate, tomorrow), eq(tourRegistrations.status, "confirmed"), isNull(tourRegistrations.reminderSentAt)));
-  for (const r of due) {
+  for (const r of due.filter((x) => x.email)) {
     // Claim it first, so two runs can't both send.
     const [claimed] = await db
       .update(tourRegistrations)

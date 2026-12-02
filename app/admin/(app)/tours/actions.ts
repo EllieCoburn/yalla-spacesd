@@ -73,3 +73,11 @@ export const inviteAttendanceAction = adminAction("families.manage", async ({ db
   revalidatePath("/admin/tours");
   return v === "attended" ? "Marked as came." : v === "no_show" ? "Marked as didn’t come." : "Cleared.";
 });
+
+export const addTourGuestAction = adminAction("families.manage", async ({ db, actor, str }) => {
+  const { addTourGuest } = await import("@/lib/ops/tours");
+  const r = await addTourGuest(db, actor, { tourDate: str("date"), name: str("name"), email: str("email") || null, phone: str("phone") || null, message: str("message") || null });
+  revalidatePath("/admin/tours");
+  revalidatePath("/book-a-tour");
+  return `${r.name} added to the tour (no email sent).`;
+});
