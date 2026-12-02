@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { addDays, addMonths, eachDay, firstOfMonth, fmtDay, lastOfMonth, weekday } from "@/lib/finance/dates";
 import type { Day, Entry } from "@/lib/finance/engine";
+import type { FinItem } from "@/lib/finance/types";
 import { amountClass, EntityDot, money, SmallButton, Tag, useFin, useLookups } from "./kit";
 
 type Mode = "month" | "week" | "day";
@@ -14,17 +15,27 @@ export function CalendarView({ initialDate }: { initialDate?: string }) {
   const [open, setOpen] = useState<string | null>(initialDate ?? null);
   const [dragOver, setDragOver] = useState<string | null>(null);
   const byDate = useMemo(() => new Map(fc.days.map((d) => [d.date, d])), [fc.days]);
-  // Before today: what actually happened (recorded actuals), shown without a balance.
+  // Before today: what actually happened (recorded actuals), plus anything still unpaid on its original date
+  // (late income and past-due payments), so it can be checked off. Shown without a balance.
+  const notYet = useMemo(
+    () =>
+      fc.items
+        .filter((i) => i.status === "planned" && i.date && i.date < data.today && i.date >= addDays(data.today, -62))
+        .sort((a, b) => a.date!.localeCompare(b.date!) || b.amountCents - a.amountCents),
+    [fc.items, data.today],
+  );
   const pastByDate = useMemo(() => {
     const m = new Map<string, Entry[]>();
+    const add = (date: string, e: Entry) => m.set(date, [...(m.get(date) ?? []), e]);
     for (const i of data.items) {
       if (i.status !== "actual" || !i.actualDate || i.actualDate >= data.today) continue;
       const cents = i.actualCents ?? i.amountCents;
-      const e: Entry = { itemId: i.id, virtual: false, description: i.description, cents: i.direction === "in" ? cents : -cents, direction: i.direction === "in" ? "in" : "out", transfer: i.direction === "transfer", counterAccountId: i.toAccountId, status: "actual", certainty: i.certainty, categoryId: i.categoryId, entityId: i.entityId };
-      m.set(i.actualDate, [...(m.get(i.actualDate) ?? []), e]);
+      add(i.actualDate, { itemId: i.id, virtual: false, description: i.description, cents: i.direction === "in" ? cents : -cents, direction: i.direction === "in" ? "in" : "out", transfer: i.direction === "transfer", counterAccountId: i.toAccountId, status: "actual", certainty: i.certainty, categoryId: i.categoryId, entityId: i.entityId });
     }
+    for (const i of notYet)
+      add(i.date!, { itemId: i.id, virtual: !!i.virtual, description: i.description, cents: i.direction === "in" ? i.amountCents : -i.amountCents, direction: i.direction === "in" ? "in" : "out", transfer: i.direction === "transfer", counterAccountId: i.toAccountId, status: "planned", certainty: i.certainty, categoryId: i.categoryId, entityId: i.entityId, overdue: true });
     return m;
-  }, [data.items, data.today]);
+  }, [data.items, data.today, notYet]);
 
   const range = useMemo(() => {
     if (mode === "day") return [focus];
@@ -76,6 +87,7 @@ export function CalendarView({ initialDate }: { initialDate?: string }) {
         </div>
       </div>
       <Legend />
+      {notYet.length ? <NotMarkedYet items={notYet} onOpen={(i) => openItem(i)} /> : null}
 
       {mode === "day" ? (
         <DayPanel date={focus} day={byDate.get(focus)} entries={entriesFor(focus)} onOpen={openEntry} today={data.today} />
@@ -141,6 +153,60 @@ export function CalendarView({ initialDate }: { initialDate?: string }) {
   );
 }
 
+/**
+ * Money that was due before today and isn't marked received or paid yet. Each can be checked off in one click on
+ * the day it was due or today, or opened to set another date or amount (e.g. it came in on the 2nd, not the 1st).
+ */
+function NotMarkedYet({ items, onOpen }: { items: FinItem[]; onOpen: (i: FinItem) => void }) {
+  const { data, edit, busy } = useFin();
+  const L = useLookups();
+  const [open, setOpen] = useState(items.length <= 8);
+  const mark = (i: FinItem, date: string) => edit({ op: "item.actual", id: i.id, actualCents: i.amountCents, actualDate: date });
+  const income = items.filter((i) => i.direction === "in").length;
+  return (
+    <div className="rounded-xl border border-[#8a5212]/25 bg-[#f8eedd]/50">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left">
+        <span className="text-[0.88rem] text-ink">
+          <strong className="font-semibold">{items.length} not marked yet</strong> from before today
+          <span className="text-ink-soft">
+            {" "}
+            · {income} money in{income ? " (not counted as cash until received)" : ""}, {items.length - income} money out
+          </span>
+        </span>
+        <span className="text-[0.8rem] text-ink-soft">{open ? "Hide ▴" : "Show ▾"}</span>
+      </button>
+      {open ? (
+        <ul className="divide-y divide-[#8a5212]/10 border-t border-[#8a5212]/15">
+          {items.map((i) => {
+            const verb = i.direction === "in" ? "received" : i.direction === "out" ? "paid" : "transferred";
+            return (
+              <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 text-[0.83rem]">
+                <span className="w-20 shrink-0 text-ink-soft">{fmtDay(i.date!, "day")}</span>
+                <EntityDot color={L.entity(i.entityId)?.color} />
+                <button type="button" onClick={() => onOpen(i)} className="min-w-0 flex-1 truncate text-left text-ink hover:text-blue">
+                  {i.description}
+                </button>
+                <span className={`tabular-nums ${i.direction === "in" ? "text-[#2c6447]" : "text-[#8a2333]"}`}>{money(i.amountCents)}</span>
+                <span className="flex gap-1">
+                  <SmallButton disabled={busy} onClick={() => mark(i, i.date!)} title={`Mark ${verb} on ${fmtDay(i.date!, "day")}`}>
+                    {verb[0].toUpperCase() + verb.slice(1)} {fmtDay(i.date!, "day")}
+                  </SmallButton>
+                  <SmallButton disabled={busy} onClick={() => mark(i, data.today)} title={`Mark ${verb} today`}>
+                    Today
+                  </SmallButton>
+                  <SmallButton tone="ghost" onClick={() => onOpen(i)} title="Another date or amount, or move it">
+                    Change…
+                  </SmallButton>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 function EntryChip({ e, color, onOpen, draggable }: { e: Entry; color?: string; onOpen: () => void; draggable: boolean }) {
   const tone = e.transfer ? "border-[#3d40b8]/30 bg-[#e9e9fb]/60" : e.cents < 0 ? "border-[#8a2333]/25 bg-[#f6e3e5]/50" : "border-[#2c6447]/25 bg-[#e6f0ea]/60";
   return (
@@ -153,8 +219,8 @@ function EntryChip({ e, color, onOpen, draggable }: { e: Entry; color?: string; 
           ev.dataTransfer.effectAllowed = "move";
         }}
         onClick={onOpen}
-        title={`${e.description}: ${money(e.cents)}${e.certainty === "uncertain" ? " (uncertain)" : ""}${e.status === "actual" ? " (actual)" : ""}`}
-        className={`flex w-full items-center gap-1 rounded border px-1 py-px text-left text-[0.68rem] ${tone} ${e.status === "planned" ? "" : "border-solid font-medium"} ${e.certainty === "uncertain" && e.status === "planned" ? "border-dashed" : ""} ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}
+        title={`${e.description}: ${money(e.cents)}${e.certainty === "uncertain" ? " (uncertain)" : ""}${e.status === "actual" ? " (actual)" : ""}${e.overdue ? (e.cents > 0 ? " (late: not marked received)" : " (past due: not marked paid)") : ""}`}
+        className={`flex w-full items-center gap-1 rounded border px-1 py-px text-left text-[0.68rem] ${tone} ${e.overdue ? "!border-[#8a5212]/60 ring-1 ring-[#8a5212]/30" : ""} ${e.status === "planned" ? "" : "border-solid font-medium"} ${e.certainty === "uncertain" && e.status === "planned" ? "border-dashed" : ""} ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}
       >
         <EntityDot color={color} className="!h-1.5 !w-1.5" />
         <span className="min-w-0 flex-1 truncate">{e.description}</span>
@@ -350,7 +416,7 @@ function CategoryGroup({ group, dir, onOpen }: { group: Group; dir: "in" | "out"
                   <span className="min-w-0 flex-1 truncate">
                     {e.description}
                     {e.status === "actual" ? <Tag tone="ok">Actual</Tag> : null}
-                    {e.overdue ? <Tag tone="warn">Past due</Tag> : null}
+                    {e.overdue ? <Tag tone="warn">{e.cents > 0 ? "Late: not marked received" : "Past due: not marked paid"}</Tag> : null}
                     {e.certainty === "uncertain" && e.status === "planned" ? <Tag tone="warn">Uncertain</Tag> : null}
                   </span>
                   <span className="tabular-nums text-ink">{money(Math.abs(e.cents))}</span>
