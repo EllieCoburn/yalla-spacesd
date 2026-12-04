@@ -26,9 +26,9 @@ export interface MembershipBilling {
     familyId: string;
     plan: PlanForBilling;
     priceRef: string | null;
-    /** Prorated first charge; null when the membership starts on the 1st (full price, renews monthly from today). */
+    /** The first month's charge, taken once today (prorated, or the full price when joining on the 1st). */
     firstChargeCents: number | null;
-    /** Unix seconds of the next 1st of the month (LA midnight), when proration applies. */
+    /** Unix seconds of the next 1st of the month (LA midnight): the recurring price starts then. */
     anchor: number | null;
     customerEmail?: string;
     customerRef?: string | null;
@@ -110,8 +110,8 @@ export const stripeMembershipBilling: MembershipBilling = {
     const metadata = { playPassSubscriptionId: input.subscriptionId, familyId: input.familyId, tier: input.plan.tier };
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{ price: input.priceRef!, quantity: 1 }];
     if (input.anchor && input.firstChargeCents != null) {
-      // The partial first month, charged once on the first invoice.
-      lineItems.push({ quantity: 1, price_data: { currency: "usd", unit_amount: input.firstChargeCents, product_data: { name: `${input.plan.name} membership · rest of this month` } } });
+      // The first month (partial, or full when joining on the 1st), charged once on the first invoice.
+      lineItems.push({ quantity: 1, price_data: { currency: "usd", unit_amount: input.firstChargeCents, product_data: { name: `${input.plan.name} membership · first month` } } });
     }
     const session = await stripe().checkout.sessions.create(
       {

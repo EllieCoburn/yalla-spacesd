@@ -84,7 +84,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     name: "Yalla Circle welcome and enrollment confirmation",
     subject: "Welcome to the Circle: your {{plan}} membership is active",
     body:
-      "Hi {{guardian_first_name}},\n\nWelcome to Yalla Circle. Your {{plan}} membership is active, and your family wallet is ready to use.\n\n" +
+      "Hi {{guardian_first_name}},\n\nWelcome to Yalla Circle. Your {{plan}} membership is active, and your Circle balance is ready to use.\n\n" +
       "Paid today: {{amount}}\nYalla credit added: {{added}}\nAvailable credit now: {{balance}}\n\n" +
       "**How your membership works**\nOn the 1st of each month, your {{monthly_price}} membership adds {{monthly_allocation}} in monthly Yalla credit, including Yalla’s complimentary credit, which is available through the end of the month it’s added. Use it for {{eligible_services}}, for any of your children, on the days that suit you. Everything beyond your balance is 5% less for members.\n\n" +
       "**Priority booking**\nEach week's calendar opens to Circle families first (Friday evening), and many cohorts keep spots set aside for Circle families. Dates and times are always subject to availability.\n\n" +
@@ -97,7 +97,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     name: "Yalla Circle monthly wallet top-up",
     subject: "Your family wallet is topped up for {{month}}",
     body:
-      "Hi {{guardian_first_name}},\n\nYour {{plan}} membership renewed today, and your family wallet is ready for {{month}}.\n\n" +
+      "Hi {{guardian_first_name}},\n\nYour {{plan}} membership renewed today, and your monthly Yalla credit for {{month}} is ready to use.\n\n" +
       "Monthly membership: {{amount}}\nMonthly Yalla credit added: {{added}}\nAvailable credit: {{balance}}\n\nThis month’s complimentary credit is available through the last day of the month.\n\n" +
       "Next week's calendar opens to Circle families on Friday evening. Next renewal: {{next_renewal}}.\n\nPlan your month: {{portal_link}}\n\nTeam Yalla",
     essential: true,
@@ -449,7 +449,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   family_confirm_email: {
     name: "Welcome and confirm your email (after a first booking)",
     subject: "Your Yalla Family Portal is ready",
-    body: "# Welcome to Yalla!\n\nHi {{guardian_first_name}},\n\nThank you for choosing Yalla! {{purchase_summary}} (your receipt is in a separate email), and your Family Portal is ready. In it you’ll find your bookings, any forms we still need before your child’s first day, and all of our family resources.\n\nPlease confirm this is your email address. The button below confirms it and opens your portal, where you can choose a password so you can sign in anytime.\n\n{{link}}\n\nThis link works once, for 7 days. Nothing you’ve purchased depends on it. After that, you can always sign in with a link from yallaspacesd.com/portal.\n\nIf this wasn’t you, please reply to let us know.\n\nWarmly,\nTeam Yalla",
+    body: "# Welcome to Yalla!\n\nHi {{guardian_first_name}},\n\nThank you for choosing Yalla! {{purchase_summary}}, and your Family Portal is ready. In it you’ll find your bookings, any forms we still need before your child’s first day, and all of our family resources.\n\nPlease confirm this is your email address. The button below confirms it and opens your portal, where you can choose a password so you can sign in anytime.\n\n{{link}}\n\nThis link works once, for 7 days. Nothing you’ve purchased depends on it. After that, you can always sign in with a link from yallaspacesd.com/portal.\n\nIf this wasn’t you, please reply to let us know.\n\nWarmly,\nTeam Yalla",
     essential: true,
     audience: "family",
   },
@@ -727,7 +727,7 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   refund_summary: "!! $180.00 | has been returned to your Yalla Wallet. Use it toward Camp Yalla or Yalla Happenings; returned credit doesn’t expire.",
   book_link: "https://www.yallaspacesd.com/book",
   policy_link: "https://www.yallaspacesd.com/policies#cancellation-refund",
-  purchase_summary: "Your booking is confirmed",
+  purchase_summary: "Your booking is confirmed (your receipt is in a separate email)",
   plan: "Circle 500",
   interests: "Club Yalla, Yalla Flex",
   family_name: "Smith",
@@ -744,7 +744,7 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   month: "January",
   week: "Monday, January 11 – Sunday, January 17",
   public_opens: "Saturday, January 9 at 6:00pm",
-  next_renewal: "Tuesday 1 December",
+  next_renewal: "Tuesday, December 1",
   guardian_first_name: "Jordan",
   name: "Sam Staff",
   reference: "YL-SAMPLE",

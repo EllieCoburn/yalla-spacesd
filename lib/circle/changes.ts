@@ -132,14 +132,23 @@ export async function requestCancel(db: DB, g: GuardianContext, today = todayLA(
   const endOn = o.cancel.endOn;
   // A pause that would start after the end date no longer applies.
   const keepPause = sub.pauseStartsOn && sub.pauseStartsOn <= endOn;
-  await membershipBillingFor(sub.provider).scheduleEnd(sub.subscriptionRef!, unix(addDaysISO(endOn, 1)));
+  const billing = membershipBillingFor(sub.provider);
+  if (o.cancel.final) {
+    // The notice runs past the 1st: bill that renewal at the prorated final amount now (so it's set however late in the
+    // month this is), and end the membership once that final payment is in (lib/circle/membership.ts). Scheduling the
+    // end now would put it in the next period, where the provider would prorate the final charge a second time.
+    const finalPlan = await planAt(db, sub, firstOfMonth(endOn));
+    await billing.setFinalPrice(sub.subscriptionRef!, finalPlan, o.cancel.final.chargeCents);
+  } else {
+    await billing.scheduleEnd(sub.subscriptionRef!, unix(addDaysISO(endOn, 1)));
+  }
   await db
     .update(playPassSubscriptions)
     .set({
       cancelEffectiveOn: endOn,
       cancelRequestedAt: new Date(),
       finalChargeCents: o.cancel.final?.chargeCents ?? 0,
-      finalPriceSet: false,
+      finalPriceSet: !!o.cancel.final,
       cancelAtPeriodEnd: false,
       ...(keepPause ? {} : { pauseStartsOn: null, resumeOn: null }),
       updatedAt: new Date(),

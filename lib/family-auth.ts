@@ -362,7 +362,7 @@ export async function welcomeNewClient(db: DB, familyId: string, baseUrl: string
     .where(and(eq(messages.templateKey, "family_confirm_email"), eq(messages.relatedId, g.id)))
     .limit(1);
   if (sent) return;
-  await sendEmailConfirmation(db, g.id, baseUrl, via === "playpass" ? "Your Circle membership is active" : "Your booking is confirmed");
+  await sendEmailConfirmation(db, g.id, baseUrl, via === "playpass" ? "Your Circle membership is active (your membership details are in your Circle welcome email)" : "Your booking is confirmed (your receipt is in a separate email)");
   // The confirmation email doubles as their welcome, so no separate welcome email.
   await announceNewMember(db, { familyId, guardianId: g.id, baseUrl, welcome: false, via: via === "playpass" ? "Circle bought on the website" : "First booking on the website" });
 }

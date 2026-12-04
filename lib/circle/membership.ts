@@ -18,7 +18,7 @@ import { notifyFamily } from "@/lib/notify";
 import { linkKey } from "@/lib/links";
 import { CARE_REQUIRED, careValid, recordCareAnswers, addChild, createFamily, findGuardianByEmail, phoneProblem } from "@/lib/ops/families";
 import type { NormalizedEvent } from "@/lib/payments/provider";
-import { fmtDate, todayLA, zonedDateTime } from "@/lib/time";
+import { addDaysISO, fmtDate, todayLA, zonedDateTime } from "@/lib/time";
 import { activeMembershipBilling, membershipBillingFor } from "./provider";
 import { allocate, lockFamily, usd, walletSummary } from "./wallet";
 import { finalMonth } from "./changes";
@@ -38,6 +38,13 @@ export const isCirclePlan = (plan: { tier: string }) => plan.tier.startsWith("ci
 export function splitAllocation(plan: { tier: string }, allocationCents: number, chargedCents: number) {
   if (!isCirclePlan(plan) || chargedCents <= 0 || chargedCents >= allocationCents) return { purchasedCents: allocationCents, complimentaryCents: 0 };
   return { purchasedCents: chargedCents, complimentaryCents: allocationCents - chargedCents };
+}
+
+/** The payment provider couldn't open checkout: a clear message for the family instead of an error page. */
+function checkoutUnavailable(e: unknown): never {
+  if (e instanceof OpsError) throw e;
+  console.error("[circle checkout unavailable]", (e as Error)?.message?.slice(0, 200));
+  throw new OpsError("unavailable", "We couldn’t open secure checkout just now, and nothing was charged. Please try again in a moment, or call us at 619.775.4008 and we’ll help you join.");
 }
 
 /** Bump whenever billingTerms changes. Members under an earlier version keep the terms they agreed to (see changes.ts). */
@@ -137,7 +144,7 @@ export async function startSignup(db: DB, g: GuardianContext, input: { tier: str
   }
 
   const p = proration(plan, todayLA());
-  const price = await billing.ensurePrice(plan);
+  const price = await billing.ensurePrice(plan).catch(checkoutUnavailable);
   if (price.save) await db.update(playPassPlans).set(price.save).where(eq(playPassPlans.id, plan.id));
   const [prev] = await db
     .select({ customerRef: playPassSubscriptions.customerRef })
@@ -169,19 +176,23 @@ export async function startSignup(db: DB, g: GuardianContext, input: { tier: str
   } catch {
     throw new OpsError("exists", "A Circle membership is already being set up for your family. Please refresh the page.");
   }
-  const checkout = await billing.createCheckout({
+  const checkout = await billing
+    .createCheckout({
     subscriptionId: sub.id,
     familyId: g.familyId,
     plan,
     priceRef: price.priceRef,
-    firstChargeCents: p.full ? null : p.chargeCents,
-    anchor: p.full ? null : Math.floor(zonedDateTime(p.nextRenewalOn, "00:00").getTime() / 1000),
+    // Always anchored to the next 1st (San Diego midnight), with the first month (full or prorated) charged once today,
+    // so renewals land on the 1st even when someone joins on the 1st and finishes checkout late in the day.
+    firstChargeCents: p.chargeCents,
+    anchor: Math.floor(zonedDateTime(p.nextRenewalOn, "00:00").getTime() / 1000),
     customerEmail: g.email,
     customerRef: prev?.customerRef ?? null,
     successUrl: `${input.baseUrl}/circle/welcome?ref=${sub.id}&k=${linkKey("playpass", sub.id)}`,
     cancelUrl: `${input.baseUrl}/circle/join?plan=${plan.tier}&cancelled=1`,
     idempotencyKey: `playpass-checkout:${sub.id}`,
-  });
+    })
+    .catch(checkoutUnavailable);
   await db.update(playPassSubscriptions).set({ checkoutRef: checkout.checkoutRef, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
   await audit(db, guardianActor(g), { action: "playpass.signup_started", entityType: "family", entityId: g.familyId, summary: `Started ${plan.name} (${usd(p.chargeCents)} today)` });
   return { url: billing.name === "test" ? `${input.baseUrl}${checkout.url}` : checkout.url, subscriptionId: sub.id };
@@ -358,8 +369,8 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
         if (special) planId = special.planId!;
         const plan = (await planById(tx, planId))!;
         const initial = evt.reason === "initial";
-        // (Only if 30-day notice billing is ever enabled) the final month is prorated through the end date; renewals that
-        // fall in a pause add nothing.
+        // A cancellation whose notice runs into this month: the final month is prorated through the end date. Renewals
+        // that fall in a pause add nothing.
         const final = evt.reason === "renewal" && sub.cancelEffectiveOn && sub.cancelEffectiveOn.slice(0, 7) === today.slice(0, 7) ? finalMonth(plan, sub.cancelEffectiveOn) : null;
         const inPause = evt.reason === "renewal" && !!sub.pauseStartsOn && !!sub.resumeOn && today >= sub.pauseStartsOn && today < sub.resumeOn;
         const allocation = initial
@@ -425,7 +436,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
           })
           .where(eq(playPassSubscriptions.id, sub.id));
         await audit(tx, WEBHOOK, { action: initial ? "playpass.activated" : "playpass.renewed", entityType: "family", entityId: sub.familyId, summary: `${plan.name}: ${usd(evt.amountCents)} paid, ${usd(allocation)} added to the wallet` });
-        return { sub, plan, allocation, initial, upgraded: evt.reason === "upgrade" && planId !== sub.planId };
+        return { sub, plan, allocation, initial, upgraded: evt.reason === "upgrade" && planId !== sub.planId, finalEndOn: final ? sub.cancelEffectiveOn : null };
       });
       if (!res) return "already processed";
       // An upgrade is paid: bill the new price from the next 1st.
@@ -440,6 +451,25 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
         const ref = await membershipBillingFor(res.sub.provider).paymentRefForInvoice(evt.invoiceRef).catch(() => null);
         if (ref) await db.update(playPassCharges).set({ chargeRef: ref }).where(eq(playPassCharges.invoiceRef, evt.invoiceRef));
       }
+      // A first Circle payment is a new family's way into the Family Portal: open it before anything else can fail.
+      if (res.initial) {
+        try {
+          const { welcomeNewClient } = await import("@/lib/family-auth");
+          const { trustedBaseUrl } = await import("@/lib/base-url");
+          await welcomeNewClient(db, res.sub.familyId, trustedBaseUrl(), "playpass");
+        } catch (e) {
+          console.error("[portal welcome failed]", (e as Error).message?.slice(0, 160));
+        }
+      }
+      // The final, prorated month is paid: end the membership on its last day (within this period, so nothing is prorated).
+      if (res.finalEndOn && res.sub.subscriptionRef) {
+        await membershipBillingFor(res.sub.provider)
+          .scheduleEnd(res.sub.subscriptionRef, Math.floor(zonedDateTime(addDaysISO(res.finalEndOn, 1), "00:00").getTime() / 1000))
+          .catch((e) => console.error("[circle final end failed]", (e as Error).message?.slice(0, 160)));
+      }
+      // The receipt email. The payment is already recorded, so a problem here is logged rather than failing the webhook
+      // (a retry would find the payment processed and skip this step).
+      try {
       const w = await walletSummary(db, res.sub.familyId);
       await notifyFamily(db, {
         key: res.initial ? "playpass_welcome" : "playpass_renewal",
@@ -451,22 +481,16 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
           balance: usd(w.passCents),
           monthly_price: usd(res.plan.priceCents),
           monthly_allocation: usd(res.plan.allocationCents),
-          next_renewal: fmtDate(firstOfNextMonth(todayLA()), "EEEE d MMMM"),
+          next_renewal: fmtDate(firstOfNextMonth(todayLA()), "EEEE, MMMM d"),
           month: fmtDate(todayLA(), "MMMM"),
           eligible_services: await (await import("./catalog")).eligibleServicesLabel(db),
           portal_link: `${(await import("@/lib/base-url")).trustedBaseUrl()}/portal/circle`,
         },
         related: { type: "family", id: res.sub.familyId },
       });
-      // A first Circle payment is a new family's way into the Family Portal.
-      if (res.initial) {
-        try {
-          const { welcomeNewClient } = await import("@/lib/family-auth");
-          const { trustedBaseUrl } = await import("@/lib/base-url");
-          await welcomeNewClient(db, res.sub.familyId, trustedBaseUrl(), "playpass");
-        } catch (e) {
-          console.error("[portal welcome failed]", (e as Error).message?.slice(0, 160));
-        }
+      } catch (e) {
+        console.error("[circle payment email failed]", (e as Error).message?.slice(0, 160));
+        await audit(db, WEBHOOK, { action: "playpass.email_failed", entityType: "family", entityId: res.sub.familyId, summary: `The ${res.initial ? "welcome" : "renewal"} email for a Circle payment couldn’t be sent` }).catch(() => undefined);
       }
       return "membership payment recorded";
     }

@@ -46,7 +46,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
               <p className="mt-5 text-[1.05rem] text-ink-soft">Your Circle membership is active, and your balance is ready to use.</p>
               <dl className="mx-auto mt-10 max-w-sm divide-y divide-line border-y border-line text-left">
                 {[
-                  ["Available to spend", usd(wallet.availableCents)],
+                  ["Available credit", usd(wallet.availableCents)],
                   ["Paid today", usd(mine.initialChargeCents)],
                   ["Next renewal", mine.nextRenewalOn ? `${fmtDate(mine.nextRenewalOn, "MMMM d")} · ${usd(plan.priceCents)}` : "—"],
                 ].map(([k, v]) => (

@@ -80,6 +80,8 @@ const BUTTON: Record<string, string> = {
   staff_new_enquiry: "Open in the Inbox",
   staff_password_reset: "Choose a new password",
   family_welcome: "Open the Family Portal",
+  playpass_welcome: "Plan your first week",
+  playpass_renewal: "Plan your month",
   staff_family_joined: "Open their family record",
   staff_new_booking: "Open the booking",
   staff_booking_cancelled: "Open the booking",
