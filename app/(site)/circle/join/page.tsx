@@ -114,7 +114,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
               {existing && existing.status !== "pending" ? (
                 <div className="bg-paper p-7">
                   <p className="display text-[1.6rem]">Your family already has a Circle membership.</p>
-                  <p className="mt-2 text-ink-soft">Upgrade anytime; downgrades start at your next renewal. Cancel online anytime: renewal stops right away. Your purchased balance never expires.</p>
+                  <p className="mt-2 text-ink-soft">Upgrade anytime; downgrades start at your next renewal. Cancel online anytime with 14 days’ notice. Your purchased balance never expires.</p>
                   <Link href="/portal/circle" className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
                     Go to My Circle
                   </Link>

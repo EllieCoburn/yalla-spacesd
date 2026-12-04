@@ -1,7 +1,6 @@
 /**
- * Play Pass membership changes (Policies & Terms → Memberships): cancelling online ends automatic renewal at once
- * (no further charges; active through the paid period; purchased balance kept), upgrades at once, downgrades at
- * the next renewal, and pauses of up to 60 days. 30-day notice billing is switched off (NOTICE_BILLING_ENABLED).
+ * Circle membership changes (Policies & Terms → Memberships): cancelling online with 14 days' notice (members under
+ * earlier terms cancel with no notice), upgrades at once, downgrades at the next renewal, and pauses of up to 60 days.
  * The clock is set to fixed dates so the arithmetic can be checked exactly.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,8 +75,40 @@ async function renew(id: string, on: string) {
 const added = async (familyId: string) => (await db().select().from(s.walletAllocations).where(eq(s.walletAllocations.familyId, familyId))).map((a) => a.amountCents);
 
 describe("Canceling online", () => {
-  it("ends automatic renewal at once: no further charge, active through the paid month, purchased balance kept", async () => {
+  it("with 14 or more days left in the paid month: active through the paid month, no further charge", async () => {
+    const { g, id } = await member();
+    const r = await requestCancel(db(), g);
+    expect(r).toMatchObject({ endOn: "2026-11-30", final: null });
+    const [m] = await db().select().from(s.messages).where(eq(s.messages.templateKey, "playpass_change"));
+    expect(m.body).toContain("14 days’ notice");
+    expect(m.body).toContain("no further charges");
+    expect(await renew(id, "2026-12-01")).toBeNull();
+    expect((await subOf(id)).status).toBe("canceled");
+  });
+
+  it("with fewer than 14 days left: the notice runs into next month, billed as a prorated final payment", async () => {
     const { f, g, id } = await member();
+    at("2026-11-25");
+    const r = await requestCancel(db(), g);
+    // Notice ends December 9. December 1 charges 9 of 31 days: $180 × 9/31 = $52.26 and $200 × 9/31 = $58.06 added.
+    expect(r).toMatchObject({ endOn: "2026-12-09", final: { chargeCents: 5226, allocationCents: 5806, days: 9 } });
+    const [m] = await db().select().from(s.messages).where(eq(s.messages.templateKey, "playpass_change"));
+    expect(m.body).toContain("prorated final payment of $52.26");
+    expect(await renew(id, "2026-12-01")).toBe(5226);
+    expect((await added(f.family.id)).slice(-1)).toEqual([5806]);
+    at("2026-12-09");
+    await applyPlayPassSchedules(db());
+    expect((await subOf(id)).status).toBe("active");
+    at("2026-12-10");
+    await applyPlayPassSchedules(db());
+    expect((await subOf(id)).status).toBe("canceled");
+    expect(await renew(id, "2027-01-01")).toBeNull();
+  });
+
+  it("members who joined under earlier terms cancel with no notice: renewal ends at once, purchased balance kept", async () => {
+    const { f, g, id } = await member();
+    await db().update(s.playPassSubscriptions).set({ termsVersion: "2026-12-05-yalla-circle" }).where(eq(s.playPassSubscriptions.id, id));
+    at("2026-11-25");
     const before = (await walletSummary(db(), f.family.id)).passCents;
     const r = await requestCancel(db(), g);
     expect(r).toMatchObject({ endOn: "2026-11-30", final: null });

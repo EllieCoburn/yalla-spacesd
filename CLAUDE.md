@@ -24,6 +24,7 @@ This distinction applies to every page, email, FAQ, example, calculator, booking
 ### Yalla Circle
 - A flexible membership covering both kinds of program. It changes scheduling and how families spend their monthly credit, never a program's attendance requirement.
 - Central framing: "Work here. Head out. Or a little of both."
+- Cancelling takes 14 days' notice (from December 4, 2026; `CANCEL_NOTICE_DAYS` in `lib/circle/changes.ts`). Members who joined under earlier terms (`PRE_NOTICE_TERMS`) keep no-notice cancellation. Copy must never say "no notice period" or "renewal stops right away" for current members.
 
 ### Labels and code
 - Use exactly two labels wherever families compare or book: **Coworking + Onsite Childcare** and **Drop-Off Session**.

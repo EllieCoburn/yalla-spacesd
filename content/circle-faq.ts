@@ -613,7 +613,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "How do I cancel?",
     answer:
-      "Online, anytime, under My Circle in your [Family Portal](/portal/circle) (End my Circle membership), or by email to [membership@yallaspacesd.com](mailto:membership@yallaspacesd.com). Automatic renewal stops right away and there are no further charges. Your membership stays active through the period you’ve already paid for, and we email you a confirmation. See [canceling a membership](/policies#canceling-a-membership).",
+      "Online, anytime, under My Circle in your [Family Portal](/portal/circle) (End my Circle membership), or by email to [membership@yallaspacesd.com](mailto:membership@yallaspacesd.com). Cancellation requires 14 days’ notice, starting the day we receive your request. Your membership stays active through the end of your notice or the period you’ve already paid for, whichever is later. If you cancel at least 14 days before the 1st, there are no further charges. If you cancel with fewer than 14 days to go, the next charge on the 1st covers only the days left in your notice, and matching balance is added. We email you a confirmation either way. See [canceling a membership](/policies#canceling-a-membership).",
   },
   {
     id: "circle-commitment",
@@ -623,7 +623,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     order: 600,
     status: "published",
     question: "Is there a minimum commitment?",
-    answer: "No. There’s no minimum term, no notice period and no fee to cancel. Your membership renews monthly until you cancel.",
+    answer: "There’s no minimum term and no fee to cancel. Your membership renews monthly until you cancel, and cancelling takes 14 days’ notice. Cancel at least 14 days before the 1st and you won’t be charged again.",
   },
   {
     id: "circle-cancel-balance",

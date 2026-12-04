@@ -96,7 +96,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Memberships",
         paragraphs: [
-          "Club Yalla memberships require 30 days’ notice to cancel. A Circle membership can be cancelled online at any time, and automatic renewal stops right away. See [canceling a membership](/policies#canceling-a-membership).",
+          "Club Yalla memberships require 30 days’ notice to cancel. A Circle membership can be canceled online at any time with 14 days’ notice. See [canceling a membership](/policies#canceling-a-membership).",
           "Club Yalla tuition reserves your child’s spot in their cohort on your chosen days, so absences and missed days, including sick days, aren’t credited or refunded.",
         ],
       },
@@ -175,7 +175,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Automatic renewal",
         paragraphs: [
-          "Before you start a Circle membership we show the price, that it renews automatically each month until you cancel, and how to cancel, and we ask for your express agreement. Afterwards we email you a confirmation you can keep. You can cancel online at any time and renewal stops immediately; we don’t require notice periods or extra charges to cancel online. See [Business and Professions Code § 17602](https://california.public.law/codes/business_and_professions_code_section_17602) and the [California Attorney General’s guidance on automatic renewals](https://oag.ca.gov/news/press-releases/attorney-general-bonta-issues-consumer-alert-california%E2%80%99s-automatic-renewal-law).",
+          "Before you start a Circle membership we show the price, that it renews automatically each month until you cancel, and how to cancel, and we ask for your express agreement. Afterwards we email you a confirmation you can keep. You can cancel online at any time. The 14-day notice period and any prorated final payment are shown before you join, in your confirmation email and when you cancel, and there’s no fee to cancel. See [Business and Professions Code § 17602](https://california.public.law/codes/business_and_professions_code_section_17602) and the [California Attorney General’s guidance on automatic renewals](https://oag.ca.gov/news/press-releases/attorney-general-bonta-issues-consumer-alert-california%E2%80%99s-automatic-renewal-law).",
         ],
       },
       {
@@ -218,7 +218,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Circle",
         paragraphs: [
-          `Cancel your Circle membership online at any time in your [Family Portal](/portal) (My Circle → End my Circle membership), or by email to ${MEMBERSHIP}. Automatic renewal stops as soon as you cancel, and there are no further charges. Your Circle membership stays active through the period you’ve already paid for, and we email you a confirmation with the date and time we received your cancellation.`,
+          `Cancel your Circle membership online at any time in your [Family Portal](/portal) (My Circle → End my Circle membership), or by email to ${MEMBERSHIP}. Circle memberships require 14 days’ notice, which begins on the date we receive your request. Your Circle membership stays active through the end of your notice or the period you’ve already paid for, whichever is later. If you cancel at least 14 days before the 1st, there are no further charges. If your notice runs past the 1st, that month’s charge covers only the remaining notice days, prorated, and the matching balance is added. Nothing is charged after that. We email you a confirmation with the date and time we received your cancellation and your membership end date. Members who joined before December 4, 2026 keep the terms they agreed to, and their automatic renewal stops as soon as they cancel.`,
           "Your Circle balance stays yours after you cancel. Purchased Circle balance never expires, and you can keep booking with it without another paid membership. Membership benefits that apply only while your membership is active (the member saving and priority booking) end with your membership. Your Yalla Wallet isn’t affected.",
         ],
       },

@@ -52,7 +52,7 @@ export function ConfirmPass({ tier, terms, label }: { tier: string; terms: strin
       </ul>
       <label className="mt-6 flex cursor-pointer items-start gap-3 text-[0.92rem]">
         <input type="checkbox" name="accept" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--color-blue)]" />
-        <span>I agree to these automatic renewal terms and authorize Yalla to charge my saved card on the 1st of each month until I cancel. I can cancel online anytime, and renewal stops right away.</span>
+        <span>I agree to these automatic renewal terms and authorize Yalla to charge my saved card on the 1st of each month until I cancel. I can cancel online anytime with 14 days’ notice.</span>
       </label>
       <div className="mt-6">
         <Submit pending="Opening secure payment…" disabled={!ok}>
@@ -158,7 +158,7 @@ export function GuestPass({ tier, terms, label }: { tier: string; terms: string[
         </ul>
         <label className="mt-6 flex cursor-pointer items-start gap-3 text-[0.92rem]">
           <input type="checkbox" name="accept" checked={ok} onChange={(e) => setOk(e.target.checked)} className="mt-1 h-4 w-4 accent-[var(--color-blue)]" />
-          <span>I agree to these automatic renewal terms and authorize Yalla to charge my saved card on the 1st of each month until I cancel. I can cancel online anytime, and renewal stops right away.</span>
+          <span>I agree to these automatic renewal terms and authorize Yalla to charge my saved card on the 1st of each month until I cancel. I can cancel online anytime with 14 days’ notice.</span>
         </label>
       </div>
       <Submit pending="Opening secure payment…" disabled={!ok}>

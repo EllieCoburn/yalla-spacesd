@@ -254,8 +254,8 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               {sub!.cancelEffectiveOn ? (
                 <div className="flex flex-wrap items-center justify-between gap-4 border border-line bg-paper p-5 text-[0.92rem]">
                   <p className="max-w-xl">
-                    Your Circle membership ends on <strong className="font-medium">{fmtDate(sub!.cancelEffectiveOn, "EEEE, MMMM d")}</strong>. Regular billing continues until then
-                    {sub!.finalChargeCents ? `, with a prorated final payment of ${usd(sub!.finalChargeCents)} on ${fmtDate(sub!.cancelEffectiveOn.slice(0, 8) + "01", "MMMM d")}` : ""}. Your balance stays in your wallet.
+                    Your Circle membership ends on <strong className="font-medium">{fmtDate(sub!.cancelEffectiveOn, "EEEE, MMMM d")}</strong>.
+                    {sub!.finalChargeCents ? ` Your final payment of ${usd(sub!.finalChargeCents)}, prorated for the last days of your notice, is on ${fmtDate(sub!.cancelEffectiveOn.slice(0, 8) + "01", "MMMM d")}.` : " There are no further charges."} Your Circle balance stays yours.
                   </p>
                   {sub!.cancelEffectiveOn >= todayLA() ? <PassButton kind="undoCancel" label="Keep my Circle" /> : null}
                 </div>
@@ -291,16 +291,25 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
             <div>
               <p className="display text-[1.4rem]">Cancel</p>
               <p className="mt-1 text-[0.85rem] text-ink-soft">
-                Cancel online anytime. Automatic renewal stops right away, with no further charges; your Circle membership stays active through {fmtDate(opts.cancel.endOn, "MMMM d")}. Your Circle balance stays yours and doesn’t expire.
+                {opts.cancel.immediate
+                  ? `Cancel online anytime. Automatic renewal stops right away, with no further charges, and your Circle membership stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}.`
+                  : opts.cancel.final
+                    ? `Cancel online anytime with ${opts.cancel.noticeDays} days’ notice. If you cancel today, your Circle membership stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}, with a prorated final payment of ${usd(opts.cancel.final.chargeCents)} on ${fmtDate(opts.cancel.endOn.slice(0, 8) + "01", "MMMM d")} for the last ${opts.cancel.final.days} days.`
+                    : `Cancel online anytime with ${opts.cancel.noticeDays} days’ notice. If you cancel today, your Circle membership stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}, and there are no further charges.`}{" "}
+                Your Circle balance stays yours and doesn’t expire.
               </p>
               <div className="mt-5">
                 {sub!.cancelEffectiveOn ? (
-                  <p className="text-[0.85rem] text-ink-soft">Cancelled{sub!.cancelRequestedAt ? ` on ${fmtDate(sub!.cancelRequestedAt.toISOString().slice(0, 10), "MMMM d")}` : ""}. Active through {fmtDate(sub!.cancelEffectiveOn, "MMMM d")}; no further charges.</p>
+                  <p className="text-[0.85rem] text-ink-soft">Cancelled{sub!.cancelRequestedAt ? ` on ${fmtDate(sub!.cancelRequestedAt.toISOString().slice(0, 10), "MMMM d")}` : ""}. Active through {fmtDate(sub!.cancelEffectiveOn, "MMMM d")}.</p>
                 ) : (
                   <PassButton
                     kind="cancel"
                     label="End my Circle membership"
-                    confirmText={`End your Circle membership? Automatic renewal stops now and you won’t be charged again. It stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}, and your Circle balance stays yours.`}
+                    confirmText={
+                      opts.cancel.immediate
+                        ? `End your Circle membership? Automatic renewal stops now and you won’t be charged again. It stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}, and your Circle balance stays yours.`
+                        : `End your Circle membership with ${opts.cancel.noticeDays} days’ notice? It stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}${opts.cancel.final ? `, with a final payment of ${usd(opts.cancel.final.chargeCents)} on ${fmtDate(opts.cancel.endOn.slice(0, 8) + "01", "MMMM d")}` : ", with no further charges"}. Your Circle balance stays yours.`
+                    }
                   />
                 )}
               </div>

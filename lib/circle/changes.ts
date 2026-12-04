@@ -1,13 +1,14 @@
 /**
  * Changing a Circle membership (Policies & Terms → Memberships):
  *
- * - Cancel: online, at any time, effective at once for automatic renewal (California Business and Professions
- *   Code § 17602(d)). The request time is recorded and confirmed by email. No further charges: the membership
- *   stays active through the period already paid for, then ends. Purchased Circle balance stays usable and never
- *   expires; the Yalla Wallet is unaffected.
- *   A 30-day notice period with continued billing (and a prorated final charge) is kept behind
- *   NOTICE_BILLING_ENABLED, which is OFF pending a specific policy determination: notice alone isn't treated as
- *   an enforceable obligation to pay for another month.
+ * - Cancel: online, at any time (California Business and Professions Code § 17602). The request time is recorded
+ *   and confirmed by email. Memberships under the current terms (TERMS_VERSION) need 14 days' notice: the
+ *   membership ends 14 days after the request, or at the end of the period already paid for if that's later.
+ *   When the notice runs into the next month, that month's 1st-of-month charge covers only the notice days
+ *   (a prorated final payment, with matching balance). Nothing is charged after that.
+ *   Memberships that started under earlier terms (PRE_NOTICE_TERMS) keep what they agreed to: cancelling stops
+ *   renewal at once, with no further charges, and the membership stays active through the period already paid.
+ *   Either way, purchased Circle balance stays usable and never expires, and the Yalla Wallet is unaffected.
  * - Upgrade: anytime, at once. The rest of this month's price difference is charged now and the
  *   matching extra balance added once it's paid; the new price applies from the next 1st.
  * - Downgrade: 30 days' notice. The new membership starts with the first renewal after the notice ends.
@@ -32,13 +33,16 @@ import { membershipBillingFor } from "./provider";
 import { randomToken } from "@/lib/auth/crypto";
 import { usd } from "./wallet";
 
+/** Advance notice for a pause. */
 export const NOTICE_DAYS = 30;
-/**
- * Whether cancellations and downgrades wait out a 30-day notice period with continued billing. OFF: cancelling
- * stops renewal at once (access continues through the paid period) and a downgrade applies at the next renewal.
- * Don't turn this on without a documented basis for an enforceable post-cancellation payment obligation.
- */
-export const NOTICE_BILLING_ENABLED = false;
+/** Advance notice to cancel a Circle membership under the current terms. */
+export const CANCEL_NOTICE_DAYS = 14;
+/** Downgrades apply at the next renewal, with no notice period. */
+const NOTICE_BILLING_ENABLED = false;
+/** Terms agreed before the 14-day cancellation notice. Those members cancel with no notice, as they agreed. */
+export const PRE_NOTICE_TERMS = new Set(["2026-11-draft", "2026-11-notice", "2026-12-05-yalla-circle"]);
+/** Whether this membership's cancellation needs 14 days' notice. */
+export const cancelNoticeApplies = (sub: Pick<Subscription, "termsVersion">) => !PRE_NOTICE_TERMS.has(sub.termsVersion);
 
 /** The last day already paid for: the day before the next renewal (or today if nothing further is scheduled). */
 export function paidThrough(sub: Pick<Subscription, "nextRenewalOn">, today = todayLA()) {
@@ -95,14 +99,20 @@ export async function changeOptions(db: DB, sub: Subscription, today = todayLA()
   const plan = (await planById(db, sub.planId))!;
   const plans = await db.select().from(playPassPlans).where(eq(playPassPlans.active, true)).orderBy(playPassPlans.sortOrder);
   const notice = addDaysISO(today, NOTICE_DAYS);
-  // Without notice billing, cancelling ends renewal now: active through what's paid (or today if paused), no final charge.
-  const noticeEnd = sub.pauseStartsOn && sub.resumeOn && sub.pauseStartsOn <= notice && notice < sub.resumeOn ? addDaysISO(sub.resumeOn, -1) : notice;
-  const endOn = NOTICE_BILLING_ENABLED ? noticeEnd : paused(sub, today) ? today : paidThrough(sub, today);
+  // 14 days' notice (current terms): active through the later of the notice end and what's already paid. A notice
+  // ending during a pause ends the membership with the pause instead of reactivating it.
+  // Earlier terms: cancelling ends renewal now, active through what's paid (or today if paused), no final charge.
+  const withNotice = cancelNoticeApplies(sub);
+  const cancelNotice = addDaysISO(today, CANCEL_NOTICE_DAYS);
+  const pauseCovers = !!(sub.pauseStartsOn && sub.resumeOn && sub.pauseStartsOn <= cancelNotice && cancelNotice < sub.resumeOn);
+  // Already paused: nothing is being billed, so it ends today, as under earlier terms.
+  const noticeEnd = paused(sub, today) ? today : pauseCovers ? addDaysISO(sub.resumeOn!, -1) : [cancelNotice, paidThrough(sub, today)].sort()[1];
+  const endOn = withNotice ? noticeEnd : paused(sub, today) ? today : paidThrough(sub, today);
   const finalPlan = await planAt(db, sub, firstOfMonth(endOn));
-  const final = !NOTICE_BILLING_ENABLED || paused(sub, endOn) ? null : finalMonth(finalPlan, endOn);
+  const final = !withNotice || paused(sub, endOn) || endOn <= paidThrough(sub, today) ? null : finalMonth(finalPlan, endOn);
   return {
     plan,
-    cancel: { endOn, final, duringPause: NOTICE_BILLING_ENABLED && endOn !== notice, immediate: !NOTICE_BILLING_ENABLED },
+    cancel: { endOn, final, duringPause: withNotice && (pauseCovers || paused(sub, today)), immediate: !withNotice, noticeDays: CANCEL_NOTICE_DAYS },
     upgrades: plans
       .filter((p) => p.priceCents > plan.priceCents)
       .map((p) => ({ plan: p, ...partMonth({ priceCents: p.priceCents - plan.priceCents, allocationCents: p.allocationCents - plan.allocationCents }, today, monthEnd(today)) })),
@@ -142,10 +152,12 @@ export async function requestCancel(db: DB, g: GuardianContext, today = todayLA(
     o.cancel.immediate
       ? `Automatic renewal is now off: we received your cancellation on ${fmtDate(today, "EEEE, MMMM d, yyyy")} and there will be no further Circle membership charges. Your Circle membership stays active through ${fmtDate(endOn, "EEEE, MMMM d")}, the end of the period you’ve already paid for. Your remaining Circle balance stays available to book with after that and doesn’t expire, and your Yalla Wallet isn’t affected. Please keep this email as your confirmation.`
       : o.cancel.duringPause
-      ? `We’ve received your notice. Your Circle membership won’t reactivate after your pause; it ends on ${fmtDate(endOn, "EEEE, MMMM d")}. Your remaining balance stays in your wallet.`
-      : `We’ve received your 30 days’ notice. Your Circle membership stays active until ${fmtDate(endOn, "EEEE, MMMM d")}, and regular billing continues until then.${
-          o.cancel.final ? ` On ${fmtDate(firstOfMonth(endOn), "MMMM d")} we’ll charge a prorated final payment of ${usd(o.cancel.final.chargeCents)} for ${o.cancel.final.days} days, and add ${usd(o.cancel.final.allocationCents)} to your balance.` : ""
-        } Your remaining balance stays in your wallet.`,
+      ? `We received your cancellation on ${fmtDate(today, "EEEE, MMMM d, yyyy")}. Your Circle membership won’t reactivate after your pause. It ends on ${fmtDate(endOn, "EEEE, MMMM d")}, and there will be no further charges. Your remaining Circle balance stays available to book with and doesn’t expire. Please keep this email as your confirmation.`
+      : `We received your cancellation on ${fmtDate(today, "EEEE, MMMM d, yyyy")}, which begins your ${CANCEL_NOTICE_DAYS} days’ notice. Your Circle membership stays active through ${fmtDate(endOn, "EEEE, MMMM d")}.${
+          o.cancel.final
+            ? ` On ${fmtDate(firstOfMonth(endOn), "MMMM d")} we’ll charge a prorated final payment of ${usd(o.cancel.final.chargeCents)} for the last ${o.cancel.final.days} days of your notice, and add ${usd(o.cancel.final.allocationCents)} to your balance. There will be no charges after that.`
+            : " That’s the end of the period you’ve already paid for, so there will be no further charges."
+        } Your remaining Circle balance stays available to book with and doesn’t expire, and your Yalla Wallet isn’t affected. Please keep this email as your confirmation.`,
   );
   return { endOn, final: o.cancel.final };
 }
