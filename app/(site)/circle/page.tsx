@@ -504,12 +504,12 @@ export default async function CirclePage() {
       <CtaBand
         title={
           <>
-            Ready to join <em>Yalla Circle?</em>
+            Come as you are. <em>Whenever you need us.</em>
           </>
         }
-        body="Join online in a few minutes. Your Circle balance is ready to use as soon as your first payment goes through, and you can cancel anytime."
+        body="Enjoy the comfort of a familiar community with the freedom to choose when, how often, and in what ways we support your family."
         primary={{ href: "/circle/join", label: "Join the Circle" }}
-        secondary={{ href: "#memberships", label: "Compare memberships" }}
+        secondary={{ href: "/circle/questions", label: "Explore FAQs" }}
       />
     </>
   );
