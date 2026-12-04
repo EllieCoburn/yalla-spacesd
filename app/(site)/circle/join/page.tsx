@@ -10,7 +10,7 @@ import { eligibleServicesLabel } from "@/lib/circle/catalog";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { playPassPlans } from "@/lib/db/schema";
 import { openSubscription, proration } from "@/lib/circle/membership";
-import { fmtDate, todayLA } from "@/lib/time";
+import { addDaysISO, fmtDate, todayLA } from "@/lib/time";
 import { getGuardian } from "../../portal/session";
 
 export const metadata: Metadata = { title: "Join Yalla Circle", robots: { index: false } };
@@ -55,6 +55,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
   const bonus = plan.allocationCents - plan.priceCents;
   const firstBonus = p.allocationCents - p.chargeCents;
   const month = fmtDate(today, "MMMM");
+  const lastDay = addDaysISO(p.nextRenewalOn, -1);
   const terms = billingTerms({ name: plan.name, price: usd(plan.priceCents), allocation: usd(plan.allocationCents), today: usd(p.chargeCents), firstBalance: usd(p.allocationCents), renewal, eligible });
   const buy = `Join Yalla Circle — ${usd(p.chargeCents)}`;
   const next = `/circle/join?plan=${plan.tier}`;
@@ -136,12 +137,12 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
                 <div className="grid grid-cols-[1fr_auto] gap-x-6 py-4">
                   <dt>Available credit today</dt>
                   <dd className="text-right font-serif text-[1.35rem] tabular-nums">{usd(p.allocationCents)}</dd>
-                  <dd className="col-span-2 text-[0.85rem] text-ink-soft">Includes {usd(firstBonus)} in complimentary Yalla credit.</dd>
+                  <dd className="col-span-2 text-[0.85rem] text-ink-soft">Includes {usd(firstBonus)} in complimentary Yalla credit, available through {fmtDate(lastDay, "MMMM d")}.</dd>
                 </div>
                 <div className="grid grid-cols-[1fr_auto] gap-x-6 py-4">
                   <dt>Monthly membership beginning {renewal}</dt>
                   <dd className="text-right font-serif text-[1.35rem] tabular-nums">{usd(plan.priceCents)}</dd>
-                  <dd className="col-span-2 text-[0.85rem] text-ink-soft">You’ll receive {usd(plan.allocationCents)} in Yalla credit on the first of each month.</dd>
+                  <dd className="col-span-2 text-[0.85rem] text-ink-soft">You’ll receive {usd(plan.allocationCents)} in Yalla credit on the first of each month. The {usd(bonus)} complimentary portion is available through the end of that month.</dd>
                 </div>
               </div>
             </dl>

@@ -32,6 +32,7 @@ async function plans() {
       { tier: "play", name: "Play", priceCents: 12000, allocationCents: 13500, minExperiences: 2, sortOrder: 1 },
       { tier: "gather", name: "Gather", priceCents: 18000, allocationCents: 20000, minExperiences: 3, sortOrder: 2 },
       { tier: "belong", name: "Belong", priceCents: 24000, allocationCents: 27000, minExperiences: 4, sortOrder: 3 },
+      { tier: "circle-500", name: "Circle 500", priceCents: 50000, allocationCents: 55000, minExperiences: 0, sortOrder: 4 },
     ]);
 }
 
@@ -193,5 +194,37 @@ describe("Pauses", () => {
     at("2027-02-11");
     await applyPlayPassSchedules(db());
     expect(await db().select().from(s.playPassCharges).where(eq(s.playPassCharges.reason, "resume"))).toHaveLength(0);
+  });
+});
+
+describe("Complimentary credit expires at the end of each month", () => {
+  it("is usable through the month it’s added, then expires; purchased credit carries over", async () => {
+    const { f, id } = await member("circle-500");
+    // Joined November 13: 18 of 30 days. $500 × 18/30 = $300 paid, $550 × 18/30 = $330 credit, so $30 complimentary.
+    const s1 = await walletSummary(db(), f.family.id);
+    expect(s1.passCents).toBe(33000);
+    expect(s1.circleBonusExpiries).toEqual([{ expiresOn: "2026-11-30", cents: 3000 }]);
+    at("2026-11-30");
+    expect((await walletSummary(db(), f.family.id)).passCents).toBe(33000);
+    // December 1: November's unused $30 has expired, the $300 carries over, and December's $550 is added.
+    expect(await renew(id, "2026-12-01")).toBe(50000);
+    const { expireCredits } = await import("@/lib/circle/wallet");
+    expect(await expireCredits(db())).toBe(1);
+    const s2 = await walletSummary(db(), f.family.id);
+    expect(s2.passCents).toBe(30000 + 55000);
+    expect(s2.circleBonusExpiries).toEqual([{ expiresOn: "2026-12-31", cents: 5000 }]);
+    const expired = await db().select().from(s.walletEntries).where(eq(s.walletEntries.kind, "expiration"));
+    expect(expired.map((e) => [e.account, e.amountCents])).toEqual([["play_pass", -3000]]);
+  });
+
+  it("doesn’t expire for members who joined under earlier terms", async () => {
+    const { f, id } = await member("circle-500");
+    await db().update(s.playPassSubscriptions).set({ termsVersion: "2026-12-05-yalla-circle" }).where(eq(s.playPassSubscriptions.id, id));
+    expect(await renew(id, "2026-12-01")).toBe(50000);
+    const { expireCredits } = await import("@/lib/circle/wallet");
+    await expireCredits(db());
+    // November's grant came before the terms change in this test, so only December's is checked: it never expires.
+    const grants = await db().select().from(s.walletAllocations).where(eq(s.walletAllocations.familyId, f.family.id));
+    expect(grants.find((g) => g.source === "membership_bonus" && g.periodStart === "2026-12-01")!.expiresOn).toBeNull();
   });
 });

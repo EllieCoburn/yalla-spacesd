@@ -25,6 +25,7 @@ This distinction applies to every page, email, FAQ, example, calculator, booking
 - A flexible membership covering both kinds of program. It changes scheduling and how families spend their monthly credit, never a program's attendance requirement.
 - Central framing: "Work here. Head out. Or a little of both."
 - Cancelling takes 14 days' notice (from December 4, 2026; `CANCEL_NOTICE_DAYS` in `lib/circle/changes.ts`). Members who joined under earlier terms (`PRE_NOTICE_TERMS`) keep no-notice cancellation. Copy must never say "no notice period" or "renewal stops right away" for current members.
+- Complimentary Yalla credit is available through the last day of the month it's added, then unused complimentary credit expires (`circle_bonus_month_end` in `lib/circle/wallet.ts`). Credit from membership payments never expires. Members under earlier terms (`PRE_BONUS_EXPIRY_TERMS`) keep non-expiring complimentary credit. Call the monthly total "monthly Yalla credit" and never call the fee a "contribution".
 
 ### Labels and code
 - Use exactly two labels wherever families compare or book: **Coworking + Onsite Childcare** and **Drop-Off Session**.

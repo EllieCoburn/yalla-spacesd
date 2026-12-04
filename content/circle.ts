@@ -19,7 +19,7 @@ export const PLAN_LOOK: Record<string, { mark: MarkName; bg: string }> = {
 };
 
 export const WALLET_EXPLAINER =
-  "Your Circle balance is one family wallet, in dollars, shared by all your children. Yalla’s complimentary credit is used first. Credit from your membership payments never expires, and stays yours if you ever cancel.";
+  "Your Circle balance is one family wallet, in dollars, shared by all your children. Yalla’s complimentary credit is used first and is available through the end of the month it’s added. Credit from your membership payments never expires, and stays yours if you ever cancel.";
 
 /**
  * The recurring-billing summary families agree to before paying (membership.TERMS_VERSION). Written to the
@@ -31,7 +31,7 @@ export const billingTerms = (p: { name: string; price: string; allocation: strin
   `Yalla Circle is a month-to-month membership with no minimum term. Today you’ll pay ${p.today}, and ${p.firstBalance} in monthly Yalla credit is added to your Circle balance when your payment is confirmed.`,
   `AUTOMATIC RENEWAL: from ${p.renewal}, your ${p.name} membership renews automatically on the 1st of every month until you cancel. ${p.price} is charged to your saved card each month, and ${p.allocation} in monthly Yalla credit (your monthly membership plus Yalla’s complimentary credit) is added to your Circle balance with each payment.`,
   "You may cancel at any time with 14 days’ notice, online in your Family Portal (My Circle → End my Circle membership). Your notice begins on the day we receive your request. Your membership stays active through the end of the notice period or the period you’ve already paid for, whichever is later. If your notice runs past the 1st, that month’s charge covers only the remaining notice days, with matching balance added. Nothing is charged after that.",
-  `Your Circle balance can be used for ${p.eligible ?? "anything you book on our website"}, for any of your children, subject to availability. Complimentary Circle credit is used first. The balance you’ve paid for never expires, carries over month to month, and stays yours after you cancel. It’s separate from your Yalla Wallet.`,
+  `Your Circle balance can be used for ${p.eligible ?? "anything you book on our website"}, for any of your children, subject to availability. Complimentary Yalla credit is used first and is available through the last day of the month it’s added. UNUSED COMPLIMENTARY CREDIT EXPIRES AT THE END OF EACH MONTH. Credit from your membership payments never expires, carries over month to month, and stays yours after you cancel. It’s separate from your Yalla Wallet.`,
   "While your membership is active, everything you book beyond your balance is 5% less, and you get priority booking. Reservations are always subject to availability.",
   "Upgrade anytime, right away. A downgrade starts at your next renewal. You can pause for up to 60 days, starting at least 30 days after you ask.",
   "We’ll email you a confirmation of these terms and how to cancel. If we ever change the price of your membership, we’ll tell you in advance, before it applies.",

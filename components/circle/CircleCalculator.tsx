@@ -143,7 +143,7 @@ export function CircleCalculator({ tiers, book, memberPercent }: { tiers: Tier[]
               <Line label="Monthly membership" value={usd2(tier.priceCents)} />
               <Line label="Monthly Yalla credit" value={usd2(tier.allocationCents)} note={`includes ${usd(tier.allocationCents - tier.priceCents)} from Yalla`} />
               <Line label="Covered by your balance" value={usd2(m.coveredCents)} tone="text-blue" />
-              <Line label="Balance left (carries over)" value={usd2(m.leftCents)} />
+              <Line label="Balance left" value={usd2(m.leftCents)} />
               <Line label="Beyond your balance" value={usd2(m.beyondCents)} />
               {m.memberSavingCents > 0 ? <Line label={`Member savings (${memberPercent}%)`} value={`−${usd2(m.memberSavingCents)}`} tone="text-blue" /> : null}
               <Line label="Additional card payment" value={usd2(m.extraCents)} />
@@ -159,7 +159,7 @@ export function CircleCalculator({ tiers, book, memberPercent }: { tiers: Tier[]
               </div>
               {retail < tier.priceCents ? (
                 <p className="bg-sand/70 px-4 py-3 text-[0.84rem]">
-                  Your membership would cost more than you plan to book. The unused {usd(m.leftCents)} stays in your balance for later months, but it isn’t a saving, so booking as you go may suit you better.
+                  Your membership would cost more than you plan to book. Unused credit from your membership payment carries over to later months, but it isn’t a saving, and unused complimentary credit expires at month end, so booking as you go may suit you better.
                 </p>
               ) : null}
             </>

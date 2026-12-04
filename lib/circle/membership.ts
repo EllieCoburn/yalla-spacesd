@@ -40,9 +40,15 @@ export function splitAllocation(plan: { tier: string }, allocationCents: number,
   return { purchasedCents: chargedCents, complimentaryCents: allocationCents - chargedCents };
 }
 
-/** Bump when the recurring-billing summary families agree to changes. */
 /** Bump whenever billingTerms changes. Members under an earlier version keep the terms they agreed to (see changes.ts). */
-export const TERMS_VERSION = "2026-12-04-circle-terms-v2";
+export const TERMS_VERSION = "2026-12-04-circle-terms-v3";
+/** Terms agreed before complimentary credit expired at month end. Those members' complimentary credit doesn't expire. */
+export const PRE_BONUS_EXPIRY_TERMS = new Set(["2026-11-draft", "2026-11-notice", "2026-12-05-yalla-circle", "2026-12-04-circle-14-day-notice", "2026-12-04-circle-terms-v2"]);
+/** The last day of the month `date` falls in. */
+const lastOfMonth = (date: string) => {
+  const [y, m] = date.split("-").map(Number);
+  return `${date.slice(0, 8)}${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
+};
 const WEBHOOK: Actor = { type: "webhook", name: "Payment provider" };
 
 export type Plan = typeof playPassPlans.$inferSelect;
@@ -401,9 +407,9 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
             createdBy: MEMBERSHIP_BILLING,
           };
           // Purchased value: only from this verified, successful membership payment (once per invoice).
-          await allocate(tx, { ...base, source: "membership_payment", amountCents: purchasedCents, sourceRef: `invoice:${evt.invoiceRef}`, note: `${what} · your contribution` });
+          await allocate(tx, { ...base, source: "membership_payment", amountCents: purchasedCents, sourceRef: `invoice:${evt.invoiceRef}`, note: `${what} · from your membership` });
           if (complimentaryCents > 0)
-            await allocate(tx, { ...base, source: "membership_bonus", paidOrigin: false, amountCents: complimentaryCents, sourceRef: `invoice:${evt.invoiceRef}:${BONUS_REF}`, note: `${what} · Circle credit from Yalla` });
+            await allocate(tx, { ...base, source: "membership_bonus", paidOrigin: false, bonusExpiresOn: PRE_BONUS_EXPIRY_TERMS.has(sub.termsVersion) ? null : lastOfMonth(today), amountCents: complimentaryCents, sourceRef: `invoice:${evt.invoiceRef}:${BONUS_REF}`, note: `${what} · Circle credit from Yalla` });
         }
         await tx
           .update(playPassSubscriptions)

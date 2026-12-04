@@ -105,7 +105,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
           <p className="display text-[clamp(2.6rem,2rem+2vw,3.6rem)]">{usd(wallet.passCents)}</p>
           <dl className="mt-5 grid max-w-xl grid-cols-2 gap-x-6 gap-y-3 border-t border-ink/10 pt-4 text-[0.88rem] sm:grid-cols-4">
             {[
-              ["Circle credit from Yalla", parts.complimentaryCents, "Used first"],
+              ["Complimentary credit", parts.complimentaryCents, wallet.circleBonusExpiries.length ? `Use by ${fmtDate(wallet.circleBonusExpiries[0].expiresOn, "MMMM d")}` : "Used first"],
               ["From your membership", parts.purchasedCents, "Never expires"],
               ["Returned credit", parts.returnedCents, "Yalla Wallet"],
               ["Other credit", parts.otherCents, "Yalla Wallet"],

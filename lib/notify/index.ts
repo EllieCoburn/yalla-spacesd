@@ -86,9 +86,9 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     body:
       "Hi {{guardian_first_name}},\n\nWelcome to Yalla Circle. Your {{plan}} membership is active, and your family wallet is ready to use.\n\n" +
       "Paid today: {{amount}}\nYalla credit added: {{added}}\nAvailable credit now: {{balance}}\n\n" +
-      "**How your membership works**\nOn the 1st of each month, your {{monthly_price}} membership adds {{monthly_allocation}} in monthly Yalla credit, including Yalla’s complimentary credit. Use it for {{eligible_services}}, for any of your children, on the days that suit you. Everything beyond your balance is 5% less for members.\n\n" +
+      "**How your membership works**\nOn the 1st of each month, your {{monthly_price}} membership adds {{monthly_allocation}} in monthly Yalla credit, including Yalla’s complimentary credit, which is available through the end of the month it’s added. Use it for {{eligible_services}}, for any of your children, on the days that suit you. Everything beyond your balance is 5% less for members.\n\n" +
       "**Priority booking**\nEach week's calendar opens to Circle families first (Friday evening), and many cohorts keep spots set aside for Circle families. Dates and times are always subject to availability.\n\n" +
-      "**Your automatic renewal terms**\nYour {{plan}} membership renews automatically on the 1st of each month at {{monthly_price}}, starting {{next_renewal}}, until you cancel. There's no minimum term. You may cancel at any time with 14 days' notice, online under My Circle in the Family Portal. Your membership stays active through the end of your notice or the period you've paid for, whichever is later. If your notice runs past the 1st, that month's charge covers only the remaining notice days. The balance you've paid for doesn't expire, and stays yours if you cancel. Please keep this email for your records.\n\n" +
+      "**Your automatic renewal terms**\nYour {{plan}} membership renews automatically on the 1st of each month at {{monthly_price}}, starting {{next_renewal}}, until you cancel. There's no minimum term. You may cancel at any time with 14 days' notice, online under My Circle in the Family Portal. Your membership stays active through the end of your notice or the period you've paid for, whichever is later. If your notice runs past the 1st, that month's charge covers only the remaining notice days. Credit from your membership payments doesn't expire, and stays yours if you cancel. UNUSED COMPLIMENTARY CREDIT EXPIRES AT THE END OF EACH MONTH. Please keep this email for your records.\n\n" +
       "Plan your first week: {{portal_link}}\n\nWe're so glad you're here,\nTeam Yalla",
     essential: true,
     audience: "billing",
@@ -98,7 +98,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     subject: "Your family wallet is topped up for {{month}}",
     body:
       "Hi {{guardian_first_name}},\n\nYour {{plan}} membership renewed today, and your family wallet is ready for {{month}}.\n\n" +
-      "Monthly membership: {{amount}}\nMonthly Yalla credit added: {{added}}\nAvailable credit: {{balance}}\n\n" +
+      "Monthly membership: {{amount}}\nMonthly Yalla credit added: {{added}}\nAvailable credit: {{balance}}\n\nThis month’s complimentary credit is available through the last day of the month.\n\n" +
       "Next week's calendar opens to Circle families on Friday evening. Next renewal: {{next_renewal}}.\n\nPlan your month: {{portal_link}}\n\nTeam Yalla",
     essential: true,
     audience: "billing",

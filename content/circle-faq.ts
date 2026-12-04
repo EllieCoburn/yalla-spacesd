@@ -346,7 +346,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What is complimentary Circle credit?",
     answer:
-      "It’s the extra Yalla adds on top of what you pay: $20 a month with Circle 250, $50 with Circle 500 and $100 with Circle 900. Each monthly payment adds two parts to your Circle balance, the credit from your monthly membership and Yalla’s complimentary credit, and you spend them together. When you book, complimentary credit is used first, then your membership credit, oldest first.",
+      "It’s the extra Yalla adds on top of what you pay: $20 a month with Circle 250, $50 with Circle 500 and $100 with Circle 900. Each monthly payment adds two parts to your Circle balance, the credit from your monthly membership and Yalla’s complimentary credit, and you spend them together. When you book, complimentary credit is used first, then your membership credit, oldest first.\n\nComplimentary credit is available through the last day of the month it’s added. Any complimentary credit you haven’t used by then expires at the end of the month.",
   },
   {
     id: "circle-dollar-for-dollar",
@@ -407,7 +407,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What happens to unused membership credit?",
     answer:
-      "It carries forward to the next month, and next month’s credit is added on top. The part you paid for never expires and stays yours if you cancel. Yalla’s complimentary credit is always used first when you book.",
+      "Credit from your membership payments carries forward to the next month, never expires and stays yours if you cancel. Yalla’s complimentary credit is used first when you book and is available through the end of the month it’s added. Any complimentary credit you haven’t used by then expires, and next month’s credit is added on the 1st.",
   },
   {
     id: "circle-purchased-rollover",
@@ -424,11 +424,10 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     group: "credits",
     category: "play-pass",
     order: 410,
-    status: "draft",
-    needs: "Yalla’s decision on whether complimentary Circle credit should ever expire. Today it doesn’t.",
+    status: "published",
     question: "Does complimentary credit expire?",
     answer:
-      "Not today. Complimentary Circle credit carries forward with the rest of your balance and has no expiration date. It’s always used first when you book, so it’s normally the first part of your balance you spend.",
+      "Yes. Yalla’s complimentary credit is available through the last day of the month it’s added, and anything unused expires at the end of that month. It’s always used first when you book, so it’s the first part of your balance you spend. Credit from your membership payments never expires.\n\nIf you joined Yalla Circle before December 4, 2026, your complimentary credit doesn’t expire, as set out in the terms you agreed to.",
   },
   {
     id: "circle-top-up",
@@ -630,11 +629,10 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     group: "managing",
     category: "play-pass",
     order: 610,
-    status: "draft",
-    needs: "Yalla’s decision on what happens to unused complimentary Circle credit after a family cancels. Today it stays usable, like purchased value.",
+    status: "published",
     question: "What happens to my balance if I cancel?",
     answer:
-      "It stays yours. The value you paid for never expires, and you can keep booking with your remaining balance after your membership ends, without another paid membership. Unused complimentary Circle credit stays in your balance too. Your Yalla Wallet isn’t affected.\n\nMembership benefits, such as the 5% member saving and priority booking, end with your membership.",
+      "Credit from your membership payments stays yours. It never expires, and you can keep booking with it after your membership ends, without another paid membership. Complimentary credit is available through the end of the month it was added, as usual. Your Yalla Wallet isn’t affected.\n\nMembership benefits, such as the 5% member saving and priority booking, end with your membership.",
   },
   {
     id: "circle-mid-month",

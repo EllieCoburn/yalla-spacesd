@@ -12,3 +12,5 @@
  GET /circle/join 200 in 615ms (next.js: 251ms, application-code: 364ms)
  GET /circle/join?plan=circle-900 200 in 90ms (next.js: 1.5ms, application-code: 88ms)
  GET /circle/join?plan=circle-900 200 in 112ms (next.js: 1.3ms, application-code: 111ms)
+✓ Compiled in 187ms
+✓ Compiled in 137ms

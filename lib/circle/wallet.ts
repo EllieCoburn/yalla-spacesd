@@ -1,9 +1,11 @@
 /**
  * Stored value: two separate financial accounts kept in one append-only ledger.
  *
- * - **Circle** (`account = "play_pass"`): purchased membership value. Added only when a membership payment
- *   succeeds (lib/playpass/membership.ts), once per paid provider invoice. Spent oldest grant first. Never
- *   expires, and stays usable after the membership ends.
+ * - **Circle** (`account = "play_pass"`): monthly Yalla credit, added only when a membership payment succeeds
+ *   (lib/circle/membership.ts), once per paid provider invoice, in two grants: the purchased part (never expires,
+ *   stays usable after the membership ends) and Yalla's complimentary part. Complimentary credit is spent first
+ *   and, for memberships under current terms, expires at the end of the month it was added
+ *   (`circle_bonus_month_end`). Complimentary grants from earlier terms never expire.
  * - **Yalla Wallet** (`account = "wallet"`): every family has one, Circle or not. Holds returned booking value,
  *   refunds taken as credit, Circle balance returned from a cancelled booking, corrections, compensation and
  *   (only when classified and disclosed) complimentary promotional credit.
@@ -35,6 +37,9 @@ import { recordWalletCredit } from "./credit-notice";
 export type Account = "play_pass" | "wallet";
 export type WalletSource = "booking_return" | "play_pass_return" | "refund_credit" | "paid_correction" | "compensation" | "promotional" | "legacy_unknown";
 export const PROMO_POLICY = "promo_inactivity_24m";
+/** Complimentary Circle credit usable through the last day of the month it was added. */
+export const CIRCLE_BONUS_POLICY = "circle_bonus_month_end";
+const EXPIRING = [PROMO_POLICY, CIRCLE_BONUS_POLICY];
 /** Balances below this (in cents) of covered paid value can be redeemed for cash (Cal. Civ. Code § 1749.5(b)(2)). */
 export const CASH_REDEMPTION_LIMIT_CENTS = 1500;
 
@@ -76,6 +81,8 @@ export type WalletSummary = {
   /** Of the Wallet: paid (or unresolved) value, and promotional value. */
   walletPaidCents: number;
   walletPromoCents: number;
+  /** Complimentary Circle credit that expires at month end, grouped by last day, soonest first. */
+  circleBonusExpiries: { expiresOn: string; cents: number }[];
   /** Promotional credit that can expire, grouped by deadline, soonest first. */
   promoExpiries: { expiresOn: string; cents: number }[];
   /** The soonest promotional deadline, if any. */
@@ -91,8 +98,8 @@ export async function lockFamily(tx: Executor, familyId: string) {
 
 type Grant = typeof walletAllocations.$inferSelect & { left: number };
 
-/** A promotional grant past its last day is no longer usable (paid value never is). */
-const usable = (a: typeof walletAllocations.$inferSelect, today: string) => !(a.expiryPolicy === PROMO_POLICY && a.expiresOn && a.expiresOn < today);
+/** A promotional grant or complimentary Circle credit past its last day is no longer usable (paid value never is). */
+const usable = (a: typeof walletAllocations.$inferSelect, today: string) => !(EXPIRING.includes(a.expiryPolicy) && a.expiresOn && a.expiresOn < today);
 
 /**
  * Open grants in spending order.
@@ -110,8 +117,9 @@ export async function openGrants(db: Executor, familyId: string, account: Accoun
     const promo = open.filter((g) => g.expiryPolicy === PROMO_POLICY && g.expiresOn).sort((a, b) => a.expiresOn!.localeCompare(b.expiresOn!));
     return [...promo, ...open.filter((g) => !(g.expiryPolicy === PROMO_POLICY && g.expiresOn))];
   }
-  // Circle: Yalla's complimentary credit is used before what the family paid for.
-  return [...open.filter((g) => !g.paidOrigin), ...open.filter((g) => g.paidOrigin)];
+  // Circle: Yalla's complimentary credit is used before what the family paid for, soonest expiry first.
+  const comp = open.filter((g) => !g.paidOrigin).sort((a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresOn ?? "9999"));
+  return [...comp, ...open.filter((g) => g.paidOrigin)];
 }
 
 async function heldByAccount(db: Executor, familyId: string, exceptBookingId?: string) {
@@ -141,7 +149,11 @@ export async function walletSummary(db: Executor, familyId: string, today = toda
   const passCents = Math.max(0, passLeft - held.pass);
   const creditCents = Math.max(0, walletLeft - held.wallet);
   const walletPromoCents = promo.reduce((s, g) => s + g.left, 0);
+  const bonusByDate = new Map<string, number>();
+  for (const g of pass) if (g.expiryPolicy === CIRCLE_BONUS_POLICY && g.expiresOn) bonusByDate.set(g.expiresOn, (bonusByDate.get(g.expiresOn) ?? 0) + g.left);
+  const circleBonusExpiries = [...bonusByDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([expiresOn, cents]) => ({ expiresOn, cents }));
   return {
+    circleBonusExpiries,
     balanceCents: passLeft + walletLeft,
     reservedCents: held.total,
     availableCents: passCents + creditCents,
@@ -186,6 +198,8 @@ type AllocateInput = {
   periodStart?: string;
   paidOrigin?: boolean;
   promo?: { basis: string; approvedBy: string; disclosedAt: Date; expiresOn: string } | null;
+  /** Complimentary Circle credit only: its last usable day (the end of the month it's added). */
+  bonusExpiresOn?: string | null;
   origin?: { paymentId?: string | null; allocationId?: string | null; bookingId?: string | null; bookingItemId?: string | null; invoiceId?: string | null; refundId?: string | null };
   restrictedProgramIds?: string[] | null;
 };
@@ -200,6 +214,7 @@ export async function allocate(tx: Executor, input: AllocateInput) {
   if (input.account === "play_pass" && !["membership_payment", "membership_bonus", "paid_correction"].includes(input.source)) throw new OpsError("invalid", "Circle balance comes only from a membership payment.");
   if (input.account === "play_pass" && input.source === "membership_bonus" && input.paidOrigin !== false) throw new OpsError("invalid", "Complimentary Circle credit is recorded as complimentary.");
   const promo = input.source === "promotional" ? input.promo : null;
+  if (input.bonusExpiresOn && !(input.account === "play_pass" && input.source === "membership_bonus")) throw new OpsError("invalid", "Only complimentary Circle credit expires at month end.");
   if (input.source === "promotional" && (input.account !== "wallet" || !promo?.basis?.trim() || !promo.approvedBy || !promo.disclosedAt)) throw new OpsError("invalid", "Promotional credit needs an approval basis and a shown expiry disclosure.");
   await lockFamily(tx, input.familyId);
   const [a] = await tx
@@ -215,8 +230,8 @@ export async function allocate(tx: Executor, input: AllocateInput) {
       amountCents: input.amountCents,
       sourceRef: input.sourceRef ?? null,
       paidOrigin: promo ? false : (input.paidOrigin ?? true),
-      expiryPolicy: promo ? PROMO_POLICY : "none",
-      expiresOn: promo ? promo.expiresOn : null,
+      expiryPolicy: promo ? PROMO_POLICY : input.bonusExpiresOn ? CIRCLE_BONUS_POLICY : "none",
+      expiresOn: promo ? promo.expiresOn : (input.bonusExpiresOn ?? null),
       promoBasis: promo?.basis ?? null,
       promoApprovedBy: promo?.approvedBy ?? null,
       promoDisclosedAt: promo?.disclosedAt ?? null,
@@ -857,14 +872,21 @@ export async function redeemForCash(db: DB, actor: Actor, input: { familyId: str
 }
 
 /**
- * Record lapsed promotional credit (daily job). Only `promo_inactivity_24m` grants past their last day expire;
- * paid, returned, compensation and unknown-origin value is never touched.
+ * Record lapsed credit (daily job): `promo_inactivity_24m` Wallet grants and month-end complimentary Circle credit
+ * past their last day. Paid, returned, compensation and unknown-origin value is never touched.
  */
 export async function expireCredits(db: DB, today = todayLA()) {
   const due = await db
     .select({ a: walletAllocations, left: LEFT })
     .from(walletAllocations)
-    .where(and(eq(walletAllocations.account, "wallet"), eq(walletAllocations.expiryPolicy, PROMO_POLICY), eq(walletAllocations.paidOrigin, false), isNotNull(walletAllocations.expiresOn), lt(walletAllocations.expiresOn, today)));
+    .where(
+      and(
+        sql`((${walletAllocations.account} = 'wallet' and ${walletAllocations.expiryPolicy} = ${PROMO_POLICY}) or (${walletAllocations.account} = 'play_pass' and ${walletAllocations.expiryPolicy} = ${CIRCLE_BONUS_POLICY}))`,
+        eq(walletAllocations.paidOrigin, false),
+        isNotNull(walletAllocations.expiresOn),
+        lt(walletAllocations.expiresOn, today),
+      ),
+    );
   let n = 0;
   for (const { a } of due) {
     await db.transaction(async (tx) => {
@@ -873,7 +895,16 @@ export async function expireCredits(db: DB, today = todayLA()) {
       if (left <= 0) return;
       const inserted = await tx
         .insert(walletEntries)
-        .values({ familyId: a.familyId, allocationId: a.id, account: "wallet", kind: "expiration", amountCents: -left, note: `Promotional credit expired after ${a.expiresOn}`, createdBy: "system", idempotencyKey: `expire:${a.id}:${a.expiresOn}` })
+        .values({
+          familyId: a.familyId,
+          allocationId: a.id,
+          account: a.account,
+          kind: "expiration",
+          amountCents: -left,
+          note: a.expiryPolicy === CIRCLE_BONUS_POLICY ? `Unused complimentary Circle credit expired after ${a.expiresOn}` : `Promotional credit expired after ${a.expiresOn}`,
+          createdBy: "system",
+          idempotencyKey: `expire:${a.id}:${a.expiresOn}`,
+        })
         .onConflictDoNothing({ target: walletEntries.idempotencyKey })
         .returning();
       if (inserted.length) n++;
