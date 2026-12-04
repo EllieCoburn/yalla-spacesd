@@ -333,7 +333,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Do I need to remain onsite?",
     answer:
-      "It depends on the program, and your membership doesn’t change it:\n\n- **Yalla Flex**: yes. A parent or designated caregiver stays onsite, with coworking in our common areas included.\n- **Immersive Play Sessions**: you’re welcome to stay, and can add coworking when you book.\n- **Camp Yalla, Weekend Play and After Hours evenings**: no, these are drop-off.\n\nWhenever you leave, an authorized adult needs to stay reachable and able to collect your child if needed. See [parent presence](/policies#parent-presence).",
+      "It depends on the program, and your membership doesn’t change it:\n\n- **Yalla Flex**: yes. A parent or designated caregiver stays onsite, with coworking in our common areas included.\n- **Immersive Play Sessions**: you’re welcome to stay, and can add coworking when you book.\n- **Camp Yalla, Weekend Play and After Hours evenings**: no. You’re free to head off while your child plays.\n\nWhenever you leave, an authorized adult needs to stay reachable and able to collect your child if needed. See [parent presence](/policies#parent-presence).",
   },
 
   /* ── Credits and payments ── */
