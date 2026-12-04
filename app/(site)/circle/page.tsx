@@ -4,15 +4,14 @@ import Link from "next/link";
 import { LoopDivider } from "@/components/brand/LoopDivider";
 import { Mark } from "@/components/brand/Mark";
 import { CircleCalculator } from "@/components/circle/CircleCalculator";
-import { CircleFaq, type CircleFaqItem } from "@/components/circle/CircleFaq";
+import { circleFaqData } from "@/components/circle/faq-data";
+import { FaqAccordion } from "@/components/faq/FaqAccordion";
 import { CircleMotif, CohortSpots, ContributionBar, ContributionMerge, FamilyWallet, FlexibleMonth, ReleaseTimeline, SiblingWeek } from "@/components/circle/graphics";
 import { MonthExplorer } from "@/components/circle/MonthExplorer";
-import { FaqAnswer } from "@/components/faq/FaqAnswer";
 import { CtaBand } from "@/components/site/PageParts";
 import { Arrow, Button, Eyebrow, Index } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
 import { CIRCLE_FOR, OFFERINGS, PLAN_DEFAULTS, PLAN_LOOK, WALLET_EXPLAINER } from "@/content/circle";
-import { CIRCLE_FAQ_GROUPS, CIRCLE_FAQS } from "@/content/circle-faq";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { FAMILY_RATE } from "@/lib/booking/family-rate";
 import { bonusOf, extraPower, type Tier } from "@/lib/circle/calculator";
@@ -21,7 +20,6 @@ import { offeredPlans, openSubscription } from "@/lib/circle/membership";
 import { releaseConfig } from "@/lib/circle/priority";
 import { memberDiscountPercent } from "@/lib/circle/savings";
 import { getDb, isDbConfigured } from "@/lib/db";
-import { allFaqs } from "@/lib/faq";
 import { fmtTime, zonedDateTime } from "@/lib/time";
 import { getGuardian } from "../portal/session";
 
@@ -76,13 +74,8 @@ export default async function CirclePage() {
     immersive ? { child: "Leo", what: "Immersive Play", when: "Saturday morning", cents: immersive.cents } : null,
   ].filter(Boolean) as { child: string; what: string; when: string; cents: number }[];
 
-  // The FAQ: the starting entries with staff edits laid over them (Admin → FAQs); drafts never show.
-  const groupOf = new Map(CIRCLE_FAQS.map((f) => [f.id, f.group]));
-  const faqs: CircleFaqItem[] = (await allFaqs())
-    .filter((f) => f.status === "published" && (f.category === "play-pass" || f.alsoIn?.includes("play-pass")))
-    .sort((a, b) => a.order - b.order)
-    .map((f) => ({ id: f.id, question: f.question, text: f.answer.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*/g, ""), group: groupOf.get(f.id) ?? "more", body: <FaqAnswer faq={f} /> }));
-  const faqGroups = [...CIRCLE_FAQ_GROUPS, { key: "more", label: "More questions" }];
+  // A few good questions here; everything else on /circle/questions (both from Admin → FAQs).
+  const faq = await circleFaqData();
 
   return (
     <>
@@ -499,24 +492,33 @@ export default async function CirclePage() {
         </div>
       </section>
 
-      {/* I. FAQ and support */}
+      {/* I. A few good questions (the full help centre is its own page) */}
       <section id="faq" className="scroll-mt-24 border-t border-line bg-paper py-20 lg:py-28">
         <div className="shell grid gap-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-4">
             <Index n="11">Questions</Index>
             <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.2rem)]">
-              Everything you’d <em>want to know.</em>
+              A few good <em>questions.</em>
             </h2>
-            <p className="mt-6 text-ink-soft">
-              Still wondering? Email{" "}
-              <a href="mailto:membership@yallaspacesd.com" className="text-ink underline underline-offset-4">
-                membership@yallaspacesd.com
-              </a>{" "}
-              and we’ll help you choose.
-            </p>
+            <p className="mt-6 text-ink-soft">The ones families ask first. Everything else, from siblings to cancellations, is in our help centre.</p>
+            <div className="mt-8">
+              <Button href="/circle/questions" variant="outline">
+                See all questions
+              </Button>
+            </div>
           </div>
-          <div className="min-w-0 lg:col-span-8">
-            <CircleFaq groups={faqGroups} items={faqs} />
+          <div className="min-w-0 lg:col-span-7 lg:col-start-6">
+            <FaqAccordion size="md" items={faq.top.map((f) => ({ id: f.id, question: f.question, body: f.body }))} />
+            <p className="mt-8 eyebrow text-[0.58rem] text-ink-soft">Browse by topic</p>
+            <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[0.92rem]">
+              {faq.groups.map((g) => (
+                <li key={g.key}>
+                  <Link href={`/circle/questions?topic=${g.key}`} className="link-underline text-ink hover:text-blue">
+                    {g.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>

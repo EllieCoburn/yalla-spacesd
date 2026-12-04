@@ -14,6 +14,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/coworking", priority: 0.8 },
     { path: "/membership", priority: 0.7 },
     { path: "/circle", priority: 0.7 },
+    { path: "/circle/questions", priority: 0.5 },
     { path: "/book", priority: 0.7 },
     { path: "/book-a-tour", priority: 0.7 },
     { path: "/apply", priority: 0.7 },
