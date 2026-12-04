@@ -28,9 +28,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   /* ── Getting started ── */
   {
     id: "circle-what-is",
+    pages: { "play-pass": 1 },
     group: "getting-started",
     category: "play-pass",
-    pages: { "play-pass": 1 },
     order: 10,
     status: "published",
     question: "What is Yalla Circle?",
@@ -131,12 +131,13 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   /* ── Family and siblings ── */
   {
     id: "circle-per-household",
+    pages: { "play-pass": 4 },
     group: "family",
     category: "play-pass",
     order: 110,
     status: "published",
     question: "Is membership purchased per child or per household?",
-    answer: "Per household. Each family has one Circle membership, and its balance is shared by every child registered to your family.",
+    answer: "Per household. Each family has one Circle membership, and its balance is shared by every child registered to your family, so siblings don’t need memberships of their own. Your balance pays for whichever child you book, at that child’s usual price, and you can book more than one child on the same day, subject to availability. Anything beyond your balance is 5% less for every child.",
   },
   {
     id: "circle-all-children",
@@ -213,6 +214,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   /* ── Reservations and availability ── */
   {
     id: "circle-calendar-opens",
+    pages: { "play-pass": 5 },
     group: "reservations",
     category: "play-pass",
     order: 190,
@@ -223,9 +225,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-priority-booking",
+    pages: { "play-pass": 6 },
     group: "reservations",
     category: "play-pass",
-    pages: { "play-pass": 3 },
     order: 200,
     status: "published",
     question: "How does priority booking work?",
@@ -316,9 +318,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   /* ── Credits and payments ── */
   {
     id: "circle-monthly-price",
+    pages: { "play-pass": 2 },
     group: "credits",
     category: "play-pass",
-    pages: { "play-pass": 2 },
     order: 310,
     status: "published",
     question: "How much do I pay each month?",
@@ -376,9 +378,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-member-saving",
+    pages: { "play-pass": 10 },
     group: "credits",
     category: "play-pass",
-    pages: { "play-pass": 4 },
     order: 370,
     status: "published",
     question: "How does the 5% member saving work?",
@@ -397,6 +399,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-unused-balance",
+    pages: { "play-pass": 9 },
     group: "credits",
     category: "play-pass",
     order: 390,
@@ -549,9 +552,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-what-for",
+    pages: { "play-pass": 3 },
     group: "services",
     category: "play-pass",
-    pages: { "play-pass": 5 },
     order: 550,
     status: "published",
     question: "What can I use my Circle balance for?",
@@ -602,9 +605,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-cancel",
+    pages: { "play-pass": 11 },
     group: "managing",
     category: "play-pass",
-    pages: { "play-pass": 6 },
     order: 590,
     status: "published",
     question: "How do I cancel?",
@@ -613,6 +616,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-commitment",
+    pages: { "play-pass": 7 },
     group: "managing",
     category: "play-pass",
     order: 600,
@@ -665,6 +669,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   /* ── Cancellations and changes ── */
   {
     id: "circle-cancel-reservation",
+    pages: { "play-pass": 8 },
     group: "changes",
     category: "play-pass",
     order: 650,

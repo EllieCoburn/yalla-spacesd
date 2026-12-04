@@ -19,11 +19,11 @@ export async function circleFaqData() {
     body: <FaqAnswer faq={f} />,
   });
   const items = [...published].sort((a, b) => a.order - b.order).map(toItem);
-  // The few that answer most families' first questions (Admin → FAQs → "Yalla Circle page" positions).
+  // The questions families ask before joining, answered on the Circle page itself (Admin → FAQs → "Yalla Circle page" positions).
   const top = published
     .filter((f) => f.pages?.["play-pass"] != null)
     .sort((a, b) => a.pages!["play-pass"]! - b.pages!["play-pass"]!)
-    .slice(0, 5)
+    .slice(0, 11)
     .map(toItem);
   const groups = CIRCLE_FAQ_GROUPS.filter((g) => items.some((f) => f.group === g.key));
   return { items, top, groups };

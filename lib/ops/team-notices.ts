@@ -27,7 +27,7 @@ export const NOTICE_TOPICS = [
   { key: "camp", label: "Camp Yalla", help: "Camp bookings, cancellations and waitlist sign-ups" },
   { key: "after_hours", label: "After Hours Evenings", help: "After Hours bookings, cancellations and waitlist sign-ups" },
   { key: "happenings", label: "Happenings & weekend play", help: "Yalla Happenings, Immersive Play, Weekend Play and Yalla Outside" },
-  { key: "celebrations", label: "Celebrations & event enquiries", help: "Private event bookings and event enquiries from the website" },
+  { key: "celebrations", label: "Celebrations & event inquiries", help: "Private event bookings and event inquiries from the website" },
   { key: "club", label: "Club Yalla", help: "Club Yalla applications from the website" },
   { key: "playpass", label: "Yalla Circle", help: "New members, plan changes, cancellations, pauses and failed payments" },
   { key: "spaces", label: "Workspaces", help: "Workspace reservations and cancellations" },

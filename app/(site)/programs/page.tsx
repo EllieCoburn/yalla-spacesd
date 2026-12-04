@@ -49,7 +49,7 @@ export default function ProgramsPage() {
                     <p className={`${p.summaryLead ? "mt-3" : "mt-4"} max-w-xl text-ink-soft`}>{p.summary}</p>
                   </div>
                   <span className="flex items-center gap-3 text-[0.85rem] whitespace-nowrap md:col-span-2 md:justify-end">
-                    {p.bookingMode === "enroll" ? "Apply" : p.bookingMode === "inquire" ? "Enquire" : "Book online"}
+                    {p.bookingMode === "enroll" ? "Apply" : p.bookingMode === "inquire" ? "Inquire" : "Book online"}
                     <span className="flex h-11 w-11 items-center justify-center rounded-full border border-ink/20 transition-all duration-500 group-hover:border-ink group-hover:bg-ink group-hover:text-chalk">
                       <Arrow className="h-3 w-4" />
                     </span>

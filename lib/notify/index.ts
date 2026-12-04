@@ -348,9 +348,9 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     audience: "family",
   },
   event_received: {
-    name: "Event enquiry received (to families)",
+    name: "Event inquiry received (to families)",
     subject: "Thank you for thinking of Yalla",
-    body: "Hi {{name}},\n\nThank you for thinking of Yalla{{for_occasion}}. We’ve received your event enquiry, and someone from our team will be in touch soon.\n\nHere’s what you sent us:\n\n{{details}}\n\n{{explore}}\n\nIf anything is urgent, call us at 619.775.4008.\n\nWarmly,\nTeam Yalla",
+    body: "Hi {{name}},\n\nThank you for thinking of Yalla{{for_occasion}}. We’ve received your event inquiry, and someone from our team will be in touch soon.\n\nHere’s what you sent us:\n\n{{details}}\n\n{{explore}}\n\nIf anything is urgent, call us at 619.775.4008.\n\nWarmly,\nTeam Yalla",
     essential: true,
     audience: "family",
   },

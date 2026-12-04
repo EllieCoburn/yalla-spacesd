@@ -101,7 +101,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
                       { label: "Guests", value: pending },
                       { label: "Availability", value: pending },
                       { label: "Pricing", value: p.pricing ?? pending },
-                      { label: "How to book", value: "Send an enquiry below and we’ll plan it with you" },
+                      { label: "How to book", value: "Send an inquiry below and we’ll plan it with you" },
                     ]
                   : [
                 // Yalla Flex shows ages, days, hours and pricing in the day-rates section below, so they aren't repeated here.

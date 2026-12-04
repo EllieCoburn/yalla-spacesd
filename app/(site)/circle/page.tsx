@@ -166,7 +166,7 @@ export default async function CirclePage() {
           <div className="min-w-0 lg:col-span-4">
             <Index n="01">Made for real life</Index>
             <p className="display mt-5 text-[clamp(1.8rem,1.4rem+1.4vw,2.6rem)]">
-              Different weeks. <em>Different needs.</em> One membership.
+              One membership that fits <em>every kind of week.</em>
             </p>
           </div>
           <ul className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:col-span-7 lg:col-start-6 lg:pt-3">
@@ -362,7 +362,7 @@ export default async function CirclePage() {
           <div className="min-w-0 lg:col-span-5">
             <Index n="05">One membership for the whole family</Index>
             <h2 className="display mt-6 text-[clamp(2.2rem,1.5rem+2.2vw,3.4rem)]">
-              One wallet. <em>Every child.</em>
+              One balance for <em>all of your children.</em>
             </h2>
             <p className="mt-6 text-[1.05rem] text-ink-soft">
               Your balance belongs to your whole household. A camp day for one child and a morning at Flex for another come out of the same wallet, on whichever days you
@@ -408,9 +408,9 @@ export default async function CirclePage() {
           <div className="min-w-0 lg:col-span-4">
             <Index n="07">What it’s for</Index>
             <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.2rem)]">
-              Use it across <em>Yalla.</em>
+              Spend it on anything <em>you book with us.</em>
             </h2>
-            <p className="mt-6 text-ink-soft">Anything you book on our website, for any of your children. And everything beyond your balance is {memberPercent}% less.</p>
+            <p className="mt-6 text-ink-soft">Your balance pays for anything you book on our website, for any of your children. Anything beyond your balance costs {memberPercent}% less.</p>
           </div>
           <div className="min-w-0 lg:col-span-8">
             <ul className="divide-y divide-line border-y border-line">
@@ -465,18 +465,23 @@ export default async function CirclePage() {
         </div>
       </section>
 
-      {/* I. A few good questions (the full help centre is its own page) */}
+      {/* I. Frequently asked questions, answered here in full (every question lives at /circle/questions) */}
       <section id="faq" className="scroll-mt-24 border-t border-line bg-paper py-20 lg:py-28">
         <div className="shell grid gap-12 lg:grid-cols-12">
-          <div className="min-w-0 lg:col-span-4">
-            <Index n="08">Questions</Index>
+          <div className="min-w-0 lg:sticky lg:top-32 lg:col-span-4 lg:self-start">
+            <Index n="08">Frequently asked questions</Index>
             <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.2rem)]">
-              A few good <em>questions.</em>
+              Getting to know
+              <br />
+              <em>Yalla Circle.</em>
             </h2>
-            <p className="mt-6 text-ink-soft">The ones families ask first. Everything else, from siblings to cancellations, is in our help centre.</p>
+            <p className="mt-6 text-ink-soft">
+              Wondering how membership works, how to use your monthly credit, or whether Yalla Circle is the right fit for your family? We’ve answered some of the most common
+              questions below.
+            </p>
             <div className="mt-8">
               <Button href="/circle/questions" variant="outline">
-                See all questions
+                Explore all FAQs
               </Button>
             </div>
           </div>
@@ -499,12 +504,12 @@ export default async function CirclePage() {
       <CtaBand
         title={
           <>
-            Come as you are. <em>Whenever you need us.</em>
+            Ready to join <em>Yalla Circle?</em>
           </>
         }
-        body="Join online in a few minutes. Your family wallet is ready as soon as your first payment goes through."
+        body="Join online in a few minutes. Your Circle balance is ready to use as soon as your first payment goes through, and you can cancel anytime."
         primary={{ href: "/circle/join", label: "Join the Circle" }}
-        secondary={{ href: "/circle/questions", label: "Read the questions" }}
+        secondary={{ href: "#memberships", label: "Compare memberships" }}
       />
     </>
   );

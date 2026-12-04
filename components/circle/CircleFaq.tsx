@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The Yalla Circle help centre (/circle/questions): search every answer, or pick a topic. Only one topic's questions
+ * The Yalla Circle help center (/circle/questions): search every answer, or pick a topic. Only one topic's questions
  * show at a time, so the page never becomes a wall of questions. Answers are rendered on the server.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
