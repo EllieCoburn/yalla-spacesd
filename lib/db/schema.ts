@@ -215,6 +215,8 @@ export const programs = pgTable("programs", {
   offerWindowHours: integer("offer_window_hours").notNull().default(24),
   /** How far ahead families may book (days). null = no limit. */
   advanceBookingDays: integer("advance_booking_days"),
+  /** Yalla Circle priority booking: next week's sessions open at the weekly release, to Circle families first (Settings → Yalla Circle). */
+  weeklyRelease: boolean("weekly_release").notNull().default(false),
   /** How long before a session starts booking closes, in minutes (e.g. 30 for camp). */
   minNoticeMinutes: integer("min_notice_minutes").notNull().default(0),
   cancellationDeadlineHours: integer("cancellation_deadline_hours"),
@@ -306,6 +308,11 @@ export const sessions = pgTable(
     /** Licensing/staffing ceiling that even an authorized override cannot exceed. */
     hardCapacity: integer("hard_capacity"),
     reservedSpots: integer("reserved_spots").notNull().default(0),
+    /**
+     * Yalla Circle: spots within capacity set aside for Circle families (never extra spots). Families without an
+     * active membership can't take them until the unused-spot release (Settings → Yalla Circle).
+     */
+    circleSpots: integer("circle_spots").notNull().default(0),
     locationId: text("location_id").references(() => locations.id),
     cohortId: text("cohort_id").references(() => cohorts.id),
     capacityPoolId: text("capacity_pool_id").references(() => capacityPools.id),
@@ -562,6 +569,8 @@ export const bookings = pgTable(
       .references(() => families.id),
     status: text("status").notNull(), // held | pending_payment | requested | confirmed | cancelled | expired | needs_attention
     source: text("source").notNull().default("public"), // public | admin | waitlist
+    /** Made by a family with an active Yalla Circle membership (counts toward the session's Circle spots). */
+    circleMember: boolean("circle_member").notNull().default(false),
     holdExpiresAt: ts("hold_expires_at"),
     createdByStaffId: text("created_by_staff_id"),
     cancelledAt: ts("cancelled_at"),
@@ -1610,6 +1619,19 @@ export const walletReservations = pgTable(
   },
   (t) => [uniqueIndex("wallet_reservations_one_held_idx").on(t.bookingId).where(sql`status = 'held'`)],
 );
+
+/** Yalla Circle weekly releases: one row per week opened, with when Circle families were told. */
+export const circleReleases = pgTable("circle_releases", {
+  id: id(),
+  /** The Monday of the week that opened. */
+  weekStart: date("week_start").notNull().unique(),
+  /** When Circle families could start booking it, and when everyone could. */
+  memberOpensAt: ts("member_opens_at").notNull(),
+  publicOpensAt: ts("public_opens_at").notNull(),
+  emailedAt: ts("emailed_at"),
+  recipients: integer("recipients").notNull().default(0),
+  createdAt: createdAt(),
+});
 
 /** Provider invoices for memberships (renewal receipts, failures and billing history). */
 export const playPassCharges = pgTable(

@@ -687,6 +687,13 @@
       "when": 1796407804242,
       "tag": "0097_yalla_circle",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796409549146,
+      "tag": "0098_circle_priority_booking",
+      "breakpoints": true
     }
   ]
 }

@@ -33,7 +33,7 @@ import {
 } from "@/lib/db/schema";
 import { notifyFamily } from "@/lib/notify";
 import { activeProvider, providerFor } from "@/lib/payments/provider";
-import { ageInMonths, fmtDate, fmtTime } from "@/lib/time";
+import { ageInMonths, fmtDate, fmtTime, todayLA } from "@/lib/time";
 import { createInvoice, invoiceTotals, usd, type LineInput } from "./billing";
 import { availabilityFor, lockSessions, occupancyFor, publicState } from "./capacity";
 import { blockingPaperwork } from "./forms";
@@ -288,6 +288,18 @@ export async function createHold(db: DB, actor: Actor, input: HoldInput) {
 
   const holdMinutes = input.holdMinutes ?? (await getPolicy(db, "booking.holdMinutes"));
 
+  // Yalla Circle priority booking: weekly releases open to Circle families first, and Circle spots are kept for
+  // them until the unused-spot release. Families booking online only; staff and waitlist offers aren't limited.
+  const { activeCircleMember } = await import("@/lib/circle/savings");
+  const { releaseConfig, releaseGate, remainingFor, circleProtected } = await import("@/lib/circle/priority");
+  const member = await activeCircleMember(db, input.familyId, todayLA(now));
+  const circleCfg = await releaseConfig(db);
+  if (input.source === "public")
+    for (const sess of prep.sessionsById.values()) {
+      const gate = releaseGate(sess, prep.programsById.get(sess.programId)!, { member }, circleCfg, now);
+      if (gate) throw new OpsError("not_open", `${prep.programsById.get(sess.programId)!.name} on ${fmtDate(sess.localDate)}: ${gate.reason}.`);
+    }
+
   return db.transaction(async (tx) => {
     await lockSessions(tx, [...prep.sessionsById.keys()]);
     const cf = await conflicts(tx, input.items, prep.sessionsById, undefined, now);
@@ -301,7 +313,14 @@ export async function createHold(db: DB, actor: Actor, input: HoldInput) {
     for (const [sid, needed] of prep.spotsBySession) {
       const a = avail.get(sid)!;
       if (chain && chain.sessionId === sid && needed <= chain.spots) continue;
-      if (needed > a.remaining) shortfalls.push({ sessionId: sid, needed, remaining: a.remaining });
+      const sess = prep.sessionsById.get(sid)!;
+      const left = input.source === "public" ? remainingFor(sess, a, { member }, circleCfg, now) : a.remaining;
+      if (needed > left) {
+        // What's left is set aside for Circle families: say so, rather than "fully booked".
+        if (input.source === "public" && !input.override && needed <= a.remaining && circleProtected(sess, a, circleCfg, now) > 0)
+          throw new OpsError("circle_spots", `The remaining spots for ${prep.programsById.get(sess.programId)!.name} on ${fmtDate(sess.localDate)} are set aside for Yalla Circle families for now. Any that aren’t booked open to everyone ${circleCfg.unusedReleaseHours} hours before it starts, or join the waitlist.`);
+        shortfalls.push({ sessionId: sid, needed, remaining: left });
+      }
     }
     const overrides: { sessionId: string; extra: number }[] = [];
     if (shortfalls.length) {
@@ -335,6 +354,7 @@ export async function createHold(db: DB, actor: Actor, input: HoldInput) {
         familyId: input.familyId,
         status: [...prep.programsById.values()].some((p) => p.bookingMode === "request") && input.source === "public" ? "requested" : "held",
         source: input.source,
+        circleMember: member,
         holdExpiresAt: input.holdUntil ?? new Date(now.getTime() + holdMinutes * 60_000),
         createdByStaffId: actor.type === "staff" ? actor.id : null,
         waitlistChainId: input.waitlistChainId ?? null,
@@ -870,6 +890,16 @@ export async function confirmBooking(db: DB, actor: Actor, bookingId: string, op
     }
     return { status: "confirmed" as const, changed: true, familyId: b.familyId, chainId: b.waitlistChainId };
   });
+  // A Circle member whose balance is now low gets one gentle note a month.
+  if (result.status === "confirmed" && result.changed && "familyId" in result && result.familyId) {
+    try {
+      const { lowBalanceNotice } = await import("@/lib/circle/release");
+      const { trustedBaseUrl } = await import("@/lib/base-url");
+      await lowBalanceNotice(db, result.familyId, { baseUrl: trustedBaseUrl(), now });
+    } catch (e) {
+      console.error("[circle low balance]", (e as Error).message?.slice(0, 160));
+    }
+  }
   if (result.status === "confirmed" && result.changed && "chainId" in result && result.chainId) {
     try {
       const { afterChainBooked } = await import("./waitlist-chain");

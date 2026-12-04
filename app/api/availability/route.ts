@@ -1,5 +1,7 @@
 import { getDb, isDbConfigured } from "@/lib/db";
 import { listPublicSessions } from "@/lib/ops/public-booking";
+import { activeCircleMember } from "@/lib/circle/savings";
+import { getGuardian } from "@/app/(site)/portal/session";
 import { addDaysISO, todayLA } from "@/lib/time";
 
 export const runtime = "nodejs";
@@ -22,7 +24,10 @@ export async function GET(req: Request) {
   const ageRaw = url.searchParams.get("ageMonths");
   const ageMonths = ageRaw && /^\d{1,3}$/.test(ageRaw) ? Number(ageRaw) : null;
   try {
-    const sessions = await listPublicSessions(getDb(), { from, to, kinds, ageMonths });
+    // Circle families see priority booking (the weekly release and Circle spots) as it applies to them.
+    const guardian = await getGuardian();
+    const member = guardian ? await activeCircleMember(getDb(), guardian.familyId) : false;
+    const sessions = await listPublicSessions(getDb(), { from, to, kinds, ageMonths, member });
     return Response.json({ configured: true, sessions }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return Response.json({ configured: true, error: "Availability is temporarily unavailable.", sessions: [] }, { status: 503 });

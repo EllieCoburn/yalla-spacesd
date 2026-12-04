@@ -90,6 +90,8 @@ export type PublicSession = {
   bookAsSeries: boolean;
   bookingUnit: string;
   approvalRequired: boolean;
+  /** Yalla Circle priority: "Circle priority booking" (a member inside the Circle-only window), or why a non-member can't book a spot kept for Circle families. */
+  circleNote: string | null;
   /** Yalla Circle balance (and the member saving) can pay for it: Admin → Yalla Circle → Eligible services, or the session's override. */
   circleEligible: boolean;
   /** Yalla Wallet credit can pay for it (Camp Yalla and Yalla Happenings, by program category). */
@@ -119,7 +121,10 @@ function pickPrice(session: typeof sessions.$inferSelect, program: typeof progra
   return m?.amountCents ?? program.priceCents ?? null;
 }
 
-export async function listPublicSessions(db: Executor, q: { from: string; to: string; kinds?: string[]; ageMonths?: number | null; now?: Date }): Promise<PublicSession[]> {
+export async function listPublicSessions(
+  db: Executor,
+  q: { from: string; to: string; kinds?: string[]; ageMonths?: number | null; now?: Date; /** The viewer has an active Yalla Circle membership. */ member?: boolean },
+): Promise<PublicSession[]> {
   const now = q.now ?? new Date();
   const rows = await db
     .select({ s: sessions, p: programs, c: cohorts, series: scheduleSeries })
@@ -164,11 +169,18 @@ export async function listPublicSessions(db: Executor, q: { from: string; to: st
         ).map((r) => r.d)
       : [],
   );
+  // Yalla Circle priority booking (weekly release and Circle spots), for this viewer.
+  const { releaseConfig, releaseFor, releaseGate, remainingFor, circleProtected } = await import("@/lib/circle/priority");
+  const circleCfg = await releaseConfig(db);
+  const viewer = { member: !!q.member };
   // Yalla Flex Early Bird seats left per day.
   const flexDates = [...new Set(rows.filter((r) => r.p.kind === "drop_in").map((r) => r.s.localDate))];
   const early = await earlyBirdByDate(db, flexDates);
   return rows.map(({ s, p, c, series }) => {
-    const remaining = avail.get(s.id)?.remaining ?? 0;
+    const a = avail.get(s.id);
+    const remaining = a ? remainingFor(s, a, viewer, circleCfg, now) : 0;
+    const gate = releaseGate(s, p, viewer, circleCfg, now);
+    const kept = a && !viewer.member ? circleProtected(s, a, circleCfg, now) : 0;
     const closure = s.status === "closed" && s.notes?.startsWith("Closed: ") ? s.notes.slice("Closed: ".length) : null;
     const { min: minAge, max: maxAge } = sessionAges(s, p);
     const eligible = q.ageMonths == null || ((minAge == null || q.ageMonths >= minAge) && (maxAge == null || q.ageMonths <= maxAge));
@@ -183,7 +195,14 @@ export async function listPublicSessions(db: Executor, q: { from: string; to: st
       localDate: s.localDate,
       startsAt: s.startsAt.toISOString(),
       endsAt: s.endsAt.toISOString(),
-      state: withoutCounts(publicState(s, p, remaining, now, (avail.get(s.id)?.occupancy.booked ?? 0) + (avail.get(s.id)?.occupancy.held ?? 0))),
+      state: gate ? { state: "closed" as const, reason: gate.reason } : withoutCounts(publicState(s, p, remaining, now, (a?.occupancy.booked ?? 0) + (a?.occupancy.held ?? 0))),
+      circleNote: gate
+        ? null
+        : viewer.member && p.weeklyRelease && now < releaseFor(s.localDate, circleCfg).publicOpensAt
+          ? "Circle priority booking"
+          : kept > 0 && remaining <= 0
+            ? "Remaining spots set aside for Circle families"
+            : null,
       priceCents: pickPrice(s, p, table),
       halfPriceCents: p.kind === "drop_in" ? (flexGroupFor(s.minAgeMonths)?.halfCents ?? null) : null,
       closure,

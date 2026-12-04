@@ -690,6 +690,12 @@ function SessionRow({
               : ""}
             {s.approvalRequired ? " · confirmed after approval" : ""}
           </span>
+          {s.circleNote ? (
+            <span className="mt-1.5 inline-flex items-center gap-1.5 text-[0.76rem] text-blue">
+              <svg viewBox="0 0 16 10" aria-hidden="true" className="h-2.5 w-4"><circle cx="5" cy="5" r="4" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="11" cy="5" r="4" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
+              {s.circleNote}
+            </span>
+          ) : null}
           <span className={`mt-1 block text-[0.8rem] sm:hidden ${dim}`}>{status}</span>
         </span>
         <span className={`flex items-center gap-4 ${dim}`}>

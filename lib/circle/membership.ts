@@ -445,6 +445,9 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
           monthly_price: usd(res.plan.priceCents),
           monthly_allocation: usd(res.plan.allocationCents),
           next_renewal: fmtDate(firstOfNextMonth(todayLA()), "EEEE d MMMM"),
+          month: fmtDate(todayLA(), "MMMM"),
+          eligible_services: await (await import("./catalog")).eligibleServicesLabel(db),
+          portal_link: `${(await import("@/lib/base-url")).trustedBaseUrl()}/portal/circle`,
         },
         related: { type: "family", id: res.sub.familyId },
       });

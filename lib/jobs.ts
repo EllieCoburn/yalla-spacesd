@@ -71,6 +71,13 @@ export async function runHousekeeping(db: DB, opts: { baseUrl: string; now?: Dat
   } catch (e) {
     console.error("[wallet expiry reminders]", (e as Error).message?.slice(0, 160));
   }
+  // A Circle weekly release that happened after the evening run (e.g. a release time later than 6pm) is announced now.
+  try {
+    const { sendWeeklyRelease } = await import("@/lib/circle/release");
+    await sendWeeklyRelease(db, { baseUrl: opts.baseUrl, now });
+  } catch (e) {
+    console.error("[circle release]", (e as Error).message?.slice(0, 160));
+  }
   // Circle notice periods, downgrades and pauses.
   await applyPlayPassSchedules(db);
   // Keep Yalla Flex days (full until staff release spots) set up for the coming weeks.
