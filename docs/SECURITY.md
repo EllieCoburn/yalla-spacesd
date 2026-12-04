@@ -16,7 +16,7 @@ Written after the November 2026 readiness review; see that review for evidence a
 - Sessions: 7 days at most, 12 hours idle. Disabling an account ends its sessions.
 
 **Family accounts**
-- There is no open sign-up. Portal access comes from paying for a booking or a Play Pass on the
+- There is no open sign-up. Portal access comes from paying for a booking or a Circle membership on the
   website, or from an invitation (Admin → Inbox or a family's page; single use, 14 days, proves the
   email). A booking the team makes emails a family new to the portal a set-up link (an invitation,
   30 days); families added in Admin have no portal access until they use one.
@@ -36,7 +36,7 @@ Written after the November 2026 readiness review; see that review for evidence a
 
 **Abuse limits** (database-backed, keyed by one-way hashes of email or IP address)
 - Family sign-in, sign-in links, sign-ups, staff sign-in, staff password resets, bookings, waitlist
-  requests, Play Pass sign-ups and handbook questions. See `lib/rate-limit.ts` for the numbers.
+  requests, Circle sign-ups and handbook questions. See `lib/rate-limit.ts` for the numbers.
 
 **Browser protections** (`next.config.ts`)
 - Content Security Policy, no framing by other sites, nosniff, Referrer-Policy (no referrer on link
