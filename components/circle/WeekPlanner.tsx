@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Same membership. A different kind of week." A family planner showing real ways to use Yalla Circle: pick a kind of
+ * "A week in the Circle." A family planner showing real ways to use Yalla Circle: pick a kind of
  * week, see it laid out by day at the programs' real hours, and how much of a month's Circle balance it uses.
  */
 import { useState } from "react";

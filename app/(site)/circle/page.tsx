@@ -298,11 +298,14 @@ export default async function CirclePage() {
             <div className="min-w-0 lg:col-span-7">
               <Index n="03">Life with Yalla Circle</Index>
               <h2 className="display mt-6 text-[clamp(2.4rem,1.6rem+2.6vw,4rem)]">
-                Same membership. <em>A different kind of week.</em>
+                A week in
+                <br />
+                <em>the Circle.</em>
               </h2>
             </div>
             <p className="min-w-0 text-[1.1rem] leading-relaxed text-ink-soft lg:col-span-4 lg:col-start-9 lg:pt-16">
-              Your calendar changes. Your childcare can, too. Explore a few of the ways families might use their Yalla Circle membership.
+              Every family’s week looks a little different. Explore a few sample schedules to see how you can use your monthly membership for coworking with onsite
+              childcare, drop-off play sessions, evenings out, and more.
             </p>
           </div>
           <div className="mt-12">
