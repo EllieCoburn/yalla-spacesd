@@ -40,3 +40,7 @@ This distinction applies to every page, email, FAQ, example, calculator, booking
 - American English (center, program, color, inquiry, enroll).
 - Clear, warm, complete sentences. No fragments written for effect, no semicolons in marketing copy, no vague filler. Clarity over cleverness.
 - Answer purchasing questions (pricing, siblings, cancellations, booking, commitments, unused credit) on the page itself rather than sending prospects elsewhere.
+
+## Design references
+- Before any visual, layout or UI work, study the most relevant files in `docs/design-references/` (start with the shortlist in its README). Use them to raise the quality bar on hierarchy, spacing, type scale and colour discipline.
+- Never copy another brand's look, palette or layout. Yalla keeps its own fonts (Lora, DM Sans) and colours (`app/globals.css`), and the program and copy rules above always win.
