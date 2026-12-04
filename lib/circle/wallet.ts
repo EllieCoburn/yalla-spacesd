@@ -154,6 +154,22 @@ export async function walletSummary(db: Executor, familyId: string, today = toda
   };
 }
 
+/**
+ * Where a family's spendable balance comes from, for My Circle: Yalla's complimentary Circle credit, what the family
+ * contributed, value returned to the Yalla Wallet from cancelled reservations, and other (promotional or courtesy)
+ * Wallet credit. Before checkout holds, so it adds up to the ledger.
+ */
+export async function circleBreakdown(db: Executor, familyId: string, today = todayLA()) {
+  const [pass, wallet] = await Promise.all([openGrants(db, familyId, "play_pass", today), openGrants(db, familyId, "wallet", today)]);
+  const sum = (list: Grant[]) => list.reduce((s, g) => s + g.left, 0);
+  return {
+    complimentaryCents: sum(pass.filter((g) => !g.paidOrigin)),
+    purchasedCents: sum(pass.filter((g) => g.paidOrigin)),
+    returnedCents: sum(wallet.filter((g) => ["play_pass_return", "booking_return", "refund_credit"].includes(g.source))),
+    otherCents: sum(wallet.filter((g) => !["play_pass_return", "booking_return", "refund_credit"].includes(g.source))),
+  };
+}
+
 /* ── Adding value ── */
 
 type AllocateInput = {

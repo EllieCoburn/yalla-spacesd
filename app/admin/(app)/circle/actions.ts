@@ -6,7 +6,7 @@ import { OpsError } from "@/lib/audit";
 import { randomToken } from "@/lib/auth/crypto";
 import { playPassPlans, playPassSubscriptions } from "@/lib/db/schema";
 import { processEvent } from "@/lib/payments/webhooks";
-import { newPlanVersion, setProgramEligibility } from "@/lib/circle/admin";
+import { newPlanVersion, setCircleSpots, setProgramEligibility, setWeeklyRelease } from "@/lib/circle/admin";
 import { renewalAmount } from "@/lib/circle/changes";
 import { adjustWallet, issueCredit, redeemForCash, type WalletSource } from "@/lib/circle/wallet";
 import { giveWalletCredit } from "@/lib/ops/wallet-credit-email";
@@ -43,13 +43,36 @@ export const newPlanAction = adminAction("playpass.manage", async ({ db, actor, 
     priceCents: cents("price") ?? 0,
     allocationCents: cents("allocation") ?? 0,
     minExperiences: num("minExperiences") ?? current.minExperiences,
+    badge: str("badge"),
   });
   return `${p.name} updated for new members. Existing members keep their current price and balance.`;
 });
 
 export const eligibilityAction = adminAction("playpass.manage", async ({ db, actor, str, bool }) => {
-  await setProgramEligibility(db, actor, str("programId"), { eligible: bool("eligible"), redemption: bool("redemption") });
-  return "Saved.";
+  // One switch: a program either accepts Circle balance (and the member saving) or doesn't.
+  const on = bool("eligible");
+  await setProgramEligibility(db, actor, str("programId"), { eligible: on, redemption: on });
+  return on ? "Circle balance can now be used for it." : "Circle balance can no longer be used for it.";
+});
+
+export const weeklyReleaseAction = adminAction("playpass.manage", async ({ db, actor, str, bool }) => {
+  await setWeeklyRelease(db, actor, str("programId"), bool("on"));
+  return bool("on") ? "Weekly release on: next week opens to Circle families first." : "Weekly release off: sessions open as usual.";
+});
+
+export const circleSpotsAction = adminAction("playpass.manage", async ({ db, actor, str, num, all }) => {
+  const group = str("group");
+  const r = await setCircleSpots(db, actor, {
+    programId: str("programId"),
+    from: str("from"),
+    to: str("to"),
+    weekdays: all("weekdays").map(Number).filter((n) => n >= 0 && n <= 6),
+    spots: num("spots") ?? -1,
+    cohortId: group.startsWith("cohort:") ? group.slice(7) : null,
+    minAgeMonths: group.startsWith("age:") ? Number(group.slice(4)) : null,
+  });
+  if (!r.updated) return "No sessions matched those days. Check the program, dates and weekdays.";
+  return `Saved on ${r.updated} session${r.updated === 1 ? "" : "s"}${r.capped ? ` (${r.capped} capped at the session’s capacity)` : ""}. Circle spots come out of each session’s capacity.`;
 });
 
 /**

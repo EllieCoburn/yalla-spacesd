@@ -6,6 +6,15 @@ import { ChangePlanForm, PassButton, PauseForm, type TierOption } from "@/compon
 import { changeOptions } from "@/lib/circle/changes";
 import { billingPortalAction } from "@/app/(site)/circle/actions";
 import { getDb, isDbConfigured } from "@/lib/db";
+import { and, eq } from "drizzle-orm";
+import { programs } from "@/lib/db/schema";
+import { circleBreakdown } from "@/lib/circle/wallet";
+import { upcomingReleases } from "@/lib/circle/release";
+import { eligibleServicesLabel } from "@/lib/circle/catalog";
+import { memberDiscountPercent } from "@/lib/circle/savings";
+import { whenLabel } from "@/lib/circle/priority";
+import { familyPortalData } from "@/lib/ops/public-booking";
+import { CircleMotif } from "@/components/circle/graphics";
 import { familyPlayPass, offeredPlans } from "@/lib/circle/membership";
 import { PORTAL_OPEN_PREVIEW } from "@/lib/portal-preview";
 import { addDaysISO, fmtDate, todayLA, localDateOf } from "@/lib/time";
@@ -15,13 +24,17 @@ export const metadata: Metadata = { title: "My Circle", robots: { index: false }
 export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Every ledger movement in plain words (which account is said beside it). */
 const ENTRY: Record<string, string> = {
-  allocation: "Monthly balance added",
-  booking_debit: "Booking",
+  allocation: "Added to your Circle balance",
+  credit: "Added to your Yalla Wallet",
+  booking_debit: "Used for a booking",
   booking_refund: "Returned from a cancellation",
-  adjustment: "Adjustment by Yalla",
-  expiration: "Expired",
+  adjustment: "Adjusted by Yalla",
+  expiration: "Promotional credit expired",
+  expiration_reversal: "Expired credit restored",
   payment_reversal: "Membership payment refunded",
+  cash_redemption: "Paid out to you",
 };
 const STATUS: Record<string, string> = { active: "Active", past_due: "Payment needed", pending: "Setting up", canceled: "Ended" };
 
@@ -41,6 +54,12 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
   }
   const db = getDb();
   const { sub, plan, nextPlan, wallet, activity, charges } = await familyPlayPass(db, g.familyId);
+  const parts = await circleBreakdown(db, g.familyId);
+  const portal = await familyPortalData(db, g);
+  const releases = (await upcomingReleases(db, 3)).map((r) => ({ ...r, label: `${fmtDate(r.weekStart, "MMM d")} – ${fmtDate(r.weekEnd, "MMM d")}` }));
+  const weeklyPrograms = (await db.select({ name: programs.name }).from(programs).where(and(eq(programs.weeklyRelease, true), eq(programs.status, "published")))).map((p) => p.name);
+  const eligibleLabel = await eligibleServicesLabel(db);
+  const memberPercent = await memberDiscountPercent(db);
   const canViewBilling = g.canViewBilling;
   const plans = await offeredPlans(db);
   const live = sub && (sub.status === "active" || sub.status === "past_due");
@@ -74,7 +93,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
       {sub?.status === "past_due" ? (
         <div className="mb-8 border border-oxblood/30 bg-oxblood/[0.04] p-5 text-[0.92rem] text-oxblood">
           Your last Circle payment didn’t go through{sub.lastFailureReason ? ` (${sub.lastFailureReason})` : ""}. We’ll retry automatically. Updating your card now keeps
-          your pass going. Your current balance isn’t affected.
+          your membership going. Your current balance isn’t affected, and you can keep booking with it.
         </div>
       ) : null}
 
@@ -82,10 +101,26 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
         {/* Balance */}
         <div className="bg-mist p-8 lg:col-span-2">
           <p className="eyebrow text-[0.62rem] text-ink-soft">Your Circle membership</p>
-          <p className="display mt-3 text-[2rem]">{plan && live ? `${plan.name} Membership` : sub?.status === "pending" ? "Setting up your pass" : "No active pass"}</p>
+          <p className="display mt-3 text-[2rem]">{plan && live ? plan.name : sub?.status === "pending" ? "Setting up your membership" : "No active membership"}</p>
           <p className="mt-6 text-[0.8rem] tracking-[0.12em] text-ink-soft uppercase">Circle balance</p>
           <p className="display text-[clamp(2.6rem,2rem+2vw,3.6rem)]">{usd(wallet.passCents)}</p>
-          <p className="text-[0.85rem] text-ink-soft">Purchased value: it never expires and stays yours if you cancel. For Camp Yalla and Yalla Happenings.</p>
+          <dl className="mt-5 grid max-w-xl grid-cols-2 gap-x-6 gap-y-3 border-t border-ink/10 pt-4 text-[0.88rem] sm:grid-cols-4">
+            {[
+              ["Circle credit from Yalla", parts.complimentaryCents, "Used first"],
+              ["Your contribution", parts.purchasedCents, "Never expires"],
+              ["Returned credit", parts.returnedCents, "Yalla Wallet"],
+              ["Other credit", parts.otherCents, "Yalla Wallet"],
+            ].map(([k, v, n]) => (
+              <div key={k as string}>
+                <dt className="text-[0.74rem] text-ink-soft">{k}</dt>
+                <dd className="font-serif text-[1.2rem] tabular-nums">{usd(v as number)}</dd>
+                <dd className="text-[0.7rem] text-ink-soft">{n}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-4 text-[0.85rem] text-ink-soft">
+            Total available: <strong className="font-medium text-ink">{usd(wallet.availableCents)}</strong>. Your Circle balance can be used for {eligibleLabel}, for any of your children.
+          </p>
           {wallet.creditCents ? (
             <p className="text-[0.85rem] text-ink-soft">
               Your Yalla Wallet is separate: {usd(wallet.creditCents)}.{" "}
@@ -97,8 +132,8 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
           {wallet.reservedCents ? <p className="text-[0.85rem] text-ink-soft">{usd(wallet.reservedCents)} set aside for a booking you’re checking out</p> : null}
           {wallet.balanceCents < 0 ? <p className="mt-2 text-[0.85rem] text-oxblood">Your balance is below zero after a refunded payment. We’ll be in touch.</p> : null}
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link href="/programs/yalla-happenings#calendar" className="inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
-              Browse experiences
+            <Link href={`/book?date=${releases.find((r) => r.open)?.weekStart ?? todayLA()}`} className="inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
+              Plan my week
             </Link>
             {!live ? (
               <Link href="/circle" className="inline-flex h-11 items-center rounded-full border border-ink/25 px-6 text-[0.88rem] hover:border-ink">
@@ -121,8 +156,9 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
                     : (STATUS[sub.status] ?? sub.status)
                 : "—",
             ],
-            ["Monthly price", plan && live ? usd(plan.priceCents) : "—"],
-            ["Added each month", plan && live ? usd(plan.allocationCents) : "—"],
+            ["Monthly contribution", plan && live ? usd(plan.priceCents) : "—"],
+            ["Complimentary credit", plan && live ? `+${usd(plan.allocationCents - plan.priceCents)} a month` : "—"],
+            ["To spend each month", plan && live ? usd(plan.allocationCents) : "—"],
             ["Next renewal", live && endsOn && !(sub!.cancelEffectiveOn && sub!.cancelEffectiveOn < sub!.nextRenewalOn!) ? `${endsOn}${nextPlan && !sub!.downgradeEffectiveOn ? ` · ${nextPlan.name}, ${usd(nextPlan.priceCents)}` : ""}${sub!.cancelEffectiveOn && sub!.finalChargeCents ? ` · final ${usd(sub!.finalChargeCents)}` : ""}` : "—"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between gap-4 py-3">
@@ -131,6 +167,84 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
             </div>
           ))}
         </dl>
+      </div>
+
+      {/* Your Circle at a glance */}
+      <div className="mt-14 grid gap-10 border-t border-line pt-10 md:grid-cols-2 lg:grid-cols-4">
+        <section>
+          <p className="display text-[1.4rem]">Coming up</p>
+          {portal.upcoming.length ? (
+            <ul className="mt-4 space-y-3 text-[0.9rem]">
+              {portal.upcoming.slice(0, 5).map((b) => (
+                <li key={b.itemId}>
+                  <span className="block">{b.title}</span>
+                  <span className="text-[0.78rem] text-ink-soft">
+                    {b.child ? `${b.child} · ` : ""}
+                    {fmtDate(b.localDate, "EEE MMM d")}
+                    {b.dayLabel ? ` · ${b.dayLabel.toLowerCase()}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 text-[0.9rem] text-ink-soft">No reservations yet.</p>
+          )}
+          <Link href="/portal/home?tab=bookings" className="mt-4 inline-block text-[0.82rem] text-blue underline-offset-4 hover:underline">
+            All reservations →
+          </Link>
+        </section>
+        <section>
+          <p className="display text-[1.4rem]">Who it covers</p>
+          <ul className="mt-4 space-y-2 text-[0.9rem]">
+            {portal.children.map((c) => (
+              <li key={c.id} className="flex items-baseline justify-between gap-3">
+                <span>{c.preferredName || c.firstName}</span>
+                <span className="text-[0.78rem] text-ink-soft">{c.cohort ?? fmtDate(c.birthDate, "MMM yyyy")}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[0.78rem] text-ink-soft">Every child on your family account shares the balance. Program ages and forms still apply.</p>
+          <Link href="/portal/home?tab=children" className="mt-3 inline-block text-[0.82rem] text-blue underline-offset-4 hover:underline">
+            Add a child →
+          </Link>
+        </section>
+        <section>
+          <p className="display flex items-center gap-2 text-[1.4rem]">
+            <CircleMotif className="h-3.5 w-7 text-blue" /> Priority booking
+          </p>
+          {weeklyPrograms.length ? (
+            <ul className="mt-4 space-y-3 text-[0.88rem]">
+              {releases.map((r) => (
+                <li key={r.weekStart}>
+                  <span className="block">Week of {r.label}</span>
+                  <span className="text-[0.78rem] text-ink-soft">
+                    {r.open ? (r.public ? "Open to everyone" : `Open to you now · everyone ${whenLabel(r.publicOpensAt)}`) : `Opens to you ${whenLabel(r.memberOpensAt)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 text-[0.88rem] text-ink-soft">The weekly Circle release starts soon. We’ll email you when the first week opens.</p>
+          )}
+          <p className="mt-3 text-[0.78rem] text-ink-soft">Some cohorts also keep spots set aside for Circle families. Always subject to availability.</p>
+        </section>
+        <section>
+          <p className="display text-[1.4rem]">Your benefits</p>
+          <ul className="mt-4 space-y-2 text-[0.88rem]">
+            {[
+              plan && live ? `${usd(plan.allocationCents - plan.priceCents)} complimentary credit every month` : "Complimentary credit every month",
+              "One wallet for all your children",
+              `${memberPercent}% off eligible care beyond your balance`,
+              "Priority booking and Circle spots",
+            ].map((b) => (
+              <li key={b} className="flex gap-2">
+                <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue" />
+                {b}
+              </li>
+            ))}
+          </ul>
+          {live && sub?.status !== "active" ? <p className="mt-3 text-[0.78rem] text-oxblood">The member saving and priority booking resume once your payment goes through.</p> : null}
+        </section>
       </div>
 
       {/* Manage */}
@@ -157,14 +271,14 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               ) : null}
               {nextPlan && sub!.downgradeEffectiveOn ? (
                 <p className="border border-line bg-paper p-5 text-[0.92rem]">
-                  Changing to {nextPlan.name} at your next renewal ({usd(nextPlan.priceCents)} a month from the first renewal on or after {fmtDate(sub!.downgradeEffectiveOn, "MMMM d")}). Choose {plan!.name} below to keep your current pass.
+                  Changing to {nextPlan.name} at your next renewal ({usd(nextPlan.priceCents)} a month from the first renewal on or after {fmtDate(sub!.downgradeEffectiveOn, "MMMM d")}). Choose {plan!.name} below to keep your current membership.
                 </p>
               ) : null}
             </div>
           ) : null}
           <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-4">
             <div>
-              <p className="display text-[1.4rem]">Change your pass</p>
+              <p className="display text-[1.4rem]">Change your membership</p>
               <p className="mt-1 text-[0.85rem] text-ink-soft">Upgrade anytime, right away. Downgrades start at your next renewal.</p>
               <div className="mt-5">
                 <ChangePlanForm current={plan!.tier} options={tierOptions} />
@@ -173,7 +287,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
             <div>
               <p className="display text-[1.4rem]">Pause</p>
               <p className="mt-1 text-[0.85rem] text-ink-soft">Up to 60 days in a row, with 30 days’ notice. No renewals while paused; it reactivates automatically.</p>
-              <div className="mt-5">{sub!.pauseStartsOn || sub!.cancelEffectiveOn ? <p className="text-[0.85rem] text-ink-soft">{sub!.pauseStartsOn ? "You have a pause scheduled." : "Not available while your pass is set to end."}</p> : <PauseForm earliest={opts.pause.earliestStart} maxDays={opts.pause.maxDays} />}</div>
+              <div className="mt-5">{sub!.pauseStartsOn || sub!.cancelEffectiveOn ? <p className="text-[0.85rem] text-ink-soft">{sub!.pauseStartsOn ? "You have a pause scheduled." : "Not available while your membership is set to end."}</p> : <PauseForm earliest={opts.pause.earliestStart} maxDays={opts.pause.maxDays} />}</div>
             </div>
             <div>
               <p className="display text-[1.4rem]">Cancel</p>
@@ -217,14 +331,18 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
       <div className="mt-14 grid gap-12 lg:grid-cols-2">
         {/* Wallet activity */}
         <section>
-          <p className="display text-[1.5rem]">Recent activity</p>
+          <p className="display text-[1.5rem]">Transaction history</p>
+          <p className="mt-1 text-[0.82rem] text-ink-soft">Everything added to, used from, returned to or adjusted in your balances.</p>
           {activity.length ? (
             <ul className="mt-4 divide-y divide-line border-y border-line">
               {activity.map((e) => (
                 <li key={e.id} className="flex items-baseline justify-between gap-4 py-3 text-[0.9rem]">
                   <span>
-                    {ENTRY[e.kind] ?? e.kind}
-                    {e.note ? <span className="block text-[0.78rem] text-ink-soft">{e.note}</span> : null}
+                    {ENTRY[e.kind] ?? "Balance change"}
+                    <span className="block text-[0.78rem] text-ink-soft">
+                      {e.account === "wallet" ? "Yalla Wallet" : "Circle balance"}
+                      {e.note ? ` · ${e.note}` : ""}
+                    </span>
                   </span>
                   <span className="shrink-0 text-right">
                     <span className={e.amountCents > 0 ? "text-blue" : ""}>{e.amountCents > 0 ? `+${usd(e.amountCents)}` : usd(e.amountCents)}</span>
