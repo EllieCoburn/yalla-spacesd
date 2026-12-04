@@ -42,7 +42,7 @@ export function splitAllocation(plan: { tier: string }, allocationCents: number,
 
 /** Bump when the recurring-billing summary families agree to changes. */
 /** Bump whenever billingTerms changes. Members under an earlier version keep the terms they agreed to (see changes.ts). */
-export const TERMS_VERSION = "2026-12-04-circle-14-day-notice";
+export const TERMS_VERSION = "2026-12-04-circle-terms-v2";
 const WEBHOOK: Actor = { type: "webhook", name: "Payment provider" };
 
 export type Plan = typeof playPassPlans.$inferSelect;

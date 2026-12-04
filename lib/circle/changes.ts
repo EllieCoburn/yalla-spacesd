@@ -361,7 +361,7 @@ export async function applyPlayPassSchedules(db: DB, today = todayLA()) {
     if (sub.cancelEffectiveOn && sub.cancelEffectiveOn < today) {
       await db.update(playPassSubscriptions).set({ status: "canceled", canceledAt: new Date(), nextRenewalOn: null, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
       await audit(db, SYSTEM, { action: "playpass.ended", entityType: "family", entityId: sub.familyId, summary: `Circle ended on ${sub.cancelEffectiveOn}. Purchased Circle balance is kept and stays usable.` });
-      await tell(db, sub, "Your Circle membership has ended. Any remaining balance stays in your Yalla Wallet for Yalla experiences. We’d love to have you back anytime.");
+      await tell(db, sub, "Your Circle membership has ended. Credit from your membership payments stays in your Circle balance, ready to book with, and doesn’t expire. We’d love to have you back anytime.");
       changed++;
     }
   }

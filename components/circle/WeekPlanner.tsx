@@ -181,7 +181,7 @@ export function WeekPlanner({ weeks, tiers, memberPercent, childLabel }: { weeks
                 ))}
               </div>
               <p className="mt-4 text-[0.85rem] text-ink-soft">
-                You pay {usd(tier.priceCents)} a month and have {usd(tier.allocationCents)} to spend.
+                You pay {usd(tier.priceCents)} a month and receive {usd(tier.allocationCents)} in monthly Yalla credit.
               </p>
               <div aria-hidden className="mt-3 h-2 overflow-hidden rounded-full bg-sand">
                 <div className="h-full rounded-full bg-blue transition-[width] duration-700 ease-[var(--ease-soft)]" style={{ width: `${Math.min(100, (m.coveredCents / tier.allocationCents) * 100)}%` }} />

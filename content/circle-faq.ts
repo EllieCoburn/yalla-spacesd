@@ -45,7 +45,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "How does membership work?",
     answer:
-      "- **Choose a membership.** Each one is named after its monthly price.\n- **Your balance arrives.** Once each monthly payment goes through, your family’s contribution and Yalla’s complimentary Circle credit are added to your Circle balance.\n- **Book as usual.** When you’re signed in, your balance is applied automatically at checkout, for any of your children. Anything beyond it is paid by card, 5% less.\n\nMemberships are billed on the 1st of each month and renew automatically until you cancel, which you can do online anytime.",
+      "- **Choose a membership.** Each one is named after its monthly price.\n- **Your balance arrives.** With each monthly payment, your monthly Yalla credit (your membership plus Yalla’s complimentary credit) is added to your Circle balance.\n- **Book as usual.** When you’re signed in, your balance is applied automatically at checkout, for any of your children. Anything beyond it is paid by card, 5% less.\n\nMemberships are billed on the 1st of each month and renew automatically until you cancel. There’s no minimum term, and you can cancel online at any time with 14 days’ notice.",
   },
   {
     id: "circle-designed-for",
@@ -326,7 +326,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "How much do I pay each month?",
     answer:
-      "Each membership is named after its monthly price, and each adds more to spend than you pay:\n\n- **Circle 250**: $250 a month, with $270 to spend ($240 a year in complimentary Circle credit)\n- **Circle 500**: $500 a month, with $550 to spend ($600 a year)\n- **Circle 900**: $900 a month, with $1,000 to spend ($1,200 a year)\n\nNo enrollment fees. If you join partway through a month, your first payment and balance cover just the rest of that month. [Compare memberships](/circle).",
+      "Each membership is named after its monthly price, and each includes more monthly Yalla credit than you pay:\n\n- **Circle 250**: $250 a month, with $270 in monthly Yalla credit ($240 a year in complimentary Circle credit)\n- **Circle 500**: $500 a month, with $550 in monthly Yalla credit ($600 a year)\n- **Circle 900**: $900 a month, with $1,000 in monthly Yalla credit ($1,200 a year)\n\nNo enrollment fees. If you join partway through a month, your first payment and balance cover just the rest of that month. [Compare memberships](/circle).",
   },
   {
     id: "circle-replenished",
@@ -336,7 +336,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "When is my family wallet replenished?",
     answer:
-      "On the 1st of each month (Pacific time), when your membership renews. Your new balance is added as soon as that payment goes through, and anything you haven’t used is still there.",
+      "On the 1st of each month (Pacific time), when your membership renews. Your new monthly Yalla credit is added when that payment is confirmed, and anything you haven’t used is still there.",
   },
   {
     id: "circle-complimentary-credit",
@@ -346,7 +346,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What is complimentary Circle credit?",
     answer:
-      "It’s the extra Yalla adds on top of what you pay: $20 a month with Circle 250, $50 with Circle 500 and $100 with Circle 900. Each monthly payment adds two parts to your Circle balance, your family’s contribution and Yalla’s complimentary Circle credit, and you spend them together. When you book, complimentary credit is used first, then your contribution, oldest first.",
+      "It’s the extra Yalla adds on top of what you pay: $20 a month with Circle 250, $50 with Circle 500 and $100 with Circle 900. Each monthly payment adds two parts to your Circle balance, the credit from your monthly membership and Yalla’s complimentary credit, and you spend them together. When you book, complimentary credit is used first, then your membership credit, oldest first.",
   },
   {
     id: "circle-dollar-for-dollar",
@@ -582,7 +582,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I upgrade?",
     answer:
-      "Yes, anytime, under My Circle in your [Family Portal](/portal/circle). Your upgrade starts right away: we charge the price difference for the rest of this month now and add the matching extra balance once that payment goes through. Your new monthly price applies from the next 1st. See [upgrades, downgrades and pauses](/policies#membership-changes).",
+      "Yes, anytime, under My Circle in your [Family Portal](/portal/circle). Your upgrade starts right away: we charge the price difference for the rest of this month now and add the matching extra Yalla credit when that payment is confirmed. Your new monthly price applies from the next 1st. See [upgrades, downgrades and pauses](/policies#membership-changes).",
   },
   {
     id: "circle-downgrade",

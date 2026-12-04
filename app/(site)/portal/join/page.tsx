@@ -51,7 +51,7 @@ export default async function JoinPortal({ searchParams }: { searchParams: Promi
                 </li>
                 <li className="rounded-2xl border border-line p-5">
                   <p className="display text-[1.3rem]">Join with a Circle membership</p>
-                  <p className="mt-1 text-[0.95rem] text-ink-soft">A monthly membership to spend on Yalla experiences. Your Family Portal opens as soon as your first payment goes through.</p>
+                  <p className="mt-1 text-[0.95rem] text-ink-soft">A month-to-month membership with monthly Yalla credit for your whole family. Cancel at any time with 14 days’ notice.</p>
                   <Link href="/circle" className="mt-3 inline-block text-[0.95rem] text-blue underline-offset-4 hover:underline">
                     Explore Yalla Circle
                   </Link>

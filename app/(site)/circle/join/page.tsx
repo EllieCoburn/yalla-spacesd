@@ -16,6 +16,16 @@ import { getGuardian } from "../../portal/session";
 export const metadata: Metadata = { title: "Join Yalla Circle", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
+/** What a Circle membership includes, as shown at checkout. Every line is a current membership feature. */
+const INCLUDES = [
+  "One shared membership for your entire family.",
+  "Flexible spending across Yalla Flex, Camp Yalla, Yalla Happenings, and reservable spaces.",
+  "Exclusive priority booking every Friday evening.",
+  "Dedicated availability for Circle families each week.",
+  "An additional 5% off eligible bookings beyond your monthly balance.",
+  "The flexibility to cancel anytime with 14 days’ notice.",
+];
+
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 export default async function JoinPage({ searchParams }: { searchParams: Promise<{ plan?: string; cancelled?: string; declined?: string }> }) {
@@ -42,6 +52,11 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
   const p = proration(plan, today);
   const renewal = fmtDate(p.nextRenewalOn, "EEEE, MMMM d");
   const look = PLAN_LOOK[plan.tier] ?? PLAN_LOOK["circle-500"];
+  const bonus = plan.allocationCents - plan.priceCents;
+  const firstBonus = p.allocationCents - p.chargeCents;
+  const month = fmtDate(today, "MMMM");
+  const terms = billingTerms({ name: plan.name, price: usd(plan.priceCents), allocation: usd(plan.allocationCents), today: usd(p.chargeCents), firstBalance: usd(p.allocationCents), renewal, eligible });
+  const buy = `Join Yalla Circle — ${usd(p.chargeCents)}`;
   const next = `/circle/join?plan=${plan.tier}`;
 
   return (
@@ -61,20 +76,32 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
                 {usd(plan.priceCents)}
                 <span className="text-[1rem] text-ink-soft">/month</span>
               </p>
-              <p className="mt-2">{usd(plan.allocationCents)} to spend each month</p>
+              <p className="mx-auto mt-3 max-w-xs text-[0.98rem] leading-snug">
+                Enjoy {usd(plan.allocationCents)} in monthly Yalla credit, including a {usd(bonus)} monthly membership bonus.
+              </p>
               <div className="mx-auto mt-6 max-w-xs text-left">
                 <ContributionBar priceCents={plan.priceCents} allocationCents={plan.allocationCents} size="sm" />
               </div>
             </div>
-            <ul className="mt-6 space-y-2 text-[0.9rem] text-ink-soft">
-              {["One wallet for all your children", `Use it for ${eligible}`, "Priority booking every week, and spots set aside for Circle families", "5% off everything beyond your balance", "Change, pause or cancel online, anytime"].map((b) => (
-                <li key={b} className="flex gap-3">
-                  <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue" />
-                  {b}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Switch membership">
+            <div className="mt-8">
+              <h2 className="display text-[1.4rem]">Your membership includes</h2>
+              <ul className="mt-4 space-y-2.5 text-[0.95rem] text-ink-soft">
+                {INCLUDES.map((b) => (
+                  <li key={b} className="flex gap-3">
+                    <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue" />
+                    {b}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-5 inline-flex items-center gap-2.5 rounded-full bg-mist px-4 py-2 text-[0.88rem] text-ink">
+                <svg viewBox="0 0 16 16" aria-hidden className="h-3.5 w-3.5 text-blue" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 8.5 6.5 12 13 4.5" />
+                </svg>
+                No long-term commitment.
+              </p>
+            </div>
+            <p className="eyebrow mt-10 text-center text-[0.6rem] text-ink-soft">Choose your membership</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2" role="group" aria-label="Choose your membership">
               {plans.map((o) => (
                 <Link
                   key={o.tier}
@@ -96,56 +123,61 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
             ) : null}
 
             {/* The numbers, before anything is agreed */}
-            <dl className="divide-y divide-line border-y border-line">
-              {[
-                ["Today", usd(p.chargeCents), p.full ? "A full month" : `For the ${p.remainingDays} days left in ${fmtDate(today, "MMMM")}`],
-                ["Added to your Circle balance today", usd(p.allocationCents), "Ready to spend as soon as your payment goes through"],
-                ["Then on the 1st of each month", `${usd(plan.priceCents)}`, `With ${usd(plan.allocationCents)} to spend. First renewal ${renewal}.`],
-              ].map(([k, v, note]) => (
-                <div key={k} className="grid grid-cols-[1fr_auto] gap-x-6 py-4">
-                  <dt>{k}</dt>
-                  <dd className="text-right font-serif text-[1.35rem]">{v}</dd>
-                  <dd className="col-span-2 text-[0.82rem] text-ink-soft">{note}</dd>
+            <h2 className="display text-[1.8rem]">Your membership summary</h2>
+            <dl className="mt-5">
+              <div className="grid grid-cols-[1fr_auto] items-baseline gap-x-6 rounded-2xl bg-ink px-6 py-5 text-chalk">
+                <dt className="text-[1.02rem]">Due today</dt>
+                <dd className="text-right font-serif text-[2rem] leading-none tabular-nums">{usd(p.chargeCents)}</dd>
+                <dd className="col-span-2 mt-2 text-[0.85rem] text-chalk/75">
+                  {p.full ? `Your first month of ${plan.name}.` : `Your first month is prorated for the remainder of ${month}.`}
+                </dd>
+              </div>
+              <div className="divide-y divide-line border-b border-line">
+                <div className="grid grid-cols-[1fr_auto] gap-x-6 py-4">
+                  <dt>Available credit today</dt>
+                  <dd className="text-right font-serif text-[1.35rem] tabular-nums">{usd(p.allocationCents)}</dd>
+                  <dd className="col-span-2 text-[0.85rem] text-ink-soft">Includes {usd(firstBonus)} in complimentary Yalla credit.</dd>
                 </div>
-              ))}
+                <div className="grid grid-cols-[1fr_auto] gap-x-6 py-4">
+                  <dt>Monthly membership beginning {renewal}</dt>
+                  <dd className="text-right font-serif text-[1.35rem] tabular-nums">{usd(plan.priceCents)}</dd>
+                  <dd className="col-span-2 text-[0.85rem] text-ink-soft">You’ll receive {usd(plan.allocationCents)} in Yalla credit on the first of each month.</dd>
+                </div>
+              </div>
             </dl>
 
             <div className="mt-10">
               {existing && existing.status !== "pending" ? (
                 <div className="bg-paper p-7">
                   <p className="display text-[1.6rem]">Your family already has a Circle membership.</p>
-                  <p className="mt-2 text-ink-soft">Upgrade anytime; downgrades start at your next renewal. Cancel online anytime with 14 days’ notice. Your purchased balance never expires.</p>
+                  <p className="mt-2 text-ink-soft">You can change or cancel your membership in My Circle. Cancellation takes 14 days’ notice.</p>
                   <Link href="/portal/circle" className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
                     Go to My Circle
                   </Link>
                 </div>
               ) : g ? (
                 <div>
-                  <p className="eyebrow text-[0.62rem] text-ink-soft">Billing terms · {g.firstName} {g.lastName}</p>
-                  <div className="mt-4">
-                    <ConfirmPass
-                      tier={plan.tier}
-                      label={`Continue to payment · ${usd(p.chargeCents)}`}
-                      terms={billingTerms({ name: plan.name, price: usd(plan.priceCents), allocation: usd(plan.allocationCents), today: usd(p.chargeCents), firstBalance: usd(p.allocationCents), renewal, eligible })}
-                    />
+                  <p className="display text-[1.6rem]">Welcome back, {g.firstName}.</p>
+                  <p className="mt-2 mb-6 text-ink-soft">Your Circle membership will be added to your family account.</p>
+                  <div>
+                    <ConfirmPass tier={plan.tier} label={buy} terms={terms} />
                   </div>
                 </div>
               ) : (
-                <div className="bg-paper p-7">
-                  <p className="text-[0.92rem] text-ink-soft">
-                    Already a Yalla family?{" "}
-                    <Link href={`/portal?next=${encodeURIComponent(next)}`} className="text-ink underline underline-offset-4">
-                      Sign in
-                    </Link>{" "}
-                    to add your Circle membership.
-                  </p>
-                  <p className="display mt-6 text-[1.6rem]">New to Yalla? Welcome.</p>
-                  <p className="mt-2 mb-6 text-ink-soft">Tell us who’s joining. Your Family Portal opens as soon as your first payment goes through.</p>
-                  <GuestPass
-                    tier={plan.tier}
-                    label={`Continue to payment · ${usd(p.chargeCents)}`}
-                    terms={billingTerms({ name: plan.name, price: usd(plan.priceCents), allocation: usd(plan.allocationCents), today: usd(p.chargeCents), firstBalance: usd(p.allocationCents), renewal, eligible })}
-                  />
+                <div className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line px-6 py-5">
+                    <p className="text-[0.95rem]">Already have a Yalla account?</p>
+                    <Link href={`/portal?next=${encodeURIComponent(next)}`} className="inline-flex h-10 items-center rounded-full border border-ink/25 px-5 text-[0.85rem] hover:border-ink">
+                      Sign in here
+                    </Link>
+                  </div>
+                  <div className="bg-paper p-7">
+                    <p className="display text-[1.8rem]">Let’s get you started.</p>
+                    <p className="mt-2 mb-8 text-ink-soft">
+                      We’re so glad you’re joining us! Create your family account below to manage your membership, explore upcoming programs, and book your time at Yalla.
+                    </p>
+                    <GuestPass tier={plan.tier} label={buy} terms={terms} />
+                  </div>
                 </div>
               )}
             </div>

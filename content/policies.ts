@@ -154,7 +154,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Two separate balances",
         paragraphs: [
-          "**Circle balance** is value you purchase through a Circle membership. Each successful monthly payment adds your contribution and Yalla’s complimentary Circle credit. Complimentary credit is used first, then what you’ve contributed, oldest first. The value you’ve contributed never expires, including after your membership ends. **Yalla Wallet** credit is a separate account every family has (described above). Using either one is a way to pay, not a membership discount, and one is never treated as the other: invoices and receipts say “Paid from Circle balance” or “Paid from Yalla Wallet” according to the balance actually used.",
+          "**Circle balance** is value you purchase through a Circle membership. Each monthly payment adds your monthly Yalla credit: the credit from your membership payment plus Yalla’s complimentary credit. Complimentary credit is used first, then your membership credit, oldest first. Credit from your membership payments never expires, including after your membership ends. **Yalla Wallet** credit is a separate account every family has (described above). Using either one is a way to pay, not a membership discount, and one is never treated as the other: invoices and receipts say “Paid from Circle balance” or “Paid from Yalla Wallet” according to the balance actually used.",
           "Both can be applied to Camp Yalla and Yalla Happenings (including Immersive Play), and neither to Yalla Flex or Club Yalla. When both are applied to the same booking, your Yalla Wallet is used first and then your Circle membership; checkout shows each amount before you pay.",
         ],
       },

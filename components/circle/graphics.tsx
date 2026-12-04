@@ -52,8 +52,8 @@ function GiftFill({ id }: { id: string }) {
 }
 
 /**
- * What the family pays beside what Yalla adds, in proportion: "You contribute $900 · Yalla adds $100 · You have $1,000
- * to spend". The complimentary share is hatched and gently animated.
+ * The monthly membership beside Yalla's complimentary credit, in proportion: "Monthly membership $900 · Complimentary
+ * Yalla credit $100 · Total monthly credit $1,000". The complimentary share is hatched and gently animated.
  */
 export function ContributionBar({ priceCents, allocationCents, size = "md", label, tone = "light" }: { priceCents: number; allocationCents: number; size?: "sm" | "md"; label?: string; tone?: "light" | "dark" }) {
   const bonus = allocationCents - priceCents;
@@ -61,7 +61,7 @@ export function ContributionBar({ priceCents, allocationCents, size = "md", labe
   const share = (priceCents / allocationCents) * 100;
   const id = `gift-${priceCents}-${size}`;
   return (
-    <figure aria-label={label ?? `You contribute ${usd(priceCents)}. Yalla adds ${usd(bonus)}. You have ${usd(allocationCents)} to spend.`} className="w-full">
+    <figure aria-label={label ?? `Monthly membership ${usd(priceCents)}. Complimentary Yalla credit ${usd(bonus)}. Total monthly credit ${usd(allocationCents)}.`} className="w-full">
       <div aria-hidden className={`relative w-full overflow-hidden rounded-full ${dark ? "bg-chalk/15" : "bg-sand"} ${size === "sm" ? "h-3" : "h-5"}`}>
         <svg className="absolute inset-0 h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 10">
           <defs>
@@ -74,15 +74,15 @@ export function ContributionBar({ priceCents, allocationCents, size = "md", labe
       <figcaption className={`mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 ${size === "sm" ? "text-[0.8rem]" : "text-[0.9rem]"}`}>
         <span className={`flex items-center gap-2 ${dark ? "text-chalk/75" : "text-ink-soft"}`}>
           <span aria-hidden className={`inline-block h-2.5 w-2.5 rounded-full ${dark ? "bg-chalk" : "bg-ink"}`} />
-          You contribute
+          Monthly membership
         </span>
         <span className="text-right tabular-nums">{usd(priceCents)}</span>
         <span className={`flex items-center gap-2 ${dark ? "text-[#c4c6ff]" : "text-blue"}`}>
           <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full bg-blue ring-2 ring-blue/25" />
-          Yalla adds
+          Complimentary Yalla credit
         </span>
         <span className={`text-right tabular-nums ${dark ? "text-[#c4c6ff]" : "text-blue"}`}>+{usd(bonus)}</span>
-        <span className={`mt-1 border-t pt-2 font-medium ${dark ? "border-chalk/20 text-chalk" : "border-line text-ink"}`}>You have to spend</span>
+        <span className={`mt-1 border-t pt-2 font-medium ${dark ? "border-chalk/20 text-chalk" : "border-line text-ink"}`}>Total monthly credit</span>
         <span className={`mt-1 border-t pt-2 text-right font-medium tabular-nums ${dark ? "border-chalk/20" : "border-line"}`}>{usd(allocationCents)}</span>
       </figcaption>
     </figure>

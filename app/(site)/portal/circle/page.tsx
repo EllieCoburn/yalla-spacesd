@@ -74,9 +74,9 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
           label: `${p.name} · ${usd(p.priceCents).replace(".00", "")}`,
           kind: up ? "upgrade" : down ? "downgrade" : "current",
           detail: up
-            ? `Upgrades right away: ${usd(up.chargeCents)} now for the rest of this month, and ${usd(up.allocationCents)} more to spend. ${usd(p.priceCents)} a month from the 1st.`
+            ? `Upgrades right away: ${usd(up.chargeCents)} now for the rest of this month, and ${usd(up.allocationCents)} more in Yalla credit. ${usd(p.priceCents)} a month from the 1st.`
             : down
-              ? `${p.name} starts at your next renewal, ${fmtDate(down.startsOn, "MMMM d")}: ${usd(p.priceCents)} a month with ${usd(p.allocationCents)} to spend.`
+              ? `${p.name} starts at your next renewal, ${fmtDate(down.startsOn, "MMMM d")}: ${usd(p.priceCents)} a month with ${usd(p.allocationCents)} in monthly Yalla credit.`
               : "",
         } satisfies TierOption;
       })
@@ -106,7 +106,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
           <dl className="mt-5 grid max-w-xl grid-cols-2 gap-x-6 gap-y-3 border-t border-ink/10 pt-4 text-[0.88rem] sm:grid-cols-4">
             {[
               ["Circle credit from Yalla", parts.complimentaryCents, "Used first"],
-              ["Your contribution", parts.purchasedCents, "Never expires"],
+              ["From your membership", parts.purchasedCents, "Never expires"],
               ["Returned credit", parts.returnedCents, "Yalla Wallet"],
               ["Other credit", parts.otherCents, "Yalla Wallet"],
             ].map(([k, v, n]) => (
@@ -155,9 +155,9 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
                     : (STATUS[sub.status] ?? sub.status)
                 : "—",
             ],
-            ["Monthly contribution", plan && live ? usd(plan.priceCents) : "—"],
+            ["Monthly membership", plan && live ? usd(plan.priceCents) : "—"],
             ["Complimentary credit", plan && live ? `+${usd(plan.allocationCents - plan.priceCents)} a month` : "—"],
-            ["To spend each month", plan && live ? usd(plan.allocationCents) : "—"],
+            ["Monthly Yalla credit", plan && live ? usd(plan.allocationCents) : "—"],
             ["Next renewal", live && endsOn && !(sub!.cancelEffectiveOn && sub!.cancelEffectiveOn < sub!.nextRenewalOn!) ? `${endsOn}${nextPlan && !sub!.downgradeEffectiveOn ? ` · ${nextPlan.name}, ${usd(nextPlan.priceCents)}` : ""}${sub!.cancelEffectiveOn && sub!.finalChargeCents ? ` · final ${usd(sub!.finalChargeCents)}` : ""}` : "—"],
           ].map(([k, v]) => (
             <div key={k} className="flex justify-between gap-4 py-3">
@@ -242,7 +242,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               </li>
             ))}
           </ul>
-          {live && sub?.status !== "active" ? <p className="mt-3 text-[0.78rem] text-oxblood">The member saving and priority booking resume once your payment goes through.</p> : null}
+          {live && sub?.status !== "active" ? <p className="mt-3 text-[0.78rem] text-oxblood">The member saving and priority booking resume when your payment is confirmed.</p> : null}
         </section>
       </div>
 

@@ -358,7 +358,7 @@ export default async function CirclePage() {
                     <span className={featured ? "text-chalk/70" : "text-ink-soft"}> / month</span>
                   </p>
                   <p className={`mt-2 text-[1.05rem] ${featured ? "text-chalk" : "text-ink"}`}>
-                    <span className="font-medium">{usd(t.allocationCents)}</span> to spend every month
+                    <span className="font-medium">{usd(t.allocationCents)}</span> in monthly Yalla credit
                   </p>
                   <div className="mt-7">
                     <ContributionBar priceCents={t.priceCents} allocationCents={t.allocationCents} tone={featured ? "dark" : "light"} />
@@ -391,7 +391,7 @@ export default async function CirclePage() {
                     <Link
                       href={`/circle/join?plan=${t.tier}`}
                       className={`group inline-flex h-12 w-full items-center justify-center gap-3 rounded-full text-[0.9rem] transition-colors ${featured ? "bg-chalk text-ink hover:bg-mist" : "bg-ink text-chalk hover:bg-blue"}`}
-                      aria-label={`Join ${t.name}: ${usd(t.priceCents)} a month, ${usd(t.allocationCents)} to spend`}
+                      aria-label={`Join ${t.name}: ${usd(t.priceCents)} a month, ${usd(t.allocationCents)} in monthly Yalla credit`}
                     >
                       Join {t.name}
                       <Arrow className="h-3 w-5 transition-transform group-hover:translate-x-1" />
