@@ -1,5 +1,6 @@
 "use client";
 
+import type { CheckoutWallet } from "@/lib/circle/checkout-wallet";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ineligibleReason } from "@/lib/booking/balance-eligibility";
@@ -195,8 +196,8 @@ export function Checkout({
   newChildren?: { firstName: string; lastName: string; birthDate: string }[];
   /** Per-family extras chosen on a program page (e.g. coworking), on until changed here. */
   includeExtras?: string[];
-  /** The signed-in family's Yalla Wallet: Play Pass balance and Yalla credits (null when not signed in). */
-  wallet?: { passCents: number; creditCents: number } | null;
+  /** The signed-in family's Yalla Wallet: Circle balance and Yalla credits (null when not signed in). */
+  wallet?: CheckoutWallet | null;
   /** The sibling discount (Settings → Billing), mirrored here so the total matches the invoice. */
   sibling?: { percent: number; withPass: boolean };
   /** Spots per session: one child each. 0 = an age group of a Happening, matched to children by age. */
@@ -212,7 +213,7 @@ export function Checkout({
 }) {
   // A family can sign in from inside checkout; their saved children, details and wallet then replace
   // the guest view without losing the selection.
-  const [live, setLive] = useState<{ guardian: SignedInGuardian; savedChildren: SavedChild[]; wallet: { passCents: number; creditCents: number } | null } | null>(null);
+  const [live, setLive] = useState<{ guardian: SignedInGuardian; savedChildren: SavedChild[]; wallet: CheckoutWallet | null } | null>(null);
   const guardian = live?.guardian ?? guardianProp;
   const savedChildren = live?.savedChildren ?? savedChildrenProp;
   const wallet = live ? live.wallet : walletProp;
@@ -424,13 +425,14 @@ export function Checkout({
   const childrenTotal = (s: PublicSession) => (lines.find((l) => l.sessionId === s.id)?.childKeys ?? []).reduce((t, k) => t + unitPrice(s, k), 0);
   // After Hours siblings on the same evening are capped at the family rate, matching the invoice.
   const evenings = new Map<string, number[]>();
-  // The same sum over Play Pass–eligible sessions only (an estimate; the server decides the real amount).
+  // The same sum over the sessions a balance may pay for (an estimate; the server decides the real amount).
+  const eligibleSum = (fits: (s: PublicSession) => boolean) => {
   const eligibleEvenings = new Map<string, number[]>();
-  const eligibleTotal =
+  return (
     sorted.reduce((sum, s) => {
       const l = lines.find((x) => x.sessionId === s.id);
       const n = l?.childKeys.length ?? 0;
-      if (!s.playPassEligible || !n) return sum;
+      if (!fits(s) || !n) return sum;
       const extrasCents = sessionAddonsCents(s.kind, s.programSlug, l!.childKeys.map((k) => l!.addons[k] ?? []));
       if (s.kind === FAMILY_RATE.kind && s.bookingUnit === "per_child") {
         const k = familyRateKey(s.programId, s.localDate);
@@ -438,7 +440,13 @@ export function Checkout({
         return sum + extrasCents;
       }
       return sum + (s.bookingUnit === "per_child" ? childrenTotal(s) : (s.priceCents ?? 0)) + extrasCents;
-    }, 0) + [...eligibleEvenings.values()].reduce((sum, prices) => sum + familyRateTotal(prices), 0);
+    }, 0) + [...eligibleEvenings.values()].reduce((sum, prices) => sum + familyRateTotal(prices), 0)
+  );
+  };
+  const circleTotal = eligibleSum((s) => s.circleEligible);
+  const walletTotal = eligibleSum((s) => s.walletEligible);
+  const bothTotal = eligibleSum((s) => s.circleEligible && s.walletEligible);
+  const eligibleTotal = eligibleSum((s) => s.circleEligible || s.walletEligible);
   const grossTotal =
     sorted.reduce((sum, s) => {
       const n = lines.find((l) => l.sessionId === s.id)?.childKeys.length ?? 0;
@@ -469,9 +477,9 @@ export function Checkout({
     for (const s of sorted) {
       const n = lines.find((l) => l.sessionId === s.id)?.childKeys.length ?? 0;
       if (!n || s.bookingUnit !== "per_child" || s.kind === FAMILY_RATE.kind || !s.priceCents) continue;
-      if (!sibling.withPass && (wallet?.passCents ?? 0) > 0 && s.playPassEligible) continue;
+      if (!sibling.withPass && (wallet?.passCents ?? 0) > 0 && s.circleEligible) continue;
       const k = `${s.programId}|${s.localDate}`;
-      const g = siblingByDay.get(k) ?? { prices: [], eligible: !!s.playPassEligible };
+      const g = siblingByDay.get(k) ?? { prices: [], eligible: !!s.circleEligible };
       g.prices.push(...(lines.find((l) => l.sessionId === s.id)?.childKeys ?? []).map((k) => unitPrice(s, k)));
       siblingByDay.set(k, g);
     }
@@ -523,15 +531,22 @@ export function Checkout({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sorted.length]);
-  // Both balances pay only for Camp Yalla and Yalla Happenings (an estimate here; the server decides the real
-  // amounts). Order: Yalla Wallet first, then Play Pass, as on the invoice.
+  // Yalla Wallet credit pays for Camp Yalla and Yalla Happenings; Circle balance for the services set in Admin → Yalla
+  // Circle (an estimate here; the server decides the real amounts). Order: Yalla Wallet first, then Circle, as on the invoice.
   const eligibleNet = Math.min(total, Math.max(0, eligibleTotal - siblingSavingEligible));
-  const walletUse = useWallet ? Math.min(wallet?.creditCents ?? 0, eligibleNet) : 0;
-  const passUse = usePass ? Math.min(wallet?.passCents ?? 0, eligibleNet - walletUse) : 0;
+  const walletNet = Math.min(total, walletTotal);
+  const circleNet = Math.min(total, Math.max(0, circleTotal - siblingSavingEligible));
+  const walletUse = useWallet ? Math.min(wallet?.creditCents ?? 0, walletNet) : 0;
+  const walletOnCircle = Math.min(walletUse, bothTotal);
+  const passUse = usePass ? Math.max(0, Math.min(wallet?.passCents ?? 0, circleNet - walletOnCircle)) : 0;
   const fromPass = walletUse + passUse;
+  // Circle members: 5% (Settings) off whatever the balances don't cover, as well as any other discount.
+  const memberPercent = wallet?.memberPercent ?? 0;
+  const memberBase = memberPercent ? Math.max(0, total - fromPass) : 0;
+  const memberSaving = memberBase > 0 ? Math.floor((memberBase * memberPercent * 100 + 5000) / 10000) : 0;
   const walletCents = wallet ? wallet.passCents + wallet.creditCents : null;
   const hasBalance = (wallet?.creditCents ?? 0) > 0 || (wallet?.passCents ?? 0) > 0;
-  const ineligibleInCart = sorted.filter((s) => !s.playPassEligible && (lines.find((l) => l.sessionId === s.id)?.childKeys.length ?? 0) > 0);
+  const ineligibleInCart = sorted.filter((s) => !s.circleEligible && !s.walletEligible && (lines.find((l) => l.sessionId === s.id)?.childKeys.length ?? 0) > 0);
   const sigKey = (a: Agreement) => `${a.templateId}:${a.childKey ?? "family"}`;
 
   // Load the agreements that must be signed before booking.
@@ -1484,28 +1499,28 @@ export function Checkout({
                   <legend className="eyebrow pt-4 text-[0.6rem] text-ink-soft">Pay with your balances</legend>
                   {(wallet?.creditCents ?? 0) > 0 ? (
                     <label className="flex items-start gap-3">
-                      <input type="checkbox" className="mt-1" checked={useWallet} disabled={eligibleNet <= 0} onChange={(e) => setUseWallet(e.target.checked)} />
+                      <input type="checkbox" className="mt-1" checked={useWallet} disabled={walletNet <= 0} onChange={(e) => setUseWallet(e.target.checked)} />
                       <span>
-                        Apply my Yalla Wallet{eligibleNet > 0 ? <> · <strong className="font-medium">{usd(walletUse)}</strong> of {usd(wallet!.creditCents)}</> : <> ({usd(wallet!.creditCents)})</>}
+                        Apply my Yalla Wallet{walletNet > 0 ? <> · <strong className="font-medium">{usd(walletUse)}</strong> of {usd(wallet!.creditCents)}</> : <> ({usd(wallet!.creditCents)})</>}
                       </span>
                     </label>
                   ) : null}
                   {(wallet?.passCents ?? 0) > 0 ? (
                     <label className="flex items-start gap-3">
-                      <input type="checkbox" className="mt-1" checked={usePass} disabled={eligibleNet <= 0} onChange={(e) => setUsePass(e.target.checked)} />
+                      <input type="checkbox" className="mt-1" checked={usePass} disabled={circleNet <= 0} onChange={(e) => setUsePass(e.target.checked)} />
                       <span>
-                        Apply my Play Pass balance{eligibleNet > 0 ? <> · <strong className="font-medium">{usd(passUse)}</strong> of {usd(wallet!.passCents)}</> : <> ({usd(wallet!.passCents)})</>}
+                        Apply my Circle balance{circleNet > 0 ? <> · <strong className="font-medium">{usd(passUse)}</strong> of {usd(wallet!.passCents)}</> : <> ({usd(wallet!.passCents)})</>}
                       </span>
                     </label>
                   ) : null}
                   {eligibleNet <= 0 ? (
-                    <p className="text-[0.82rem] text-ink-soft">{ineligibleReason(ineligibleInCart[0]?.kind)} Your balance stays in your account for a Camp Yalla or Yalla Happenings booking.</p>
+                    <p className="text-[0.82rem] text-ink-soft">{ineligibleReason(ineligibleInCart[0]?.kind)} Your balance stays in your account for your next booking.</p>
                   ) : ineligibleInCart.length ? (
-                    <p className="text-[0.82rem] text-ink-soft">Balances apply to the Camp Yalla and Yalla Happenings items only; {ineligibleInCart.some((s) => s.kind === "drop_in") ? "Yalla Flex" : "the other items"} is paid by card.</p>
+                    <p className="text-[0.82rem] text-ink-soft">Balances apply to the eligible items only; {ineligibleInCart.length === 1 ? ineligibleInCart[0].programName : "the other items"} {ineligibleInCart.length === 1 ? "is" : "are"} paid by card.</p>
                   ) : null}
                 </fieldset>
               ) : null}
-              {fromPass > 0 ? (
+              {fromPass > 0 || memberSaving > 0 ? (
                 <dl className="mt-4 space-y-1.5 text-[0.95rem]">
                   <div className="flex justify-between">
                     <dt className="text-ink-soft">Booking subtotal</dt>
@@ -1519,20 +1534,32 @@ export function Checkout({
                   ) : null}
                   {passUse > 0 ? (
                     <div className="flex justify-between text-blue">
-                      <dt>Paid from Play Pass</dt>
+                      <dt>Paid from Circle balance</dt>
                       <dd>−{usd(passUse)}</dd>
                     </div>
                   ) : null}
+                  {memberSaving > 0 ? (
+                    <>
+                      <div className="flex justify-between text-ink-soft">
+                        <dt>Remaining amount</dt>
+                        <dd>{usd(total - fromPass)}</dd>
+                      </div>
+                      <div className="flex justify-between text-blue">
+                        <dt>Circle member savings ({memberPercent}%)</dt>
+                        <dd>−{usd(memberSaving)}</dd>
+                      </div>
+                    </>
+                  ) : null}
                   <div className="flex items-baseline justify-between border-t border-line pt-3">
                     <dt className="text-ink-soft">Due today</dt>
-                    <dd className="display text-[1.6rem]">{usd(total - fromPass)}</dd>
+                    <dd className="display text-[1.6rem]">{usd(total - fromPass - memberSaving)}</dd>
                   </div>
                   <div className="flex justify-between text-[0.82rem] text-ink-soft">
                     <dt>Left afterwards</dt>
                     <dd>
                       {(wallet?.creditCents ?? 0) > 0 ? `Yalla Wallet ${usd((wallet?.creditCents ?? 0) - walletUse)}` : ""}
                       {(wallet?.creditCents ?? 0) > 0 && (wallet?.passCents ?? 0) > 0 ? " · " : ""}
-                      {(wallet?.passCents ?? 0) > 0 ? `Play Pass ${usd((wallet?.passCents ?? 0) - passUse)}` : ""}
+                      {(wallet?.passCents ?? 0) > 0 ? `Circle balance ${usd((wallet?.passCents ?? 0) - passUse)}` : ""}
                     </dd>
                   </div>
                 </dl>
@@ -1542,13 +1569,12 @@ export function Checkout({
                     <span className="text-ink-soft">Total due today</span>
                     <span className="display text-[1.6rem]">{usd(total)}</span>
                   </div>
-                  {eligibleTotal > 0 && walletCents == null ? (
+                  {circleTotal > 0 && !memberPercent && !(wallet?.passCents ?? 0) ? (
                     <p className="mt-2 text-right text-[0.8rem] text-ink-soft">
-                      Make more room for play with a monthly{" "}
-                      <Link href="/play-passes" className="text-blue underline underline-offset-4">
-                        Play Pass
+                      Circle members get extra credit every month, and save on care beyond it.{" "}
+                      <Link href="/circle" className="text-blue underline underline-offset-4">
+                        Explore Yalla Circle
                       </Link>
-                      .
                     </p>
                   ) : null}
                 </>

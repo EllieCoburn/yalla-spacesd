@@ -1,5 +1,5 @@
 import { Checkbox, MoneyField, SelectField, TextArea, TextField } from "@/components/admin/forms";
-import { STAFF_CREDIT_SOURCES } from "@/lib/playpass/credit-sources";
+import { STAFF_CREDIT_SOURCES } from "@/lib/circle/credit-sources";
 
 /**
  * The fields for giving Yalla Wallet credit. Staff must say what the credit is: compensation, a paid-value

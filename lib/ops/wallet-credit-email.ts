@@ -1,7 +1,7 @@
 /**
  * "$X was added to your Yalla Wallet": one email to the family's primary account email for every
  * credit transaction (a staff credit or adjustment, a cancellation or refund returned as credit, a
- * Yalla-cancelled booking taken as credit, Play Pass funds returned).
+ * Yalla-cancelled booking taken as credit, Circle balance returned).
  *
  * How it stays one email per transaction:
  * - `recordWalletCredit` runs with the credit itself (same transaction), keyed by the transaction. A retried
@@ -11,18 +11,18 @@
  *   can't both send it. A failed delivery leaves the credit as it is; the attempt is logged in Messages and
  *   retried on the next run (up to 5 attempts).
  *
- * The reason is family-facing and shown exactly as written. Monthly Play Pass allocations aren't included:
- * the Play Pass welcome and renewal emails already say what was added.
+ * The reason is family-facing and shown exactly as written. Monthly Circle allocations aren't included:
+ * the Circle membership welcome and renewal emails already say what was added.
  */
 import { and, asc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { guardians, messages, walletAllocations, walletCreditNotices, walletExpiryReminders } from "@/lib/db/schema";
 import { notifyFamily } from "@/lib/notify";
 import { verbatim } from "@/lib/notify/html";
-import { daysUntil, issueCredit, PROMO_POLICY, promoDeadlines, usd, walletSummary, type WalletSource } from "@/lib/playpass/wallet";
+import { daysUntil, issueCredit, PROMO_POLICY, promoDeadlines, usd, walletSummary, type WalletSource } from "@/lib/circle/wallet";
 import { ELIGIBLE_LABEL } from "@/lib/booking/balance-eligibility";
 import { fmtDate, todayLA } from "@/lib/time";
-import { recordWalletCredit } from "@/lib/playpass/credit-notice";
+import { recordWalletCredit } from "@/lib/circle/credit-notice";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 
 export const MAX_ATTEMPTS = 5;
@@ -30,10 +30,10 @@ const CLAIM_MS = 10 * 60_000;
 
 const amount = (cents: number) => (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export { recordWalletCredit } from "@/lib/playpass/credit-notice";
+export { recordWalletCredit } from "@/lib/circle/credit-notice";
 
-export { STAFF_CREDIT_SOURCES } from "@/lib/playpass/credit-sources";
-import { STAFF_CREDIT_SOURCES } from "@/lib/playpass/credit-sources";
+export { STAFF_CREDIT_SOURCES } from "@/lib/circle/credit-sources";
+import { STAFF_CREDIT_SOURCES } from "@/lib/circle/credit-sources";
 
 /**
  * Staff giving a family Yalla Wallet credit. The staff member chooses what it is: compensation, a paid-value

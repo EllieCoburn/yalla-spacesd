@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import * as s from "@/lib/db/schema";
 import { createInvoice, invoiceTotals, sendInvoicePaymentLink } from "@/lib/ops/billing";
-import { issueCredit, walletSummary } from "@/lib/playpass/wallet";
+import { issueCredit, walletSummary } from "@/lib/circle/wallet";
 import { db, family, owner, program, reset } from "./helpers";
 
 beforeEach(reset);

@@ -12,7 +12,6 @@ import { autoFullReason, publicState } from "@/lib/ops/capacity";
 import { WEEKDAY } from "@/lib/ops/memberships";
 import { ageLabel, addDaysISO, fmtDate, fmtDateTime, fmtTime } from "@/lib/time";
 import { applyChangeAction, duplicateAction, previewChangeAction } from "./actions";
-import { sessionPlayPassAction } from "../../play-passes/session-action";
 
 export const metadata = { title: "Session" };
 
@@ -245,7 +244,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
                   <SessionEditor sessionId={s.id} inSeries={!!s.seriesId} current={current} preview={previewChangeAction} apply={applyChangeAction} mode="edit" />
                 </Disclosure>
                 <p className="px-1 text-[0.8rem] text-ink-soft">
-                  Play Pass and Yalla Wallet: {balanceEligible(p.kind) ? "accepted (Camp Yalla and Yalla Happenings)" : "not accepted for this program"}. Set by the program’s type, the same for every session.
+                  Yalla Circle balance: accepted, with 5% off the rest for members. Yalla Wallet credit: {balanceEligible(p.kind) ? "accepted (Camp Yalla and Yalla Happenings)" : "not used for this program"}.
                 </p>
                 <Disclosure label="Duplicate to another date">
                   <ActionForm action={duplicateAction} submit={{ label: "Duplicate session", variant: "secondary" }}>

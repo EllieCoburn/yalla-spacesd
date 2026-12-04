@@ -11,7 +11,7 @@ import { createHold, startCheckout } from "@/lib/ops/bookings";
 import { familyCancelItem } from "@/lib/ops/public-booking";
 import { resolveOffer, staffCancelBooking } from "@/lib/ops/yalla-cancellations";
 import { processEvent } from "@/lib/payments/webhooks";
-import { allocate, expireCredits, issueCredit, walletSummary } from "@/lib/playpass/wallet";
+import { allocate, expireCredits, issueCredit, walletSummary } from "@/lib/circle/wallet";
 import { addDaysISO, todayLA } from "@/lib/time";
 import { db, family, owner, program, reset, session } from "./helpers";
 
@@ -89,7 +89,7 @@ describe("Cancellation credits", () => {
     expect((await walletSummary(db(), f.family.id)).availableCents).toBe(0);
   });
 
-  it("never spends Play Pass or Yalla Wallet on Yalla Flex; the card pays it all", async () => {
+  it("Yalla Wallet credit isn't spent on Yalla Flex; Circle balance is, and the card pays the rest", async () => {
     const flex = await program({ kind: "drop_in", priceCents: 15000 });
     const sess = await session(flex.id);
     const f = await family("Spender");
@@ -97,10 +97,11 @@ describe("Cancellation credits", () => {
     await db().transaction((tx) => issueCredit(tx, { familyId: f.family.id, amountCents: 4000, sourceRef: "test-credit", note: "Test credit", createdBy: "test" }));
     const { invoice, booking, card } = await book(f.family.id, [{ sessionId: sess.id, childId: f.children[0].id }]);
     const balancePays = await db().select().from(s.payments).where(and(eq(s.payments.invoiceId, invoice.id), eq(s.payments.status, "succeeded")));
-    expect(balancePays.filter((p) => p.method === "wallet" || p.method === "play_pass")).toHaveLength(0);
-    expect(card!.amountCents).toBe(15000);
+    expect(balancePays.filter((p) => p.method === "wallet")).toHaveLength(0);
+    expect(balancePays.filter((p) => p.method === "play_pass").map((p) => p.amountCents)).toEqual([5000]);
+    expect(card!.amountCents).toBe(10000);
     expect((await db().select().from(s.bookings).where(eq(s.bookings.id, booking.id)))[0].status).toBe("confirmed");
-    expect(await walletSummary(db(), f.family.id)).toMatchObject({ passCents: 5000, creditCents: 4000 });
+    expect(await walletSummary(db(), f.family.id)).toMatchObject({ passCents: 0, creditCents: 4000 });
   });
 
   it("only classified promotional credit can expire; paid, returned and unknown-origin value survives the same job", async () => {

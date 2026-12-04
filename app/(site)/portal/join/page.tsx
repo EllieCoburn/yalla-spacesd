@@ -50,10 +50,10 @@ export default async function JoinPortal({ searchParams }: { searchParams: Promi
                   </Link>
                 </li>
                 <li className="rounded-2xl border border-line p-5">
-                  <p className="display text-[1.3rem]">Join with a Play Pass</p>
+                  <p className="display text-[1.3rem]">Join with a Circle membership</p>
                   <p className="mt-1 text-[0.95rem] text-ink-soft">A monthly membership to spend on Yalla experiences. Your Family Portal opens as soon as your first payment goes through.</p>
-                  <Link href="/play-passes" className="mt-3 inline-block text-[0.95rem] text-blue underline-offset-4 hover:underline">
-                    Explore Play Passes
+                  <Link href="/circle" className="mt-3 inline-block text-[0.95rem] text-blue underline-offset-4 hover:underline">
+                    Explore Yalla Circle
                   </Link>
                 </li>
                 <li className="rounded-2xl border border-line p-5">

@@ -27,7 +27,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="Inbox" subtitle="Tour requests, Club Yalla applications, event enquiries and waitlist sign-ups from the website. Each one is also emailed to the team." />
+      <PageHeader title="Inbox" subtitle="Tour requests, Club Yalla applications, event inquiries and waitlist sign-ups from the website. Each one is also emailed to the team." />
       <div className="mb-5">
         <Notice tone={notificationsMode() === "live" ? "info" : "warning"} title={`Emailed to ${recipients.join(", ") || "nobody yet"} · Club Yalla applications to ${membership.join(", ") || "nobody yet"}`}>
           {notificationsMode() === "live" ? "New messages are emailed as they arrive." : "Email delivery isn’t switched on yet, so new messages are only here (and in Messages) for now."} Change the addresses in{" "}

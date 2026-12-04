@@ -8,7 +8,7 @@ import { Eyebrow } from "@/components/ui/primitives";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { children } from "@/lib/db/schema";
 import { paymentsStatus } from "@/lib/payments/provider";
-import { walletSummary } from "@/lib/playpass/wallet";
+import { checkoutWallet } from "@/lib/circle/savings";
 import { getPolicy } from "@/lib/ops/settings";
 import { getGuardian } from "../portal/session";
 
@@ -33,7 +33,7 @@ export default async function BookPage() {
         .then((rows) => rows.map((r) => ({ ...(guardian.canViewSensitive ? r : { ...r, allergies: null, medicalNotes: null }), careOnFile: r.allergies !== null && r.medicalNotes !== null })))
     : [];
   const testPayments = configured && paymentsStatus().provider === "test";
-  const wallet = guardian ? await walletSummary(getDb(), guardian.familyId) : null;
+  const wallet = guardian ? await checkoutWallet(getDb(), guardian.familyId) : null;
   const sibling = configured
     ? { percent: Number(await getPolicy(getDb(), "billing.siblingDiscountPercent")) || 0, withPass: !!(await getPolicy(getDb(), "playpass.siblingDiscountWithWallet")) }
     : { percent: 0, withPass: false };
@@ -66,7 +66,7 @@ export default async function BookPage() {
       </section>
       {configured ? (
         <Suspense>
-          <BookingExplorer guardian={guardian ? { firstName: guardian.firstName, lastName: guardian.lastName, email: guardian.email, phone: guardian.phone ?? null } : null} savedChildren={saved} wallet={wallet ? { passCents: wallet.passCents, creditCents: wallet.creditCents } : null} sibling={sibling} />
+          <BookingExplorer guardian={guardian ? { firstName: guardian.firstName, lastName: guardian.lastName, email: guardian.email, phone: guardian.phone ?? null } : null} savedChildren={saved} wallet={wallet} sibling={sibling} />
         </Suspense>
       ) : (
         <section className="pb-32">

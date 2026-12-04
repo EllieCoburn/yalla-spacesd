@@ -8,7 +8,7 @@
  * - Capacity, age and paperwork problems surface before payment.
  * - Payment status only changes through verified provider webhooks.
  */
-import { balanceEligible } from "@/lib/booking/balance-eligibility";
+import { balanceEligible, circleEligible } from "@/lib/booking/balance-eligibility";
 import { and, asc, desc, eq, gt, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
@@ -23,6 +23,7 @@ import {
   formTemplates,
   formVersions,
   guardians,
+  invoiceLines,
   invoices,
   memberships,
   payments,
@@ -41,7 +42,7 @@ import { invoiceTotals, familyLedger, refundPayment, usd } from "./billing";
 import { getPolicy } from "./settings";
 import { notifyFamily } from "@/lib/notify";
 import { addonsFor, childDay } from "@/lib/booking/addons";
-import { heldReservation } from "@/lib/playpass/wallet";
+import { heldReservation } from "@/lib/circle/wallet";
 import { itemValue, returnPaid } from "./credits";
 import { findCoupon } from "./coupons";
 import { bookingConfirmationVars, bookingLines, cancelBooking, checkoutLabel, createHold, describeLine, releaseEarlierAttempts, startCheckout } from "./bookings";
@@ -90,8 +91,12 @@ export type PublicSession = {
   bookAsSeries: boolean;
   bookingUnit: string;
   approvalRequired: boolean;
-  /** Play Pass balance and Yalla Wallet credit can pay for it (Camp Yalla and Yalla Happenings, by program category). */
-  playPassEligible: boolean;
+  /** Yalla Circle priority: "Circle priority booking" (a member inside the Circle-only window), or why a non-member can't book a spot kept for Circle families. */
+  circleNote: string | null;
+  /** Yalla Circle balance (and the member saving) can pay for it: everything booked on the website. */
+  circleEligible: boolean;
+  /** Yalla Wallet credit can pay for it (Camp Yalla and Yalla Happenings, by program category). */
+  walletEligible: boolean;
 };
 
 /** What families see: whether there's room, never how many places are booked or remain. */
@@ -117,7 +122,10 @@ function pickPrice(session: typeof sessions.$inferSelect, program: typeof progra
   return m?.amountCents ?? program.priceCents ?? null;
 }
 
-export async function listPublicSessions(db: Executor, q: { from: string; to: string; kinds?: string[]; ageMonths?: number | null; now?: Date }): Promise<PublicSession[]> {
+export async function listPublicSessions(
+  db: Executor,
+  q: { from: string; to: string; kinds?: string[]; ageMonths?: number | null; now?: Date; /** The viewer has an active Yalla Circle membership. */ member?: boolean },
+): Promise<PublicSession[]> {
   const now = q.now ?? new Date();
   const rows = await db
     .select({ s: sessions, p: programs, c: cohorts, series: scheduleSeries })
@@ -162,11 +170,18 @@ export async function listPublicSessions(db: Executor, q: { from: string; to: st
         ).map((r) => r.d)
       : [],
   );
+  // Yalla Circle priority booking (weekly release and Circle spots), for this viewer.
+  const { releaseConfig, releaseFor, releaseGate, remainingFor, circleProtected } = await import("@/lib/circle/priority");
+  const circleCfg = await releaseConfig(db);
+  const viewer = { member: !!q.member };
   // Yalla Flex Early Bird seats left per day.
   const flexDates = [...new Set(rows.filter((r) => r.p.kind === "drop_in").map((r) => r.s.localDate))];
   const early = await earlyBirdByDate(db, flexDates);
   return rows.map(({ s, p, c, series }) => {
-    const remaining = avail.get(s.id)?.remaining ?? 0;
+    const a = avail.get(s.id);
+    const remaining = a ? remainingFor(s, a, viewer, circleCfg, now) : 0;
+    const gate = releaseGate(s, p, viewer, circleCfg, now);
+    const kept = a && !viewer.member ? circleProtected(s, a, circleCfg, now) : 0;
     const closure = s.status === "closed" && s.notes?.startsWith("Closed: ") ? s.notes.slice("Closed: ".length) : null;
     const { min: minAge, max: maxAge } = sessionAges(s, p);
     const eligible = q.ageMonths == null || ((minAge == null || q.ageMonths >= minAge) && (maxAge == null || q.ageMonths <= maxAge));
@@ -181,7 +196,14 @@ export async function listPublicSessions(db: Executor, q: { from: string; to: st
       localDate: s.localDate,
       startsAt: s.startsAt.toISOString(),
       endsAt: s.endsAt.toISOString(),
-      state: withoutCounts(publicState(s, p, remaining, now, (avail.get(s.id)?.occupancy.booked ?? 0) + (avail.get(s.id)?.occupancy.held ?? 0))),
+      state: gate ? { state: "closed" as const, reason: gate.reason } : withoutCounts(publicState(s, p, remaining, now, (a?.occupancy.booked ?? 0) + (a?.occupancy.held ?? 0))),
+      circleNote: gate
+        ? null
+        : viewer.member && p.weeklyRelease && now < releaseFor(s.localDate, circleCfg).publicOpensAt
+          ? "Circle priority booking"
+          : kept > 0 && remaining <= 0
+            ? "Remaining spots set aside for Circle families"
+            : null,
       priceCents: pickPrice(s, p, table),
       halfPriceCents: p.kind === "drop_in" ? (flexGroupFor(s.minAgeMonths)?.halfCents ?? null) : null,
       closure,
@@ -193,7 +215,8 @@ export async function listPublicSessions(db: Executor, q: { from: string; to: st
       bookAsSeries: !!series?.bookAsSeries || p.seriesMode === "full_series",
       bookingUnit: p.bookingUnit,
       approvalRequired: p.bookingMode === "request",
-      playPassEligible: balanceEligible(p.kind),
+      circleEligible: circleEligible(p.kind),
+      walletEligible: balanceEligible(p.kind),
     };
   });
 }
@@ -376,7 +399,7 @@ export type PublicBookingInput = {
   baseUrl: string;
   /** A coupon code entered at checkout (optional). */
   couponCode?: string | null;
-  /** Whether to apply the family's Yalla Wallet and Play Pass balances (each defaults to yes). Eligibility is enforced on the server. */
+  /** Whether to apply the family's Yalla Wallet and Circle balances (each defaults to yes). Eligibility is enforced on the server. */
   balances?: { wallet?: boolean; playPass?: boolean };
 };
 
@@ -663,7 +686,7 @@ export async function retryCheckout(db: DB, reference: string, baseUrl: string) 
   const [primary] = await db.select().from(guardians).where(and(eq(guardians.familyId, b.familyId), eq(guardians.isPrimary, true)));
   const paymentId = crypto.randomUUID();
   const idem = `checkout:${b.id}:${inv.id}:attempt-${attempts + 1}`;
-  const { heldSplit } = await import("@/lib/playpass/wallet");
+  const { heldSplit } = await import("@/lib/circle/wallet");
   const held = await heldSplit(db, b.id);
   const label = await checkoutLabel(db, b.id, { walletCents: held.wallet, passCents: held.playPass });
   const checkout = await provider.createCheckout({
@@ -718,8 +741,16 @@ export async function bookingStatusView(db: Executor, reference: string) {
     : [];
   const total = [...totals.values()].reduce((s, t) => s + t.total, 0);
   const balance = [...totals.values()].reduce((s, t) => s + t.balance, 0);
+  // Discounts by kind (the Circle member saving, sibling discount, family rate, codes), so the total adds up on screen.
+  const discountRows = invs.length ? await db.select().from(invoiceLines).where(and(inArray(invoiceLines.invoiceId, invs.map((i) => i.id)), eq(invoiceLines.kind, "discount"))) : [];
+  const discounts = new Map<string, number>();
+  for (const d of discountRows) {
+    const label = d.description.startsWith("Circle member savings") ? d.description : d.description.split(" · ")[0].replace(/ \(.*\)$/, "");
+    discounts.set(label, (discounts.get(label) ?? 0) + d.amountCents);
+  }
   return {
     reference: b.reference,
+    discounts: [...discounts.entries()].map(([label, cents]) => ({ label, cents })),
     /** For access checks only; never shown. */
     familyId: b.familyId,
     status: b.status,
@@ -988,15 +1019,15 @@ export async function familyUpdateCare(db: Executor, g: GuardianContext, childId
 /**
  * A family cancels one booked child-session from the portal, any time before it starts. Cancelling within the
  * credit window returns exactly what was paid for that item (net of its discounts) to their Yalla Wallet as
- * paid credit that doesn't expire: Wallet value back to the grant it came from, Play Pass value and card
- * payments as new Wallet credit. Play Pass value is never restored as spendable Play Pass balance.
+ * paid credit that doesn't expire: Wallet value back to the grant it came from, Circle balance and card
+ * payments as new Wallet credit. Circle balance is never restored as spendable Circle balance.
  */
 /** What was paid for one item: its net price on the booking invoice (never more than its listed value). */
 async function paidForItem(db: Executor, bookingId: string, item: typeof bookingItems.$inferSelect, p: typeof programs.$inferSelect) {
   const listed = itemValue(item, p.kind, p.slug);
   const [inv] = await db.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
   if (!inv) return listed;
-  const { itemNetCents } = await import("@/lib/playpass/wallet");
+  const { itemNetCents } = await import("@/lib/circle/wallet");
   return Math.min(listed, await itemNetCents(db, inv.id, item.id));
 }
 

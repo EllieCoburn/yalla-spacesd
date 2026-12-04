@@ -6,7 +6,7 @@ import { OfferChoice } from "@/components/portal/OfferChoice";
 import { PromoExpiryNotice } from "@/components/portal/PromoExpiryNotice";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { familyOffers, bonusFor } from "@/lib/ops/yalla-cancellations";
-import { allocationsWithUse, CASH_REDEMPTION_LIMIT_CENTS, cashRedeemable, PROMO_POLICY, SOURCE_LABEL, walletActivity, walletSummary } from "@/lib/playpass/wallet";
+import { allocationsWithUse, CASH_REDEMPTION_LIMIT_CENTS, cashRedeemable, PROMO_POLICY, SOURCE_LABEL, walletActivity, walletSummary } from "@/lib/circle/wallet";
 import { ELIGIBLE_LABEL } from "@/lib/booking/balance-eligibility";
 import { PORTAL_OPEN_PREVIEW } from "@/lib/portal-preview";
 import { fmtDate, todayLA, localDateOf } from "@/lib/time";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const ENTRY: Record<string, string> = {
-  allocation: "Play Pass value added",
+  allocation: "Circle balance added",
   credit: "Credit added",
   booking_debit: "Used for a booking",
   booking_refund: "Returned from a cancellation",
@@ -30,7 +30,7 @@ const ENTRY: Record<string, string> = {
   cash_redemption: "Paid out in cash",
 };
 
-/** The family's Yalla Wallet (every family has one) and, separately, any Play Pass balance. */
+/** The family's Yalla Wallet (every family has one) and, separately, any Circle balance. */
 export default async function WalletPage({ searchParams }: { searchParams: Promise<{ chosen?: string; cash?: string }> }) {
   const sp = await searchParams;
   const g = isDbConfigured() ? await getGuardian() : null;
@@ -62,7 +62,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
         </div>
         <p className="mt-5 max-w-2xl text-ink-soft">
           Every Yalla family has a Wallet. It holds credit from cancelled bookings, refunds taken as credit and adjustments, and you can choose to apply it at checkout for {ELIGIBLE_LABEL}. It
-          can’t be used for Yalla Flex or Club Yalla. It’s separate from a Play Pass.
+          can’t be used for Yalla Flex or Club Yalla. It’s separate from a Circle membership.
         </p>
 
         {sp.chosen ? (
@@ -149,7 +149,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
               <p className="mt-4 text-[0.88rem] text-ink-soft">No credits right now. When you cancel a reservation at least 24 hours ahead, what you paid comes back here.</p>
             )}
             <p className="mt-5 text-[0.78rem] text-ink-soft">
-              Credits are nontransferable and stay here whether or not you have a Play Pass. No fees, ever.{" "}
+              Credits are nontransferable and stay here whether or not you have a Circle membership. No fees, ever.{" "}
               <Link href="/policies#yalla-wallet" className="underline underline-offset-4 hover:text-blue">
                 Wallet policy
               </Link>
@@ -161,12 +161,12 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
           <section className="mt-6 border border-line bg-paper p-7">
             <div className="flex flex-wrap items-baseline justify-between gap-4">
               <div>
-                <p className="eyebrow text-[0.6rem] text-ink-soft">Play Pass balance (separate from your Wallet)</p>
+                <p className="eyebrow text-[0.6rem] text-ink-soft">Circle balance (separate from your Wallet)</p>
                 <p className="display mt-2 text-[2rem]">{usd(wallet.passCents)}</p>
                 <p className="mt-1 text-[0.85rem] text-ink-soft">Purchased membership value for {ELIGIBLE_LABEL}. It never expires, even if you cancel your membership, and it’s spent oldest first.</p>
               </div>
-              <Link href="/portal/play-pass" className="text-[0.9rem] underline underline-offset-4 hover:text-blue">
-                My Play Pass
+              <Link href="/portal/circle" className="text-[0.9rem] underline underline-offset-4 hover:text-blue">
+                My Circle
               </Link>
             </div>
           </section>
@@ -208,7 +208,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
               {activity.map((e) => (
                 <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
                   <span>
-                    <span className="mr-2 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[0.7rem] tracking-wide text-ink-soft uppercase">{e.account === "play_pass" ? "Play Pass" : "Wallet"}</span>
+                    <span className="mr-2 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[0.7rem] tracking-wide text-ink-soft uppercase">{e.account === "play_pass" ? "Circle" : "Wallet"}</span>
                     {ENTRY[e.kind] ?? e.kind}
                     {e.note ? <span className="text-ink-soft"> · {e.note}</span> : null}
                   </span>

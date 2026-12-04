@@ -1,5 +1,6 @@
 "use client";
 
+import type { CheckoutWallet } from "@/lib/circle/checkout-wallet";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { addToCart, removeFromCart } from "@/lib/booking/cart";
@@ -91,7 +92,7 @@ export function ProgramDates({
   /** A signed-in family's children; null until known, empty for everyone else. */
   const [kids, setKids] = useState<Child[] | null>(null);
   /** What checkout needs (signed-in guardian, saved children, wallet, sibling discount). */
-  type CheckoutCtx = { guardian: SignedInGuardian | null; savedChildren: SavedChild[]; wallet: { passCents: number; creditCents: number } | null; sibling: { percent: number; withPass: boolean } };
+  type CheckoutCtx = { guardian: SignedInGuardian | null; savedChildren: SavedChild[]; wallet: CheckoutWallet | null; sibling: { percent: number; withPass: boolean } };
   const [ctx, setCtx] = useState<CheckoutCtx>({ guardian: null, savedChildren: [], wallet: null, sibling: { percent: 0, withPass: false } });
   /** Checkout opens right here, over the chosen days, rather than on another page. */
   const [checkout, setCheckout] = useState<{ sessions: PublicSession[]; spots: Record<string, number>; extras: Record<string, string[]>; include: string[]; newChildren: AddedChild[]; includeExtras: string[] } | null>(null);

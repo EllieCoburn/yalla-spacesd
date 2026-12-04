@@ -33,7 +33,7 @@ import {
   applyBookingCouponAction,
 } from "../actions";
 import { bookingCoupon, extensionOptions, staffCoupons } from "@/lib/ops/extend-care";
-import { walletSummary } from "@/lib/playpass/wallet";
+import { walletSummary } from "@/lib/circle/wallet";
 
 export const metadata = { title: "Booking" };
 
@@ -456,7 +456,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                         ) : null}
                         {inv.totals.playPassApplied ? (
                           <>
-                            <dt className="text-ink-soft">Paid from Play Pass</dt>
+                            <dt className="text-ink-soft">Paid from Circle balance</dt>
                             <dd className="text-right">
                               <Money cents={inv.totals.playPassApplied} />
                             </dd>

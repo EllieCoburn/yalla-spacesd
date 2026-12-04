@@ -86,10 +86,10 @@ export const PERMISSION_GROUPS = [
     ],
   },
   {
-    group: "Play Passes",
+    group: "Yalla Circle",
     items: [
-      { key: "playpass.view", label: "View Play Pass members, wallets and reports" },
-      { key: "playpass.manage", label: "Adjust wallet balances, edit Play Pass offerings and eligibility" },
+      { key: "playpass.view", label: "View Circle members, wallets and reports" },
+      { key: "playpass.manage", label: "Adjust wallet balances, edit Circle offerings and eligibility" },
     ],
   },
   {

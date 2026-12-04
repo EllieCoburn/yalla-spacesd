@@ -17,7 +17,15 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Executor, Tx } from "@/lib/db";
 import { capacityPools, programs, sessions } from "@/lib/db/schema";
 
-export type Occupancy = { booked: number; held: number; members: number; reserved: number; used: number };
+export type Occupancy = {
+  booked: number;
+  held: number;
+  members: number;
+  reserved: number;
+  used: number;
+  /** Of booked + held: children booked by families with an active Yalla Circle membership (fills Circle spots first). */
+  circle: number;
+};
 
 export type SessionAvailability = {
   sessionId: string;
@@ -28,6 +36,8 @@ export type SessionAvailability = {
   poolId: string | null;
   poolRemaining: number | null;
   remaining: number;
+  /** Spots set aside for Circle families. */
+  circleSpots: number;
 };
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -40,7 +50,14 @@ export async function occupancyFor(db: Executor, sessionIds: string[], now = new
     sql`, `,
   )}]::text[]`;
 
-  const items = await db.execute<{ session_id: string; booked: number; held: number }>(sql`
+  const live = sql`(
+        bi.status = 'confirmed'
+        OR (bi.status = 'held' AND (
+          b.status = 'requested'
+          OR (b.status IN ('held', 'pending_payment') AND b.hold_expires_at > ${now.toISOString()}::timestamptz)
+        ))
+      )`;
+  const items = await db.execute<{ session_id: string; booked: number; held: number; circle: number }>(sql`
     SELECT bi.session_id,
       COALESCE(SUM(bi.spots) FILTER (WHERE bi.status = 'confirmed'), 0) AS booked,
       COALESCE(SUM(bi.spots) FILTER (
@@ -50,7 +67,8 @@ export async function occupancyFor(db: Executor, sessionIds: string[], now = new
         )
         -- Offers inside an open Flex waitlist spot are counted once, as the spot (below).
         AND NOT EXISTS (SELECT 1 FROM waitlist_chains wc WHERE wc.id = b.waitlist_chain_id AND wc.status = 'open' AND wc.closes_at > ${now.toISOString()}::timestamptz)
-      ), 0) AS held
+      ), 0) AS held,
+      COALESCE(SUM(bi.spots) FILTER (WHERE b.circle_member AND ${live}), 0) AS circle
     FROM booking_items bi
     JOIN bookings b ON b.id = bi.booking_id
     WHERE bi.session_id = ANY(${ids})
@@ -83,12 +101,13 @@ export async function occupancyFor(db: Executor, sessionIds: string[], now = new
 
   const reserved = await db.select({ id: sessions.id, reserved: sessions.reservedSpots }).from(sessions).where(inArray(sessions.id, sessionIds));
 
-  for (const r of reserved) out.set(r.id, { booked: 0, held: 0, members: 0, reserved: r.reserved, used: 0 });
+  for (const r of reserved) out.set(r.id, { booked: 0, held: 0, members: 0, reserved: r.reserved, used: 0, circle: 0 });
   for (const r of items) {
     const o = out.get(r.session_id);
     if (o) {
       o.booked = n(r.booked);
       o.held = n(r.held);
+      o.circle = n(r.circle);
     }
   }
   for (const [sid, spots] of waitlistHeld) {
@@ -165,6 +184,8 @@ export async function availabilityFor(db: Executor, sessionIds: string[], now = 
       poolId: s.capacityPoolId,
       poolRemaining,
       remaining: Math.max(remaining, 0),
+      // Never more than the session's own capacity: Circle spots are part of it, not extra.
+      circleSpots: Math.max(0, Math.min(s.circleSpots, effective)),
     });
   }
   return result;

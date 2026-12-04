@@ -1,5 +1,7 @@
 "use client";
 
+import { CircleMark } from "@/components/circle/graphics";
+import type { CheckoutWallet } from "@/lib/circle/checkout-wallet";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,7 +42,7 @@ export function BookingExplorer({
   guardian: SignedInGuardian | null;
   savedChildren: SavedChild[];
   /** The signed-in family's Yalla Wallet. */
-  wallet?: { passCents: number; creditCents: number } | null;
+  wallet?: CheckoutWallet | null;
   /** The sibling discount (Settings → Billing). */
   sibling?: { percent: number; withPass: boolean };
 }) {
@@ -689,6 +691,12 @@ function SessionRow({
               : ""}
             {s.approvalRequired ? " · confirmed after approval" : ""}
           </span>
+          {s.circleNote ? (
+            <span className="mt-1.5 inline-flex items-center gap-1.5 text-[0.76rem] text-blue">
+              <CircleMark className="h-3.5 w-3.5" />
+              {s.circleNote}
+            </span>
+          ) : null}
           <span className={`mt-1 block text-[0.8rem] sm:hidden ${dim}`}>{status}</span>
         </span>
         <span className={`flex items-center gap-4 ${dim}`}>

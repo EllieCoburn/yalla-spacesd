@@ -18,7 +18,7 @@ import { createInvoice, invoiceTotals, refreshInvoiceStatus, sendInvoicePaymentL
 import { couponLine, couponPrograms, normalizeCode, type Coupon } from "./coupons";
 import { priceFor } from "./bookings";
 import { getPolicy } from "./settings";
-import { autoApplyWallet } from "@/lib/playpass/wallet";
+import { autoApplyWallet } from "@/lib/circle/wallet";
 
 export type ExtensionOption = { value: string; itemId: string; key: string; child: string; session: string; label: string; time: string; priceCents: number };
 

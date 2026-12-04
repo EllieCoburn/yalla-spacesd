@@ -20,7 +20,7 @@ export type NormalizedEvent =
   | { id: string; type: "checkout.expired"; checkoutRef: string }
   | { id: string; type: "refund.updated"; refundRef: string; status: "succeeded" | "failed"; reason?: string }
   | { id: string; type: "dispute.updated"; paymentRef: string; status: string; amountCents?: number }
-  // Yalla Play Passes (memberships). `localId` is our subscription id, carried in provider metadata.
+  // Yalla Circle (memberships). `localId` is our subscription id, carried in provider metadata.
   | { id: string; type: "membership.checkout_completed"; checkoutRef: string; customerRef: string | null; subscriptionRef: string | null; localId?: string }
   | {
       id: string;

@@ -215,13 +215,15 @@ export const programs = pgTable("programs", {
   offerWindowHours: integer("offer_window_hours").notNull().default(24),
   /** How far ahead families may book (days). null = no limit. */
   advanceBookingDays: integer("advance_booking_days"),
+  /** Yalla Circle priority booking: next week's sessions open at the weekly release, to Circle families first (Settings → Yalla Circle). */
+  weeklyRelease: boolean("weekly_release").notNull().default(false),
   /** How long before a session starts booking closes, in minutes (e.g. 30 for camp). */
   minNoticeMinutes: integer("min_notice_minutes").notNull().default(0),
   cancellationDeadlineHours: integer("cancellation_deadline_hours"),
   priceCents: integer("price_cents"),
   priceUnit: text("price_unit").notNull().default("session"), // session | series | hour | month | event
   depositCents: integer("deposit_cents"),
-  /** Yalla Play Passes: shown as eligible, and whether wallet funds may be spent on it. Both default off. */
+  /** Yalla Circle: whether Circle balance (and the member saving) can be used for it, and whether balances may be spent on it. Both default off; set in Admin → Yalla Circle → Eligible services. */
   playPassEligible: boolean("play_pass_eligible").notNull().default(false),
   walletRedemptionAllowed: boolean("wallet_redemption_allowed").notNull().default(false),
   createdAt: createdAt(),
@@ -306,6 +308,11 @@ export const sessions = pgTable(
     /** Licensing/staffing ceiling that even an authorized override cannot exceed. */
     hardCapacity: integer("hard_capacity"),
     reservedSpots: integer("reserved_spots").notNull().default(0),
+    /**
+     * Yalla Circle: spots within capacity set aside for Circle families (never extra spots). Families without an
+     * active membership can't take them until the unused-spot release (Settings → Yalla Circle).
+     */
+    circleSpots: integer("circle_spots").notNull().default(0),
     locationId: text("location_id").references(() => locations.id),
     cohortId: text("cohort_id").references(() => cohorts.id),
     capacityPoolId: text("capacity_pool_id").references(() => capacityPools.id),
@@ -319,7 +326,7 @@ export const sessions = pgTable(
     bookingOpensAt: ts("booking_opens_at"),
     bookingClosesAt: ts("booking_closes_at"),
     notes: text("notes"),
-    /** Play Pass override for this session: null follows the program. */
+    /** Yalla Circle override for this session: null follows the program. */
     playPassEligible: boolean("play_pass_eligible"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -562,6 +569,8 @@ export const bookings = pgTable(
       .references(() => families.id),
     status: text("status").notNull(), // held | pending_payment | requested | confirmed | cancelled | expired | needs_attention
     source: text("source").notNull().default("public"), // public | admin | waitlist
+    /** Made by a family with an active Yalla Circle membership (counts toward the session's Circle spots). */
+    circleMember: boolean("circle_member").notNull().default(false),
     holdExpiresAt: ts("hold_expires_at"),
     createdByStaffId: text("created_by_staff_id"),
     cancelledAt: ts("cancelled_at"),
@@ -915,7 +924,7 @@ export const payments = pgTable(
       .notNull()
       .references(() => families.id),
     amountCents: integer("amount_cents").notNull(),
-    method: text("method").notNull(), // card | offline_cash | offline_check | offline_other | credit (legacy account credit) | wallet (Yalla Wallet) | play_pass (Play Pass balance)
+    method: text("method").notNull(), // card | offline_cash | offline_check | offline_other | credit (legacy account credit) | wallet (Yalla Wallet) | play_pass (Circle balance)
     status: text("status").notNull(), // pending | succeeded | failed | cancelled
     provider: text("provider").notNull(), // test | stripe | offline | credit
     providerRef: text("provider_ref"),
@@ -1380,7 +1389,7 @@ export const spaceEntitlements = pgTable(
   (t) => [index("space_entitlements_family_idx").on(t.familyId)],
 );
 
-/* ───────────────────────── Yalla Play Passes ───────────────────────── */
+/* ───────────────────────── Yalla Circle ───────────────────────── */
 
 /**
  * Membership offerings. A plan row is never repriced: changing a price or allocation creates a new
@@ -1397,6 +1406,8 @@ export const playPassPlans = pgTable("play_pass_plans", {
   sortOrder: integer("sort_order").notNull().default(0),
   /** Offered to new members. Retired versions keep serving the members on them. */
   active: boolean("active").notNull().default(true),
+  /** Yalla Circle: a short highlight shown on the membership card (e.g. "Best value"). */
+  badge: text("badge"),
   /** Stripe price id per mode, created on first use. */
   stripePriceTest: text("stripe_price_test"),
   stripePriceLive: text("stripe_price_live"),
@@ -1405,7 +1416,7 @@ export const playPassPlans = pgTable("play_pass_plans", {
   retiredAt: ts("retired_at"),
 });
 
-/** One family's Play Pass subscription. A family has at most one that isn't ended. */
+/** One family's Circle subscription. A family has at most one that isn't ended. */
 export const playPassSubscriptions = pgTable(
   "play_pass_subscriptions",
   {
@@ -1463,8 +1474,8 @@ export const playPassSubscriptions = pgTable(
 /**
  * A grant of stored value. Two separate financial accounts share this table and never mix:
  *
- * - `play_pass`: purchased Play Pass value, added only from a successful membership payment. Never expires.
- * - `wallet`: Yalla Wallet credit (returned booking value, refunds taken as credit, Play Pass value returned
+ * - `play_pass`: purchased Circle balance, added only from a successful membership payment. Never expires.
+ * - `wallet`: Yalla Wallet credit (returned booking value, refunds taken as credit, Circle balance returned
  *   from a cancelled booking, corrections, compensation, and genuinely complimentary promotions).
  *
  * `source` says where the value came from and `paidOrigin` whether it represents paid (or unresolved) value.
@@ -1486,7 +1497,7 @@ export const walletAllocations = pgTable(
     kind: text("kind").notNull(),
     /**
      * play_pass: membership_payment | paid_correction
-     * wallet: booking_return (paid booking value returned) | play_pass_return (Play Pass-funded booking returned)
+     * wallet: booking_return (paid booking value returned) | play_pass_return (Circle-funded booking returned)
      *   | refund_credit (a refund taken as credit) | paid_correction | compensation | promotional | legacy_unknown
      */
     source: text("source").notNull(),
@@ -1599,7 +1610,7 @@ export const walletReservations = pgTable(
       .notNull()
       .references(() => invoices.id),
     amountCents: integer("amount_cents").notNull(),
-    /** The part of `amountCents` held from the Yalla Wallet (the rest is Play Pass balance). */
+    /** The part of `amountCents` held from the Yalla Wallet (the rest is Circle balance). */
     creditCents: integer("credit_cents").notNull().default(0),
     status: text("status").notNull(), // held | captured | released
     expiresAt: ts("expires_at").notNull(),
@@ -1608,6 +1619,19 @@ export const walletReservations = pgTable(
   },
   (t) => [uniqueIndex("wallet_reservations_one_held_idx").on(t.bookingId).where(sql`status = 'held'`)],
 );
+
+/** Yalla Circle weekly releases: one row per week opened, with when Circle families were told. */
+export const circleReleases = pgTable("circle_releases", {
+  id: id(),
+  /** The Monday of the week that opened. */
+  weekStart: date("week_start").notNull().unique(),
+  /** When Circle families could start booking it, and when everyone could. */
+  memberOpensAt: ts("member_opens_at").notNull(),
+  publicOpensAt: ts("public_opens_at").notNull(),
+  emailedAt: ts("emailed_at"),
+  recipients: integer("recipients").notNull().default(0),
+  createdAt: createdAt(),
+});
 
 /** Provider invoices for memberships (renewal receipts, failures and billing history). */
 export const playPassCharges = pgTable(

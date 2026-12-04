@@ -12,8 +12,8 @@
 import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
-import { autoApplyWallet, issueCredit, restoreWalletPayment } from "@/lib/playpass/wallet";
-import { recordWalletCredit } from "@/lib/playpass/credit-notice";
+import { autoApplyWallet, issueCredit, restoreWalletPayment } from "@/lib/circle/wallet";
+import { recordWalletCredit } from "@/lib/circle/credit-notice";
 import { bookingItems, bookings, credits, discounts, guardians, invoiceLines, invoices, payments, refunds, scheduledCharges, sessions } from "@/lib/db/schema";
 import { fmtDateTime } from "@/lib/time";
 import { notifyFamily } from "@/lib/notify";
@@ -33,11 +33,11 @@ export type InvoiceTotals = {
   adjustments: number;
   total: number;
   paid: number;
-  /** Stored value applied: legacy account credit, Yalla Wallet and Play Pass (each also shown on its own). */
+  /** Stored value applied: legacy account credit, Yalla Wallet and Circle (each also shown on its own). */
   creditApplied: number;
   /** "Paid from Yalla Wallet" (method wallet). Legacy mixed payments are split by the ledger: see balanceSources. */
   walletApplied: number;
-  /** "Paid from Play Pass" (method play_pass). */
+  /** "Paid from Circle balance" (method play_pass). */
   playPassApplied: number;
   refunded: number;
   balance: number;
@@ -149,6 +149,11 @@ export async function createInvoice(
   await refreshInvoiceStatus(db, inv.id);
   // The family's Yalla Wallet pays first; only what's left is ever charged by card.
   if (input.applyWallet !== false) await autoApplyWallet(db, actor, inv.id);
+  // A Circle member's booking: what the balance didn't cover costs a little less.
+  if (input.applyWallet !== false && input.bookingId) {
+    const { applyCircleSavings } = await import("@/lib/circle/savings");
+    if (await applyCircleSavings(db, actor, inv.id)) await refreshInvoiceStatus(db, inv.id);
+  }
   return inv;
 }
 
@@ -299,8 +304,8 @@ export async function refundPayment(
   }
 
   if (p.method === "wallet" || p.method === "play_pass") {
-    // Balance payments always come back as Yalla Wallet credit: Wallet value to the grant it came from, Play Pass
-    // value as new paid Wallet credit (never as spendable Play Pass value). Traced grant by grant.
+    // Balance payments always come back as Yalla Wallet credit: Wallet value to the grant it came from, Circle
+    // value as new paid Wallet credit (never as spendable Circle balance). Traced grant by grant.
     await restoreWalletPayment(db, { paymentId: p.id, amountCents: input.amountCents, key: `restore:${input.idempotencyKey}`, note: `Returned: ${input.reason}`, createdBy: actor.name, bookingItemIds: input.bookingItemIds });
     [refund] = await db.update(refunds).set({ status: "succeeded", completedAt: new Date(), providerRef: "yalla_wallet" }).where(eq(refunds.id, refund.id)).returning();
     await walletNotice(`restore:${input.idempotencyKey}`, p.familyId, p.invoiceId);
@@ -430,6 +435,10 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
   if (!inv || inv.status !== "open") throw new OpsError("invalid", "Payment links can only be sent for unpaid invoices.");
   // Their Yalla Wallet pays first; the link is only for what's left.
   const fromWallet = await autoApplyWallet(db, actor, invoiceId);
+  if (inv.bookingId) {
+    const { applyCircleSavings } = await import("@/lib/circle/savings");
+    await applyCircleSavings(db, actor, invoiceId, { bookingId: inv.bookingId });
+  }
   const t = (await invoiceTotals(db, [invoiceId])).get(invoiceId)!;
   if (t.balance <= 0) {
     if (fromWallet) return { url: "", provider: "wallet" as const, walletCents: fromWallet, paidInFull: true };

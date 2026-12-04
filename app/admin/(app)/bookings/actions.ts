@@ -35,7 +35,11 @@ export const createBookingAction = adminAction("bookings.manage", async ({ db, a
   const mode = str("mode") || "invoice";
   if (!familyId) throw new OpsError("invalid", "Choose a family.");
   if (!sessionIds.length) throw new OpsError("invalid", "Choose at least one session.");
-  const items: ItemRequest[] = sessionIds.flatMap((sessionId): ItemRequest[] => (childIds.length ? childIds.map((childId) => ({ sessionId, childId })) : [{ sessionId, childId: null }]));
+  // Sessions booked as a half day (Yalla Flex) carry the program's half-day extra; createHold validates and prices it.
+  const halfKey = str("halfDayKey");
+  const halfIds = new Set(halfKey ? all("halfSessionIds").filter(Boolean) : []);
+  const addons = (sessionId: string) => (halfIds.has(sessionId) ? [halfKey] : undefined);
+  const items: ItemRequest[] = sessionIds.flatMap((sessionId): ItemRequest[] => (childIds.length ? childIds.map((childId) => ({ sessionId, childId, addons: addons(sessionId) })) : [{ sessionId, childId: null }]));
   const wantsOverride = bool("override");
   if (wantsOverride && !can(staff, "capacity.override")) throw new OpsError("forbidden", "You don’t have permission to override capacity.");
   const hold = await createHold(db, actor, {
@@ -139,7 +143,7 @@ export const extendCareAction = adminAction(["bookings.manage", "billing.manage"
 
 /** Pay what's owed on an invoice from the family's Yalla Wallet. */
 export const payFromWalletAction = adminAction("billing.manage", async ({ db, actor, str }) => {
-  const { payInvoiceFromWallet } = await import("@/lib/playpass/wallet");
+  const { payInvoiceFromWallet } = await import("@/lib/circle/wallet");
   const paid = await payInvoiceFromWallet(db, actor, { invoiceId: str("invoiceId"), idempotencyKey: str("idempotencyKey") || crypto.randomUUID() });
   if (!paid) throw new OpsError("invalid", "There’s nothing in their Yalla Wallet to use on this invoice.");
   return `$${(paid / 100).toFixed(2)} paid from their Yalla Wallet. No card was charged.`;

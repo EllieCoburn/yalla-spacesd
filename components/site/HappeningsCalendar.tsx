@@ -21,7 +21,7 @@ type Happening = {
   ids: string[];
   /** Short name for a calendar square. */
   label: string;
-  /** Play Pass funds can be spent on it. */
+  /** Circle balance can be spent on it. */
   pass: boolean;
 };
 
@@ -86,7 +86,7 @@ function happeningsFrom(sessions: PublicSession[]): Happening[] {
       status,
       ids: list.map((x) => x.id),
       label: type === "more" ? s.title : TYPE[type].short,
-      pass: list.some((x) => x.playPassEligible),
+      pass: list.some((x) => x.circleEligible),
     });
   }
   return out.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -230,7 +230,6 @@ export function HappeningsCalendar() {
             <dt className="w-12 shrink-0 text-ink-soft">Price</dt>
             <dd>
               {h.price}
-              {h.pass ? <span className="block text-[0.78rem] text-blue">Play Pass accepted</span> : null}
             </dd>
           </div>
         </dl>

@@ -103,7 +103,7 @@ describe("Applying a code to a whole booking afterwards", () => {
 
 describe("Paying for extended care from the Yalla Wallet", () => {
   it("is paid from their wallet first automatically; no card, and no payment link since nothing is left", async () => {
-    const { issueCredit, walletSummary, autoApplyWallet } = await import("@/lib/playpass/wallet");
+    const { issueCredit, walletSummary, autoApplyWallet } = await import("@/lib/circle/wallet");
     const { booking, invoice, f } = await paidBooking("camp", { coupon: "FRIENDSOFYALLA" });
     await issueCredit(db(), { familyId: f.family.id, amountCents: 11200, sourceRef: "courtesy:test", note: "Thanks", createdBy: "test" });
     const late = (await extensionOptions(db(), booking.id)).find((o) => o.key === "late")!;
@@ -123,7 +123,7 @@ describe("Paying for extended care from the Yalla Wallet", () => {
   });
 
   it("if the wallet doesn't cover it all, the rest stays owed", async () => {
-    const { issueCredit } = await import("@/lib/playpass/wallet");
+    const { issueCredit } = await import("@/lib/circle/wallet");
     const { booking, f } = await paidBooking("camp");
     await issueCredit(db(), { familyId: f.family.id, amountCents: 1000, sourceRef: "courtesy:small", note: "x", createdBy: "test" });
     const late = (await extensionOptions(db(), booking.id)).find((o) => o.key === "late")!;

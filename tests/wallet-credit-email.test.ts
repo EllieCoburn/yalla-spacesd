@@ -6,7 +6,7 @@ import { createHold, startCheckout } from "@/lib/ops/bookings";
 import { familyCancelItem } from "@/lib/ops/public-booking";
 import { giveWalletCredit, sendWalletCreditEmails, MAX_ATTEMPTS } from "@/lib/ops/wallet-credit-email";
 import { emailHtml, plainText } from "@/lib/notify/html";
-import { adjustWallet, issueCredit, walletSummary } from "@/lib/playpass/wallet";
+import { adjustWallet, issueCredit, walletSummary } from "@/lib/circle/wallet";
 import { processEvent } from "@/lib/payments/webhooks";
 import { resolveOffer, staffCancelBooking } from "@/lib/ops/yalla-cancellations";
 import { db, family, owner, program, reset, session } from "./helpers";
@@ -169,7 +169,7 @@ describe("Credits issued automatically", () => {
 describe("Credits added before the email existed", () => {
   it("are listed as not emailed, staff can send the email once, then they're not listed", async () => {
     const { creditsWithoutEmail, emailForCredit } = await import("@/lib/ops/wallet-credit-email");
-    const { walletActivity } = await import("@/lib/playpass/wallet");
+    const { walletActivity } = await import("@/lib/circle/wallet");
     const f = await family("Kim");
     // A credit with no email recorded (as before this feature).
     await issueCredit(db(), { familyId: f.family.id, amountCents: 11200, sourceRef: "courtesy:old", note: REASON, createdBy: "Owner" });

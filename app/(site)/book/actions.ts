@@ -21,7 +21,7 @@ export type BookingPayload = {
   lines: { sessionId: string; childKeys: string[]; addons?: Record<string, string[]> }[];
   signatures: { templateId: string; childKey: string | null; signatureText?: string; consent: boolean; answers?: Record<string, string> }[];
   couponCode?: string | null;
-  /** Apply the Yalla Wallet / Play Pass balance (eligible items only; checked on the server). */
+  /** Apply the Yalla Wallet / Circle balance (eligible items only; checked on the server). */
   balances?: { wallet?: boolean; playPass?: boolean };
 };
 

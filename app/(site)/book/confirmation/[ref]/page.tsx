@@ -136,6 +136,16 @@ export default async function Confirmation({ params, searchParams }: { params: P
               </li>
             ))}
           </ul>
+          {v.discounts.length ? (
+            <ul className="space-y-1 border-t border-line pt-3 text-[0.9rem]">
+              {v.discounts.map((d) => (
+                <li key={d.label} className={`flex justify-between gap-4 ${d.label.startsWith("Circle member savings") ? "text-blue" : "text-ink-soft"}`}>
+                  <span>{d.label}</span>
+                  <span className="whitespace-nowrap">−{usd(-d.cents)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {v.totalCents ? (
             <div className="mt-4 flex justify-between border-t border-line pt-4 text-[0.92rem]">
               <span className="text-ink-soft">{v.balanceCents > 0 ? "Balance due" : "Paid"}</span>
@@ -144,7 +154,7 @@ export default async function Confirmation({ params, searchParams }: { params: P
           ) : null}
           {v.walletCents || v.passCents ? (
             <p className="mt-2 text-right text-[0.85rem] text-blue">
-              {[v.walletCents ? `${usd(v.walletCents)} paid from your Yalla Wallet` : "", v.passCents ? `${usd(v.passCents)} paid from your Play Pass` : "", v.cardCents ? `${usd(v.cardCents)} by card` : ""].filter(Boolean).join(" · ")}
+              {[v.walletCents ? `${usd(v.walletCents)} paid from your Yalla Wallet` : "", v.passCents ? `${usd(v.passCents)} paid from your Circle balance` : "", v.cardCents ? `${usd(v.cardCents)} by card` : ""].filter(Boolean).join(" · ")}
             </p>
           ) : null}
         </div>

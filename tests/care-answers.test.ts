@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import * as s from "@/lib/db/schema";
 import { careNeededForBooking, saveBookingCare, submitPublicBooking, type PublicBookingInput } from "@/lib/ops/public-booking";
 import { createHold } from "@/lib/ops/bookings";
-import { startGuestSignup } from "@/lib/playpass/membership";
+import { startGuestSignup } from "@/lib/circle/membership";
 import { careSentence } from "@/lib/ops/team-notices";
 import { db, family, owner, program, reset, session } from "./helpers";
 

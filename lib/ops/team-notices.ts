@@ -3,7 +3,7 @@
  *
  * Each staff account has its own list of notice topics (Settings → Staff & roles), set by an owner.
  * The addresses in Settings → Notifications are shared inboxes: the general one gets every topic
- * except Club Yalla and Play Passes, which go to the membership one. An address there that belongs
+ * except Club Yalla and Yalla Circle, which go to the membership one. An address there that belongs
  * to a staff account follows that person's own choices instead, so turning a topic off for someone
  * always works.
  *
@@ -27,9 +27,9 @@ export const NOTICE_TOPICS = [
   { key: "camp", label: "Camp Yalla", help: "Camp bookings, cancellations and waitlist sign-ups" },
   { key: "after_hours", label: "After Hours Evenings", help: "After Hours bookings, cancellations and waitlist sign-ups" },
   { key: "happenings", label: "Happenings & weekend play", help: "Yalla Happenings, Immersive Play, Weekend Play and Yalla Outside" },
-  { key: "celebrations", label: "Celebrations & event enquiries", help: "Private event bookings and event enquiries from the website" },
+  { key: "celebrations", label: "Celebrations & event inquiries", help: "Private event bookings and event inquiries from the website" },
   { key: "club", label: "Club Yalla", help: "Club Yalla applications from the website" },
-  { key: "playpass", label: "Play Passes", help: "New members, plan changes, cancellations, pauses and failed payments" },
+  { key: "playpass", label: "Yalla Circle", help: "New members, plan changes, cancellations, pauses and failed payments" },
   { key: "spaces", label: "Workspaces", help: "Workspace reservations and cancellations" },
   { key: "enquiries", label: "Tours & handbook questions", help: "Tour requests and questions families send from the handbook" },
   { key: "families", label: "New Family Portal accounts", help: "When a family joins the Family Portal" },

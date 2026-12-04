@@ -33,7 +33,7 @@ import {
 } from "@/lib/db/schema";
 import { notifyFamily } from "@/lib/notify";
 import { activeProvider, providerFor } from "@/lib/payments/provider";
-import { ageInMonths, fmtDate, fmtTime } from "@/lib/time";
+import { ageInMonths, fmtDate, fmtTime, todayLA } from "@/lib/time";
 import { createInvoice, invoiceTotals, usd, type LineInput } from "./billing";
 import { availabilityFor, lockSessions, occupancyFor, publicState } from "./capacity";
 import { blockingPaperwork } from "./forms";
@@ -45,7 +45,7 @@ import { FAMILY_RATE, familyRateKey, familyRateTotal } from "@/lib/booking/famil
 import { addonsFor, childDay, validAddons } from "@/lib/booking/addons";
 import { FLEX_SLUG, flexGroupFor } from "@/lib/booking/flex";
 import { earlyBirdByDate } from "./flex";
-import { captureForBooking, eligibleSessionIds, heldSplit, releaseExpiredReservations, releaseForBooking, reserveForBooking, walletSummary, type BalanceChoice } from "@/lib/playpass/wallet";
+import { captureForBooking, circleSessionIds, heldSplit, releaseExpiredReservations, releaseForBooking, reserveForBooking, walletSummary, type BalanceChoice } from "@/lib/circle/wallet";
 import { bookingStatusPath } from "@/lib/links";
 import { site } from "@/content/site";
 
@@ -288,6 +288,18 @@ export async function createHold(db: DB, actor: Actor, input: HoldInput) {
 
   const holdMinutes = input.holdMinutes ?? (await getPolicy(db, "booking.holdMinutes"));
 
+  // Yalla Circle priority booking: weekly releases open to Circle families first, and Circle spots are kept for
+  // them until the unused-spot release. Families booking online only; staff and waitlist offers aren't limited.
+  const { activeCircleMember } = await import("@/lib/circle/savings");
+  const { releaseConfig, releaseGate, remainingFor, circleProtected } = await import("@/lib/circle/priority");
+  const member = await activeCircleMember(db, input.familyId, todayLA(now));
+  const circleCfg = await releaseConfig(db);
+  if (input.source === "public")
+    for (const sess of prep.sessionsById.values()) {
+      const gate = releaseGate(sess, prep.programsById.get(sess.programId)!, { member }, circleCfg, now);
+      if (gate) throw new OpsError("not_open", `${prep.programsById.get(sess.programId)!.name} on ${fmtDate(sess.localDate)}: ${gate.reason}.`);
+    }
+
   return db.transaction(async (tx) => {
     await lockSessions(tx, [...prep.sessionsById.keys()]);
     const cf = await conflicts(tx, input.items, prep.sessionsById, undefined, now);
@@ -301,7 +313,14 @@ export async function createHold(db: DB, actor: Actor, input: HoldInput) {
     for (const [sid, needed] of prep.spotsBySession) {
       const a = avail.get(sid)!;
       if (chain && chain.sessionId === sid && needed <= chain.spots) continue;
-      if (needed > a.remaining) shortfalls.push({ sessionId: sid, needed, remaining: a.remaining });
+      const sess = prep.sessionsById.get(sid)!;
+      const left = input.source === "public" ? remainingFor(sess, a, { member }, circleCfg, now) : a.remaining;
+      if (needed > left) {
+        // What's left is set aside for Circle families: say so, rather than "fully booked".
+        if (input.source === "public" && !input.override && needed <= a.remaining && circleProtected(sess, a, circleCfg, now) > 0)
+          throw new OpsError("circle_spots", `The remaining spots for ${prep.programsById.get(sess.programId)!.name} on ${fmtDate(sess.localDate)} are set aside for Yalla Circle families for now. Any that aren’t booked open to everyone ${circleCfg.unusedReleaseHours} hours before it starts, or join the waitlist.`);
+        shortfalls.push({ sessionId: sid, needed, remaining: left });
+      }
     }
     const overrides: { sessionId: string; extra: number }[] = [];
     if (shortfalls.length) {
@@ -335,6 +354,7 @@ export async function createHold(db: DB, actor: Actor, input: HoldInput) {
         familyId: input.familyId,
         status: [...prep.programsById.values()].some((p) => p.bookingMode === "request") && input.source === "public" ? "requested" : "held",
         source: input.source,
+        circleMember: member,
         holdExpiresAt: input.holdUntil ?? new Date(now.getTime() + holdMinutes * 60_000),
         createdByStaffId: actor.type === "staff" ? actor.id : null,
         waitlistChainId: input.waitlistChainId ?? null,
@@ -396,9 +416,9 @@ export async function bookingLines(db: Executor, bookingId: string) {
 async function siblingDiscountLines(db: Executor, rows: Awaited<ReturnType<typeof bookingLines>>, familyId: string): Promise<LineInput[]> {
   const percent = await getPolicy(db, "billing.siblingDiscountPercent");
   if (!percent) return [];
-  // Play Pass members pay the published per-child price from their wallet unless Yalla chooses to stack the discount.
+  // Circle members pay the published per-child price from their wallet unless Yalla chooses to stack the discount.
   if (rows.length && !(await getPolicy(db, "playpass.siblingDiscountWithWallet")) && (await walletSummary(db, familyId)).passCents > 0) {
-    const eligible = await eligibleSessionIds(
+    const eligible = await circleSessionIds(
       db,
       rows.map((r) => r.session.id),
     );
@@ -506,7 +526,7 @@ export async function checkoutLabel(db: Executor, bookingId: string, opts: { wal
     lines.join(" · "),
     children.length && sessionsBooked.length > 1 ? `For ${children.join(" and ")}` : null,
     opts.walletCents ? `$${(opts.walletCents / 100).toFixed(2)} paid from your Yalla Wallet` : null,
-    opts.passCents ? `$${(opts.passCents / 100).toFixed(2)} paid from your Play Pass` : null,
+    opts.passCents ? `$${(opts.passCents / 100).toFixed(2)} paid from your Circle balance` : null,
     `Reference ${b.reference}`,
   ]
     .filter(Boolean)
@@ -579,13 +599,18 @@ export async function startCheckout(db: DB, actor: Actor, bookingId: string, url
   let [inv] = await db.select().from(invoices).where(and(eq(invoices.bookingId, b.id), ne(invoices.status, "void")));
   // At checkout the wallet is set aside (below) and only spent once the booking is paid, so not applied here.
   if (!inv) inv = await invoiceForBooking(db, actor, b.id, { applyWallet: false });
+  // A retried checkout works the Circle member saving out afresh (only while nothing has been paid).
+  const { applyCircleSavings, resetCircleSavings } = await import("@/lib/circle/savings");
+  await resetCircleSavings(db, inv.id);
   const t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
   // Chosen balances are held first, for eligible items only (Camp Yalla and Yalla Happenings); the card pays the rest.
   const fromWallet = t.balance > 0 ? await reserveForBooking(db, b.id, inv.id, t.balance, choice) : 0;
-  const due = t.balance - fromWallet;
+  // Circle members save on whatever their balance doesn't cover (never on the part it does).
+  const memberSaving = t.balance - fromWallet > 0 ? await applyCircleSavings(db, actor, inv.id, { bookingId: b.id }) : 0;
+  const due = (memberSaving ? (await invoiceTotals(db, [inv.id])).get(inv.id)!.balance : t.balance) - fromWallet;
   if (due <= 0) {
     const split = await heldSplit(db, b.id);
-    const reason = !fromWallet ? "No payment due" : [split.wallet ? "Paid from Yalla Wallet" : "", split.playPass ? "Paid from Play Pass" : ""].filter(Boolean).join(" and ");
+    const reason = !fromWallet ? "No payment due" : [split.wallet ? "Paid from Yalla Wallet" : "", split.playPass ? "Paid from Circle balance" : ""].filter(Boolean).join(" and ");
     await confirmBooking(db, actor, b.id, { reason });
     return { url: `${urls.base}${bookingStatusPath(b.reference)}`, free: true };
   }
@@ -637,13 +662,13 @@ async function paymentSummary(db: Executor, bookingId: string) {
   const invs = await db.select().from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
   if (!invs.length) return "";
   const t = [...(await invoiceTotals(db, invs.map((i) => i.id))).values()];
-  const { balanceSources } = await import("@/lib/playpass/wallet");
+  const { balanceSources } = await import("@/lib/circle/wallet");
   const src = [...(await balanceSources(db, invs.map((i) => i.id))).byInvoice.values()];
   const wallet = src.reduce((s, x) => s + x.wallet, 0);
   const pass = src.reduce((s, x) => s + x.playPass, 0);
   if (!wallet && !pass) return "";
   const card = t.reduce((s, x) => s + x.paid, 0);
-  return `\n\nTotal: ${usd(t.reduce((s, x) => s + x.total, 0))}${wallet ? `\nPaid from your Yalla Wallet: ${usd(wallet)}` : ""}${pass ? `\nPaid from your Play Pass: ${usd(pass)}` : ""}${card ? `\nPaid by card: ${usd(card)}` : ""}`;
+  return `\n\nTotal: ${usd(t.reduce((s, x) => s + x.total, 0))}${wallet ? `\nPaid from your Yalla Wallet: ${usd(wallet)}` : ""}${pass ? `\nPaid from your Circle balance: ${usd(pass)}` : ""}${card ? `\nPaid by card: ${usd(card)}` : ""}`;
 }
 
 type LineRow = Awaited<ReturnType<typeof bookingLines>>[number];
@@ -688,7 +713,7 @@ async function paymentCard(db: Executor, bookingId: string) {
   const sum = (k: "total" | "paid" | "walletApplied" | "creditApplied" | "balance") => t.reduce((s, x) => s + x[k], 0);
   if (!sum("total")) return "";
   const lines = [`Total: ${usd(sum("total"))}`];
-  if (sum("walletApplied")) lines.push(`From your Play Pass: ${usd(sum("walletApplied"))}`);
+  if (sum("walletApplied")) lines.push(`From your Circle membership: ${usd(sum("walletApplied"))}`);
   if (sum("creditApplied") - sum("walletApplied") > 0) lines.push(`From your Yalla Wallet credit: ${usd(sum("creditApplied") - sum("walletApplied"))}`);
   if (sum("paid")) lines.push(`Paid by card: ${usd(sum("paid"))}`);
   if (sum("balance") > 0) lines.push(`Still due: ${usd(sum("balance"))}`);
@@ -847,7 +872,7 @@ export async function confirmBooking(db: DB, actor: Actor, bookingId: string, op
         return { status: "needs_attention" as const, changed: true };
       }
     }
-    // Spend any Play Pass funds set aside for this booking (the rest was paid by card, or nothing was due).
+    // Spend any Circle balance set aside for this booking (the rest was paid by card, or nothing was due).
     await captureForBooking(tx, actor, b.id);
     await tx.update(bookingItems).set({ status: "confirmed" }).where(and(eq(bookingItems.bookingId, b.id), eq(bookingItems.status, "held")));
     await tx.update(bookings).set({ status: "confirmed", holdExpiresAt: null, updatedAt: now }).where(eq(bookings.id, b.id));
@@ -865,6 +890,16 @@ export async function confirmBooking(db: DB, actor: Actor, bookingId: string, op
     }
     return { status: "confirmed" as const, changed: true, familyId: b.familyId, chainId: b.waitlistChainId };
   });
+  // A Circle member whose balance is now low gets one gentle note a month.
+  if (result.status === "confirmed" && result.changed && "familyId" in result && result.familyId) {
+    try {
+      const { lowBalanceNotice } = await import("@/lib/circle/release");
+      const { trustedBaseUrl } = await import("@/lib/base-url");
+      await lowBalanceNotice(db, result.familyId, { baseUrl: trustedBaseUrl(), now });
+    } catch (e) {
+      console.error("[circle low balance]", (e as Error).message?.slice(0, 160));
+    }
+  }
   if (result.status === "confirmed" && result.changed && "chainId" in result && result.chainId) {
     try {
       const { afterChainBooked } = await import("./waitlist-chain");

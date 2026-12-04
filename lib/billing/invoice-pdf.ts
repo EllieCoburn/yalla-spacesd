@@ -71,9 +71,9 @@ export function wrap(text: string, font: PDFFont, size: number, width: number) {
   return lines.length ? lines : [""];
 }
 
-/** Everything an invoice PDF shows, from a booking invoice or a Play Pass payment alike. */
+/** Everything an invoice PDF shows, from a booking invoice or a Circle payment alike. */
 type InvoiceDoc = {
-  /** id: the invoice id (null for a Play Pass membership receipt, which has no balance payments). */
+  /** id: the invoice id (null for a Circle membership receipt, which has no balance payments). */
   inv: { id?: string | null; number: string; status: string; issuedAt: Date; dueOn: string | null; periodStart: string | null; periodEnd: string | null; familyId: string };
   lines: { kind: string; description: string; quantity: number; unitCents: number; amountCents: number }[];
   pays: { id?: string; succeededAt: Date | null; createdAt: Date; method: string; amountCents: number }[];
@@ -97,13 +97,13 @@ async function invoiceDoc(db: Executor, invoiceId: string): Promise<InvoiceDoc |
   return { inv, lines, pays, refs, t, service, ref };
 }
 
-/** Play Pass membership payments are charged by Stripe each month: each paid one gets an invoice too. */
+/** Circle membership payments are charged by Stripe each month: each paid one gets an invoice too. */
 async function playPassDoc(db: Executor, chargeId: string): Promise<InvoiceDoc | null> {
   const [c] = await db.select().from(playPassCharges).where(eq(playPassCharges.id, chargeId));
   if (!c || !["paid", "refunded", "disputed"].includes(c.status)) return null;
   const [plan] = c.planId ? await db.select().from(playPassPlans).where(eq(playPassPlans.id, c.planId)) : [];
   const what = { initial: "first month", renewal: "monthly renewal", upgrade: "upgrade", resume: "return from pause" }[c.reason] ?? "membership payment";
-  const service = `${plan?.name ?? "Play Pass"} membership · ${what}`;
+  const service = `${plan?.name ?? "Circle"} membership · ${what}`;
   const period = c.periodStart ? ` · from ${fmtDate(c.periodStart, "MMM d, yyyy")}` : "";
   const refunded = c.refundedCents;
   return {
@@ -265,8 +265,8 @@ async function renderInvoice(db: Executor, { inv, lines, pays, refs, t, service,
   if (t.tax) totals.push(["Tax", t.tax]);
   if (t.adjustments) totals.push(["Adjustments", t.adjustments]);
   // Each stored-value payment is labelled by the account the ledger shows it was drawn from, never by
-  // membership status: "Paid from Yalla Wallet" and "Paid from Play Pass" are separate lines.
-  const { balanceSources, PAID_FROM } = await import("@/lib/playpass/wallet");
+  // membership status: "Paid from Yalla Wallet" and "Paid from Circle balance" are separate lines.
+  const { balanceSources, PAID_FROM } = await import("@/lib/circle/wallet");
   const sources = await balanceSources(db, inv.id ? [inv.id] : []);
   const fromBalances = (inv.id ? sources.byInvoice.get(inv.id) : null) ?? { wallet: 0, playPass: 0 };
   const legacyCredit = Math.max(0, t.creditApplied - fromBalances.wallet - fromBalances.playPass);

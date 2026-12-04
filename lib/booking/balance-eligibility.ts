@@ -1,16 +1,13 @@
 /**
- * Which programs Play Pass balance and Yalla Wallet credit can pay for. One rule for both accounts,
- * decided by the program's category (its `kind`), never by searching names. Shared by the server (which
- * enforces it) and the checkout (which explains it).
+ * Which programs a balance can pay for.
  *
- * | Category            | Program kinds                          | Play Pass | Yalla Wallet |
- * | ------------------- | -------------------------------------- | --------- | ------------ |
- * | Camp Yalla          | camp                                   | yes       | yes          |
- * | Yalla Happenings    | happening, weekend, parents_night      | yes       | yes          |
- * |   (incl. Immersive Play, Weekend Play, After Hours evenings)                              |
- * | Yalla Flex          | drop_in                                | no        | no           |
- * | Club Yalla          | membership (billed manually)           | no        | no           |
- * | Anything else       | nature, private_event, coworking, fees without a program | no | no   |
+ * - Yalla Wallet credit: decided by the program's category (its `kind`), never by searching names:
+ *   Camp Yalla (camp) and Yalla Happenings (happening, weekend, parents_night) yes; Yalla Flex, Club Yalla and
+ *   anything else no. Value returned to the Wallet from a Circle-funded booking follows Circle's rule instead.
+ * - Yalla Circle balance (and the member saving): everything a family can book on the website (every program's
+ *   sessions and space reservations). Club Yalla tuition is billed separately and isn't a booking.
+ *
+ * Shared by the server (which enforces it) and the checkout (which explains it).
  */
 export type BalanceCategory = "camp_yalla" | "yalla_happenings" | "yalla_flex" | "club_yalla" | "other";
 
@@ -31,7 +28,10 @@ export function balanceCategory(kind: string | null | undefined): BalanceCategor
   }
 }
 
-/** Play Pass and Yalla Wallet share the same eligibility. */
+/** Yalla Circle balance pays for any booking (Club Yalla tuition is billed separately, never as a booking). */
+export const circleEligible = (kind: string | null | undefined) => !!kind && kind !== "membership";
+
+/** Yalla Wallet credit's eligibility, by program category. */
 export const balanceEligible = (kind: string | null | undefined) => {
   const c = balanceCategory(kind);
   return c === "camp_yalla" || c === "yalla_happenings";
@@ -42,7 +42,7 @@ export const ELIGIBLE_LABEL = "Camp Yalla and Yalla Happenings (including Immers
 /** Why a balance can't be used, in family-facing words. */
 export function ineligibleReason(kind: string | null | undefined) {
   const c = balanceCategory(kind);
-  if (c === "yalla_flex") return "Yalla Flex can’t be paid with Play Pass balance or Yalla Wallet credit.";
-  if (c === "club_yalla") return "Club Yalla is billed separately, so Play Pass balance and Yalla Wallet credit can’t be used.";
-  return `Play Pass balance and Yalla Wallet credit can be used for ${ELIGIBLE_LABEL}.`;
+  if (c === "yalla_flex") return "Yalla Flex isn’t paid with Yalla Wallet credit.";
+  if (c === "club_yalla") return "Club Yalla is billed separately, so Circle balance and Yalla Wallet credit can’t be used.";
+  return `Circle balance and Yalla Wallet credit can be used for ${ELIGIBLE_LABEL}.`;
 }

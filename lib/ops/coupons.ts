@@ -68,7 +68,7 @@ export async function findCoupon(db: Executor, rawCode: string, sessionIds: stri
         ),
       )
       .limit(1);
-    // A code for a family's first Yalla booking of anything: Club Yalla members and Play Pass families aren't new either.
+    // A code for a family's first Yalla booking of anything: Club Yalla members and Circle families aren't new either.
     const known =
       before ??
       (covered

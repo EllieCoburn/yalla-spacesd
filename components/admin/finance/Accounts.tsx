@@ -36,7 +36,7 @@ export function Accounts({ staffName }: { staffName: string }) {
             </h2>
             <span className="flex gap-1.5">
               <SmallButton tone="ghost" disabled={!!whatIf} onClick={() => setEntity({ id: e.id, name: e.name, color: e.color })}>
-                Rename / colour
+                Rename / color
               </SmallButton>
               <SmallButton disabled={!!whatIf} onClick={() => setEditAcct({ entityId: e.id, kind: "checking", reserveCents: 0 })}>
                 + Account
@@ -249,7 +249,7 @@ function EntityEditor({ draft, onClose }: { draft: { id: string; name: string; c
   const [f, setF] = useState(draft);
   return (
     <Modal
-      title="Rename / colour"
+      title="Rename / color"
       onClose={onClose}
       footer={
         <>
@@ -272,7 +272,7 @@ function EntityEditor({ draft, onClose }: { draft: { id: string; name: string; c
         <Field label="Name">
           <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} className={fieldCls} maxLength={80} />
         </Field>
-        <Field label="Colour">
+        <Field label="Color">
           <input type="color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} className="h-10 w-full cursor-pointer rounded-lg border border-ink/15 bg-white p-1" />
         </Field>
       </div>

@@ -44,7 +44,7 @@ export function EventEnquiryForm() {
           {state.error}
         </p>
       ) : null}
-      <SendButton className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue sm:w-auto sm:px-10">Send enquiry</SendButton>
+      <SendButton className="inline-flex h-14 w-full items-center justify-center rounded-full bg-ink text-[0.95rem] tracking-[0.04em] text-chalk transition-colors duration-500 hover:bg-blue sm:w-auto sm:px-10">Send inquiry</SendButton>
     </form>
   );
 }

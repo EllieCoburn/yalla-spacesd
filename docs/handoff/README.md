@@ -38,9 +38,9 @@ Everything in this guide comes from reading the code. File paths are relative to
 | --- | --- | --- |
 | ![Home](screenshots/site-home.jpg) | ![Programs](screenshots/site-programs.jpg) | ![Camp](screenshots/site-camp.jpg) |
 
-| Booking explorer | Play Pass (monthly prepaid plan) | FAQ |
+| Booking explorer | Yalla Circle (household membership) | FAQ |
 | --- | --- | --- |
-| ![Book](screenshots/site-book.jpg) | ![Play Passes](screenshots/site-play-passes.jpg) | ![FAQ](screenshots/site-faq.jpg) |
+| ![Book](screenshots/site-book.jpg) | ![Yalla Circle](screenshots/site-play-passes.jpg) | ![FAQ](screenshots/site-faq.jpg) |
 
 ### Family Portal
 
@@ -110,7 +110,7 @@ lib/
   db/               schema.ts (75 tables), migrations/ (hand-checked SQL), client
   ops/              business logic, one file per domain (bookings, billing, attendance…)
   payments/         provider interface, Stripe + test providers, webhook processing
-  playpass/         wallet ledger, Play Pass memberships, credit notices
+  circle/           Yalla Circle: wallet ledger, memberships, savings, priority booking, credit notices
   billing/          invoice and receipt PDFs
   notify/           email templates, rendering, delivery, test capture
   auth/             staff auth, roles, permissions, crypto helpers
@@ -119,10 +119,10 @@ lib/
   forms/, handbook/ form field engine, handbook search
 scripts/            migrate, seed (synthetic data), create-admin, jobs, reset-mfa
 tests/              Vitest suites + helpers
-docs/               this guide, admin manual, security notes, Play Pass notes
+docs/               this guide, admin manual, security notes, Yalla Circle notes (docs/YALLA_CIRCLE.md)
 ```
 
-**The main architectural rule:** pages and server actions stay thin, and every business rule lives in `lib/ops/*` (plus `lib/playpass`, `lib/payments`). Each ops function takes `(db, actor, input)`. It runs in a transaction, locks what it changes, writes an audit entry and throws `OpsError` with a family-friendly message. That is why the same rules apply whether an action comes from the public site, the portal, staff or a scheduled job, and why the tests can exercise the real logic directly.
+**The main architectural rule:** pages and server actions stay thin, and every business rule lives in `lib/ops/*` (plus `lib/circle`, `lib/payments`). Each ops function takes `(db, actor, input)`. It runs in a transaction, locks what it changes, writes an audit entry and throws `OpsError` with a family-friendly message. That is why the same rules apply whether an action comes from the public site, the portal, staff or a scheduled job, and why the tests can exercise the real logic directly.
 
 ---
 
@@ -139,7 +139,7 @@ docs/               this guide, admin manual, security notes, Play Pass notes
 | **Booking** | One family's order. It has **booking items**, one per child per session. | `lib/ops/bookings.ts` |
 | **Hold** | A booking reserves its spaces for a short time (default 35 minutes) while the family pays. | `createHold` |
 | **Invoice** | Built from lines. Totals and balances are always **calculated from the lines and payments**, never stored. | `lib/ops/billing.ts` |
-| **Wallet** | A prepaid balance in an append-only ledger with two pools: Play Pass funds and credits. | `lib/playpass/wallet.ts` |
+| **Wallet** | A prepaid balance in an append-only ledger with two pools: Circle balance and credits. | `lib/circle/wallet.ts` |
 | **Policy settings** | Business rules (hold minutes, cancellation cutoff, sibling %, late-fee rates) are stored settings with safe defaults, editable in Admin → Settings. | `lib/ops/settings.ts` |
 | **Actor** | Who is acting: staff, family, system or webhook. Passed to every ops function and recorded in the audit log. | `lib/audit.ts` |
 
@@ -241,7 +241,7 @@ docs/               this guide, admin manual, security notes, Play Pass notes
 | **Bookings** | Create bookings for families; cancel, move (with a preview), add a child, record an absence, extend care, apply a code, pay from the wallet, send a payment link. |
 | **Families / Children** | Families, guardians, children, emergency contacts, authorised pickups, notes and invites. Care and medical fields need extra permissions. |
 | **Billing** | Invoices, payments, refunds, credits, discount codes, scheduled charges and late pickups. Corrections are added as adjustment lines; existing lines are never edited. |
-| **Play Passes** | Monthly prepaid plans: plan versions, wallet adjustments, courtesy credits (with a reason emailed to the family). |
+| **Yalla Circle** | Household memberships: membership versions, eligible services, priority booking (weekly release, Circle spots), reports, wallet adjustments, courtesy credits. |
 | **Memberships** | Recurring enrollments, with plan changes and exceptions (absence, closure, pause, make-up). |
 | **Programs / Schedule / Sessions** | Program rules, prices per age group, required forms. Session series, blackouts, single-session edits with a preview of who is affected. |
 | **Waitlist** | Offer spaces (held bookings that expire), expire offers, remove entries. One drop-in program has an automatic chain that offers the next family every 15 minutes. |
@@ -280,14 +280,14 @@ docs/               this guide, admin manual, security notes, Play Pass notes
   4. A daily check asks Stripe about pending checkouts, in case a webhook was missed.
 - **Refunds** are idempotent and capped at what remains refundable. Each refund goes back the way the money came: wallet payments to the wallet, card payments to the card, offline payments recorded as returned by staff.
 
-### 6.3 Play Pass and Yalla Wallet (`lib/playpass/wallet.ts`)
+### 6.3 Yalla Circle and Yalla Wallet (`lib/circle/wallet.ts`)
 
 Two **separate financial accounts** share one append-only ledger, and are never mixed:
 
-- **Play Pass** (`account = "play_pass"`): purchased value. It's added only when a membership payment succeeds, once per paid provider invoice. It's spent oldest grant first, never expires, and stays usable after the membership ends.
+- **Circle** (`account = "play_pass"`): purchased value. It's added only when a membership payment succeeds, once per paid provider invoice. It's spent oldest grant first, never expires, and stays usable after the membership ends.
 - **Yalla Wallet** (`account = "wallet"`): every family has one, member or not. Each grant records its `source`:
   - returned booking value;
-  - Play Pass value returned from a cancellation;
+  - Circle balance returned from a cancellation;
   - a refund taken as credit;
   - a correction;
   - compensation;
@@ -296,11 +296,11 @@ Two **separate financial accounts** share one append-only ledger, and are never 
 
   Only a classified **promotional** grant, with an approval basis and a shown disclosure, can expire: after 24 months without a Wallet redemption. Paid and unknown-origin value never expires.
 - **Eligibility:** both accounts pay only for Camp Yalla and Yalla Happenings (`lib/booking/balance-eligibility.ts`, decided by program kind), per item, on the server.
-- **Payments:** a balance payment is recorded per account (`method = "wallet"` or `"play_pass"`), with debits per grant and booking item. Invoices print "Paid from Yalla Wallet" or "Paid from Play Pass" from those postings.
-- **Spending order:** Wallet first (promotional credit with the soonest deadline, then the oldest), then Play Pass (FIFO). At checkout the family chooses to apply each balance; it is held, captured on confirmation, and released (with no credit) if the checkout doesn't finish.
-- **Cancellations:** Wallet value returns to its grant. Play Pass value becomes new paid Wallet credit (`play_pass_return`) linked to the original payment and grant. It is never restored as spendable Play Pass value.
+- **Payments:** a balance payment is recorded per account (`method = "wallet"` or `"play_pass"`), with debits per grant and booking item. Invoices print "Paid from Yalla Wallet" or "Paid from Circle" from those postings.
+- **Spending order:** Wallet first (promotional credit with the soonest deadline, then the oldest), then Circle (complimentary credit first, then contribution, FIFO). At checkout the family chooses to apply each balance; it is held, captured on confirmation, and released (with no credit) if the checkout doesn't finish.
+- **Cancellations:** Wallet value returns to its grant. Circle balance becomes new paid Wallet credit (`play_pass_return`) linked to the original payment and grant. It is never restored as spendable Circle balance.
 - **Credit emails** are written in the same transaction as the credit (`wallet_credit_notices`) and retried. Promotional deadlines get 60- and 30-day reminders (`wallet_expiry_reminders`).
-- **Migration 0088** split the old shared pool using ledger evidence and recorded every correction in `ledger_corrections`. See Admin → Play Passes → Reconciliation.
+- **Migration 0088** split the old shared pool using ledger evidence and recorded every correction in `ledger_corrections`. See Admin → Yalla Circle → Reconciliation.
 
 ### 6.4 Discounts
 
@@ -311,13 +311,13 @@ Two **separate financial accounts** share one append-only ledger, and are never 
   - first booking only;
   - limited to certain programs.
 
-  A first-booking code that covers every program also refuses families who already have a membership or a Play Pass.
+  A first-booking code that covers every program also refuses families who already have a membership or a Circle membership.
 - **Sibling discount:** a policy percentage (default 10%) for each additional child at the same program on the same day. The highest-priced child pays full price. It **stacks** with codes.
 - **Family rate:** one evening program charges a flat family rate instead (`lib/booking/family-rate.ts`).
 
-### 6.5 Memberships and Play Pass
+### 6.5 Memberships and Yalla Circle
 
-- **Play Pass** (`lib/playpass/membership.ts`):
+- **Circle** (`lib/circle/membership.ts`):
   - Monthly plans renew on the 1st, and the first month is prorated.
   - Funds are added only when a verified "invoice paid" event arrives, once per provider invoice.
   - Cancelling or downgrading needs 30 days' notice; pauses last up to 60 days.
@@ -338,7 +338,7 @@ There are two daily jobs, the limit on the hosting plan. Both need `Authorizatio
 3. Expire holds.
 4. Advance waitlists and expire offers.
 5. Retry wallet-credit emails.
-6. Apply membership changes, expire old credits, apply Play Pass schedules, prepare upcoming drop-in days.
+6. Apply membership changes, expire old credits, apply Circle membership schedules, prepare upcoming drop-in days.
 7. Prune old security records and carts.
 8. Offer freed spaces to waitlisted families.
 
@@ -382,7 +382,7 @@ The schema is `lib/db/schema.ts` (75 tables). Conventions: text UUID keys, `time
 | Attendance | `kiosk_sessions`, `attendance_records`, `late_fees`, `session_staff`, `day_feed_entries`, `day_feed_photos` |
 | Forms | `form_templates`, `form_versions`, `form_requirements`, `form_submissions`, `documents` |
 | Billing | `discounts`, `invoices`, `invoice_lines`, `payments`, `refunds`, `credits`, `scheduled_charges`, `cancellation_offers`, `webhook_events` |
-| Wallet and Play Pass | `play_pass_plans`, `play_pass_subscriptions`, `play_pass_charges`, `wallet_allocations`, `wallet_entries`, `wallet_reservations`, `wallet_credit_notices` |
+| Wallet and Yalla Circle (tables keep their play_pass names) | `play_pass_plans`, `play_pass_subscriptions`, `play_pass_charges`, `wallet_allocations`, `wallet_entries`, `wallet_reservations`, `wallet_credit_notices` |
 | Email | `message_templates`, `messages` |
 | Coworking | `workspaces`, `workspace_rates`, `workspace_blocks`, `space_reservation_groups`, `space_reservations`, `space_entitlements` |
 | Other | `enquiries`, `ops_requests` |
@@ -427,7 +427,7 @@ Never commit values.
   - the day-feed access window;
   - roster PDFs, payment checks;
   - security rules;
-  - Play Pass renewals.
+  - Circle renewals.
 - **Type-checking:** `npm run lint` runs `tsc --noEmit`.
 
 ---
@@ -448,7 +448,7 @@ The engine is general: families or clients, people they book for, programs, sess
 - Program kinds and booking modes (`lib/ops/programs.ts`). Rename `children` and `guardians` if your customers aren't families.
 - Policy settings: hold minutes, cancellation cutoff, credit bonus, sibling %, late-fee grace and rate, tax %.
 - Age bands, cohorts and capacity pools, if you don't group people by age.
-- Program-specific modules you may not need: the drop-in waitlist chain, the coworking desks (`lib/spaces`), the Play Pass, the club membership with billing switched off.
+- Program-specific modules you may not need: the drop-in waitlist chain, the coworking desks (`lib/spaces`), Yalla Circle, the club membership with billing switched off.
 
 **A good order to build your own version, using this as a reference:**
 1. Schema + `lib/ops` for families, programs, sessions, bookings and holds, with the locking pattern from `createHold`.
@@ -458,7 +458,7 @@ The engine is general: families or clients, people they book for, programs, sess
 5. Wallet, attendance, forms, email templates and jobs.
 6. Port the tests next to each piece. They are the clearest description of the rules.
 
-**Pointing another AI coding session at this repo:** add this repository to the session and ask it to read `docs/handoff/README.md` first, then `lib/db/schema.ts`, `lib/ops/bookings.ts`, `lib/ops/billing.ts` and `lib/playpass/wallet.ts`. Those five files show most of the patterns.
+**Pointing another AI coding session at this repo:** add this repository to the session and ask it to read `docs/handoff/README.md` first, then `lib/db/schema.ts`, `lib/ops/bookings.ts`, `lib/ops/billing.ts` and `lib/circle/wallet.ts`. Those five files show most of the patterns.
 
 ---
 
@@ -467,7 +467,7 @@ The engine is general: families or clients, people they book for, programs, sess
 These are deliberate. Keep them, or decide consciously to change them.
 
 1. **Late fees are never charged or emailed automatically.** A late pickup is only *flagged*. An admin with `billing.manage` must approve it before any invoice or email exists, and can dismiss it instead (`lib/ops/late-fees.ts`, with a test). Voiding a late-fee invoice also dismisses the fee.
-2. **Balances first, eligible items only.** New invoices for Camp Yalla and Yalla Happenings use the family's balances automatically; only the remainder goes to a card. Play Pass and Yalla Wallet are separate accounts and are labelled separately everywhere.
+2. **Balances first, eligible items only.** New invoices for Camp Yalla and Yalla Happenings use the family's balances automatically; only the remainder goes to a card. Circle and Yalla Wallet are separate accounts and are labelled separately everywhere.
 3. **Some products are never billed in the app.** A flag prevents any charge for them; keep that kind of switch explicit.
 4. **One credit, one email, never lost.** The notice is written in the same transaction as the credit and retried until it is sent.
 5. **Nothing real during development.** The test payment provider and captured emails are the defaults. Live mode needs explicit flags.

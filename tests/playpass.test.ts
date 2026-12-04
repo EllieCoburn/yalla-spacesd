@@ -10,8 +10,8 @@ import { createHold, expireHolds, startCheckout } from "@/lib/ops/bookings";
 import { invoiceTotals } from "@/lib/ops/billing";
 import { familyCancelItem } from "@/lib/ops/public-booking";
 import { processEvent } from "@/lib/payments/webhooks";
-import { changePlan, proration, setRenewal, startSignup } from "@/lib/playpass/membership";
-import { adjustWallet, walletSummary } from "@/lib/playpass/wallet";
+import { changePlan, proration, setRenewal, startSignup } from "@/lib/circle/membership";
+import { adjustWallet, walletSummary } from "@/lib/circle/wallet";
 import { db, family, owner, program, reset, session } from "./helpers";
 
 beforeEach(reset);
@@ -114,7 +114,7 @@ describe("Play Pass membership billing", () => {
     await plans();
     const f = await family("Twice");
     await join(f);
-    await expect(startSignup(db(), guardianCtx(f), { tier: "play", acceptTerms: true, baseUrl: "http://test" })).rejects.toThrow(/already has a Play Pass/);
+    await expect(startSignup(db(), guardianCtx(f), { tier: "play", acceptTerms: true, baseUrl: "http://test" })).rejects.toThrow(/already has a Circle membership/);
   });
 
   it("requires agreement to the billing terms", async () => {
@@ -327,14 +327,14 @@ describe("Play Pass in booking checkout", () => {
     expect(log).toHaveLength(2);
   });
 
-  it("16 · an ineligible program (Yalla Flex) can't use Play Pass funds", async () => {
+  it("16 · Circle balance pays for anything booked online, Yalla Flex included", async () => {
     const p = await program({ kind: "drop_in", priceCents: 16000 });
     const sess = await session(p.id, { capacity: 4 });
     const f = await family("Camp");
     await fund(f.family.id, 27000);
     const r = await book(f.family.id, [{ sessionId: sess.id, childId: f.children[0].id }]);
-    expect(r.card?.amountCents).toBe(16000);
-    expect((await walletSummary(db(), f.family.id)).reservedCents).toBe(0);
+    expect(r.free).toBe(true);
+    expect((await walletSummary(db(), f.family.id)).passCents).toBe(11000);
   });
 
   it("17 · a failed card payment doesn't confirm the booking or spend the wallet", async () => {
@@ -379,7 +379,7 @@ describe("Play Pass in booking checkout", () => {
 
 describe("Play Pass administration", () => {
   it("a new price applies to new members only; existing members renew on their own plan", async () => {
-    const { newPlanVersion } = await import("@/lib/playpass/admin");
+    const { newPlanVersion } = await import("@/lib/circle/admin");
     await plans();
     const f = await family("Existing");
     const sub = await join(f, "gather");
@@ -392,7 +392,7 @@ describe("Play Pass administration", () => {
   });
 
   it("reports membership cash separately from wallet value", async () => {
-    const { financialReport } = await import("@/lib/playpass/admin");
+    const { financialReport } = await import("@/lib/circle/admin");
     await plans();
     const f = await family("Report");
     const sub = await join(f, "gather");

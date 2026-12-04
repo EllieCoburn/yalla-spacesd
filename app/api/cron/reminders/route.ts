@@ -21,11 +21,14 @@ export async function GET(req: Request) {
   const { sendCampWelcomes } = await import("@/lib/ops/camp-welcome");
   const campWelcomes = await sendCampWelcomes(getDb(), { baseUrl, evening: true }).catch(() => ({ sent: 0 }));
   const reminders = await sendEveningReminders(getDb(), { baseUrl });
+  // Yalla Circle: once next week has opened to Circle families (Friday evening by default), tell them, once.
+  const { sendWeeklyRelease } = await import("@/lib/circle/release");
+  const circleRelease = await sendWeeklyRelease(getDb(), { baseUrl }).catch((e) => (console.error("[circle release]", (e as Error).message?.slice(0, 160)), { sent: 0 }));
   // This run is at 6pm Pacific (7pm in summer): new Flex families' first-day thank-you goes out now too.
   const { sendFlexThankYous } = await import("@/lib/ops/flex-thank-you");
   const thankYous = await sendFlexThankYous(getDb(), { baseUrl });
   // Group tours tomorrow (4:30pm on the 1st and 3rd Tuesday): a reminder to everyone signed up.
   const { sendTourReminders } = await import("@/lib/ops/tours");
   const tourReminders = await sendTourReminders(getDb(), { baseUrl }).catch(() => 0);
-  return Response.json({ ...reminders, flexWelcomes: welcomes.sent, campWelcomes: campWelcomes.sent, flexThankYous: thankYous.sent, tourReminders });
+  return Response.json({ ...reminders, circleRelease: circleRelease.sent, flexWelcomes: welcomes.sent, campWelcomes: campWelcomes.sent, flexThankYous: thankYous.sent, tourReminders });
 }

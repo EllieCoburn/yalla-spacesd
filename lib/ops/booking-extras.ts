@@ -18,7 +18,7 @@ import { activeProvider } from "@/lib/payments/provider";
 import { invoiceStatusPath } from "@/lib/links";
 import { ageInMonths, fmtDate, fmtTime } from "@/lib/time";
 import { createInvoice, invoiceTotals, usd } from "./billing";
-import { balancePreview, payInvoiceFromWallet } from "@/lib/playpass/wallet";
+import { balancePreview, payInvoiceFromWallet } from "@/lib/circle/wallet";
 
 export type ExtraOffer = { key: string; label: string; time: string; priceCents: number; perFamily: boolean; prompt?: string; note?: string };
 export type DayExtras = {

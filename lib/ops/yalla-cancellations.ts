@@ -3,7 +3,7 @@
  * cancels or changes your reservation), the family chooses in their Family Portal:
  *
  * - Yalla Wallet credit plus 5% (the full value, plus a thank-you as compensation; none of it expires); or
- * - a full refund to the original payment method (Play Pass funds return to their balance).
+ * - a full refund to the original payment method (the card part to the card; any Circle-funded part returns as Yalla Wallet credit).
  *
  * Staff cancelling on a family's behalf choose instead whether the family's own cancellation earns
  * credit (24+ hours ahead, or a courtesy credit for illness).
@@ -13,8 +13,8 @@ import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
 import { bookingItems, bookings, cancellationOffers, invoices, programs, sessions, spaceReservationGroups, spaceReservations, workspaces } from "@/lib/db/schema";
 import { notifyFamily } from "@/lib/notify";
-import { issueCredit, usd } from "@/lib/playpass/wallet";
-import { recordWalletCredit } from "@/lib/playpass/credit-notice";
+import { issueCredit, usd } from "@/lib/circle/wallet";
+import { recordWalletCredit } from "@/lib/circle/credit-notice";
 import { fmtDate } from "@/lib/time";
 import { cancelBooking } from "./bookings";
 import { itemValue, returnableCents, returnPaid } from "./credits";
@@ -238,7 +238,7 @@ export async function resolveOffer(db: DB, actor: Actor, input: { offerId: strin
       key: `yalla-cancel:${o.id}`,
       reason: `Yalla cancelled: ${o.reason}`,
       to: input.choice === "credit" ? "wallet" : "original",
-      // Credit: one email below with the credit and the thank-you together. Refund: only Play Pass or wallet funds come back to the wallet.
+      // Credit: one email below with the credit and the thank-you together. Refund: only Circle or wallet funds come back to the wallet.
       walletEmail: input.choice !== "credit",
       familyReason: `Yalla cancelled ${offerWhat(o.description)}. What you paid from your Yalla Wallet was returned to it, and the rest was refunded to your original payment method.\n\nWhy it was cancelled: ${o.reason}`,
     });

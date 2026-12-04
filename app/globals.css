@@ -225,3 +225,62 @@ body,
     opacity: 0;
   }
 }
+
+/* Yalla Circle graphics: quiet motion that starts when a graphic scrolls into view (Reveal adds .is-in). */
+@keyframes circle-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes circle-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+@keyframes circle-merge {
+  0% {
+    transform: translate(var(--from-x, 0), var(--from-y, 0));
+    opacity: 0;
+  }
+  35% {
+    opacity: 1;
+  }
+}
+@keyframes circle-shimmer {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.circle-grow {
+  transform-origin: left center;
+}
+.is-in .circle-grow {
+  animation: circle-grow 1.4s var(--ease-soft) both;
+  animation-delay: var(--d, 200ms);
+}
+.is-in .circle-pop {
+  animation: circle-pop 0.9s var(--ease-soft) both;
+  animation-delay: var(--d, 300ms);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.is-in .circle-merge {
+  animation: circle-merge 1.6s var(--ease-soft) both;
+  animation-delay: var(--d, 300ms);
+}
+.circle-gift {
+  animation: circle-shimmer 3.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-in .circle-grow,
+  .is-in .circle-pop,
+  .is-in .circle-merge,
+  .circle-gift {
+    animation: none !important;
+  }
+}

@@ -46,6 +46,8 @@ export type TemplateKey =
   | "playpass_renewal"
   | "playpass_payment_failed"
   | "playpass_change"
+  | "circle_week_release"
+  | "circle_low_balance"
   | "staff_membership_update"
   | "yalla_cancellation"
   | "late_fee"
@@ -79,38 +81,67 @@ export type TemplateKey =
 
 export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: string; body: string; essential: boolean; audience: "family" | "billing" | "staff" }> = {
   playpass_welcome: {
-    name: "Play Pass welcome",
-    subject: "Welcome to your {{plan}} Play Pass",
-    body: "Hi {{guardian_first_name}},\n\nWelcome to Yalla Play Passes. Your {{plan}} Play Pass is active.\n\nPaid today: {{amount}}\nAdded to your Play Pass: {{added}}\nAvailable to spend: {{balance}}\n\nFrom {{next_renewal}}, your Play Pass renews on the 1st of each month: {{monthly_price}}, with {{monthly_allocation}} to spend on Yalla experiences.\n\nYou can apply your Play Pass balance at checkout for Camp Yalla and Yalla Happenings (including Immersive Play), for any of your children. Play Pass balance you’ve paid for never expires, even if you cancel, and it’s separate from your Yalla Wallet.\n\n**Automatic renewal terms:** your Play Pass renews automatically on the 1st of each month at {{monthly_price}} until you cancel. Cancel anytime online under My Play Pass in the Family Portal: renewal stops right away, with no further charges, and your pass stays active through the period you’ve paid for. Please keep this email for your records.\n\nWe can’t wait to play,\nTeam Yalla",
+    name: "Yalla Circle welcome and enrollment confirmation",
+    subject: "Welcome to the Circle: your {{plan}} membership is active",
+    body:
+      "Hi {{guardian_first_name}},\n\nWelcome to Yalla Circle. Your {{plan}} membership is active, and your family wallet is ready to use.\n\n" +
+      "Paid today: {{amount}}\nAdded to your Circle balance: {{added}}\nAvailable to spend now: {{balance}}\n\n" +
+      "**How your membership works**\nOn the 1st of each month you contribute {{monthly_price}} and Yalla adds a little extra, so {{monthly_allocation}} is ready to spend. Use it for {{eligible_services}}, for any of your children, on the days that suit you. Everything beyond your balance is 5% less for members.\n\n" +
+      "**Priority booking**\nEach week's calendar opens to Circle families first (Friday evening), and many cohorts keep spots set aside for Circle families. Dates and times are always subject to availability.\n\n" +
+      "**Your automatic renewal terms**\nYour {{plan}} membership renews automatically on the 1st of each month at {{monthly_price}}, starting {{next_renewal}}, until you cancel. Cancel anytime online under My Circle in the Family Portal: renewal stops right away, with no further charges, and your membership stays active through the period you've paid for. The balance you've paid for doesn't expire, and stays yours if you cancel. Please keep this email for your records.\n\n" +
+      "Plan your first week: {{portal_link}}\n\nWe're so glad you're here,\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
   playpass_renewal: {
-    name: "Play Pass monthly renewal",
-    subject: "Your {{plan}} Play Pass has renewed",
-    body: "Hi {{guardian_first_name}},\n\nYour {{plan}} Play Pass renewed today.\n\nPaid: {{amount}}\nAdded to your Play Pass: {{added}}\nAvailable to spend: {{balance}}\n\nNext renewal: {{next_renewal}}.\n\nTeam Yalla",
+    name: "Yalla Circle monthly wallet top-up",
+    subject: "Your family wallet is topped up for {{month}}",
+    body:
+      "Hi {{guardian_first_name}},\n\nYour {{plan}} membership renewed today, and your family wallet is ready for {{month}}.\n\n" +
+      "Your contribution: {{amount}}\nAdded to your Circle balance: {{added}}\nAvailable to spend: {{balance}}\n\n" +
+      "Next week's calendar opens to Circle families on Friday evening. Next renewal: {{next_renewal}}.\n\nPlan your month: {{portal_link}}\n\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
   playpass_payment_failed: {
-    name: "Play Pass payment failed",
-    subject: "We couldn’t process your Play Pass payment",
-    body: "Hi {{guardian_first_name}},\n\nYour Play Pass payment of {{amount}} didn’t go through ({{reason}}). We’ll try again automatically over the next few days.\n\nTo update your card, open My Play Pass in the Family Portal and choose “Update payment method”. Your current balance is unaffected.\n\nTeam Yalla",
+    name: "Yalla Circle payment failed",
+    subject: "We couldn't process your Circle payment",
+    body:
+      "Hi {{guardian_first_name}},\n\nYour Circle payment of {{amount}} didn't go through ({{reason}}). We'll try again automatically over the next few days, and nothing is added to your balance until a payment succeeds.\n\n" +
+      "To update your card, open My Circle in the Family Portal and choose \u201cUpdate payment method\u201d. The balance you already have is unaffected and you can keep booking with it.\n\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
   staff_membership_update: {
     name: "Membership update (to the membership team)",
-    subject: "Play Pass: {{event}} · {{family_name}} family",
+    subject: "Yalla Circle: {{event}} · {{family_name}} family",
     body: "{{event}} for the {{family_name}} family.\n\nWhat the family was told:\n\n{{details}}\n\n{{link}}",
     essential: true,
     audience: "staff",
   },
   playpass_change: {
-    name: "Play Pass change",
-    subject: "Your Play Pass has been updated",
-    body: "Hi {{guardian_first_name}},\n\n{{change_summary}}\n\nYou can review your Play Pass anytime under My Play Pass in the Family Portal.\n\nTeam Yalla",
+    name: "Yalla Circle membership change (upgrade, downgrade, pause, cancellation)",
+    subject: "Your Circle membership has been updated",
+    body: "Hi {{guardian_first_name}},\n\n{{change_summary}}\n\nYou can review your Circle membership anytime under My Circle in the Family Portal.\n\nTeam Yalla",
     essential: true,
+    audience: "billing",
+  },
+  circle_week_release: {
+    name: "Yalla Circle weekly calendar release (Friday evening)",
+    subject: "Your week at Yalla is ready to plan",
+    body:
+      "Hi {{guardian_first_name}},\n\nNext week's reservations are now open to Circle families. Explore your cohort's availability, see what's happening at Yalla, and book the care that fits your week.\n\n" +
+      "{{week}}\nCircle priority booking until {{public_opens}}, then open to everyone.\n\nYour Circle balance: {{balance}}\n\nPlan My Week: {{book_link}}\n\nSpots are subject to availability, and some are set aside for Circle families in each cohort.\n\nTeam Yalla",
+    essential: false,
+    audience: "family",
+  },
+  circle_low_balance: {
+    name: "Yalla Circle low balance",
+    subject: "A note on your Circle balance",
+    body:
+      "Hi {{guardian_first_name}},\n\nJust so you know: after your latest booking, {{balance}} is left in your Circle balance. Your wallet tops up again on {{next_renewal}}.\n\n" +
+      "You can keep booking in the meantime: anything beyond your balance is paid by card at 5% less for members. Nothing to do if that suits you.\n\nSee your balance and history: {{portal_link}}\n\nTeam Yalla",
+    essential: false,
     audience: "billing",
   },
   space_confirmation: {
@@ -228,7 +259,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   family_welcome: {
     name: "Welcome to the Family Portal (to families)",
     subject: "Welcome to Yalla, {{guardian_first_name}}!",
-    body: "# Welcome to the Yalla family!\n\nHi {{guardian_first_name}},\n\nThank you for creating your Yalla Family Portal account. We’re so glad you’re here.\n\nThe Family Portal is your home base for everything Yalla. Here’s how to get started:\n\n## Getting started\n\n• **Complete your onboarding packet.** Every child must have a completed onboarding packet, submitted through the Family Portal, before their first day. You’ll find it under Forms.\n• **Keep your children’s details up to date.** Allergies, care notes and the people allowed to pick up live under Children.\n• **Book care.** Browse available days, camps and Happenings, and reserve the experiences that work for your family.\n• **Manage your Yalla Wallet and Play Pass.** See your balance, credits and plan in one place.\n• **Find helpful resources.** Parking, our illness policy and more are in the Resource Hub at the bottom of the portal.\n\n{{portal_link}}\n\n## What to expect from Yalla\n\n• A confirmation and receipt by email whenever you book or pay\n• A reminder before each of your child’s sessions\n• A note from us if anything is still needed before your child’s first day\n• A team that’s always happy to help at hello@yallaspacesd.com or 619.775.4008\n\nWe can’t wait to welcome you in person.\n\nWarmly,\nTeam Yalla",
+    body: "# Welcome to the Yalla family!\n\nHi {{guardian_first_name}},\n\nThank you for creating your Yalla Family Portal account. We’re so glad you’re here.\n\nThe Family Portal is your home base for everything Yalla. Here’s how to get started:\n\n## Getting started\n\n• **Complete your onboarding packet.** Every child must have a completed onboarding packet, submitted through the Family Portal, before their first day. You’ll find it under Forms.\n• **Keep your children’s details up to date.** Allergies, care notes and the people allowed to pick up live under Children.\n• **Book care.** Browse available days, camps and Happenings, and reserve the experiences that work for your family.\n• **Manage your Yalla Wallet and Circle.** See your balance, credits and plan in one place.\n• **Find helpful resources.** Parking, our illness policy and more are in the Resource Hub at the bottom of the portal.\n\n{{portal_link}}\n\n## What to expect from Yalla\n\n• A confirmation and receipt by email whenever you book or pay\n• A reminder before each of your child’s sessions\n• A note from us if anything is still needed before your child’s first day\n• A team that’s always happy to help at hello@yallaspacesd.com or 619.775.4008\n\nWe can’t wait to welcome you in person.\n\nWarmly,\nTeam Yalla",
     essential: true,
     audience: "family",
   },
@@ -317,9 +348,9 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     audience: "family",
   },
   event_received: {
-    name: "Event enquiry received (to families)",
+    name: "Event inquiry received (to families)",
     subject: "Thank you for thinking of Yalla",
-    body: "Hi {{name}},\n\nThank you for thinking of Yalla{{for_occasion}}. We’ve received your event enquiry, and someone from our team will be in touch soon.\n\nHere’s what you sent us:\n\n{{details}}\n\n{{explore}}\n\nIf anything is urgent, call us at 619.775.4008.\n\nWarmly,\nTeam Yalla",
+    body: "Hi {{name}},\n\nThank you for thinking of Yalla{{for_occasion}}. We’ve received your event inquiry, and someone from our team will be in touch soon.\n\nHere’s what you sent us:\n\n{{details}}\n\n{{explore}}\n\nIf anything is urgent, call us at 619.775.4008.\n\nWarmly,\nTeam Yalla",
     essential: true,
     audience: "family",
   },
@@ -411,7 +442,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   staff_password_reset: {
     name: "Staff password reset",
     subject: "Reset your Yalla Admin password",
-    body: "Hi {{name}},\n\nUse this link within one hour to choose a new password:\n{{link}}\n\nIf you didn’t ask for this, you can ignore this email.",
+    body: "Hi {{name}},\n\nUse this link within one hour to choose a new membershipword:\n{{link}}\n\nIf you didn’t ask for this, you can ignore this email.",
     essential: true,
     audience: "staff",
   },
@@ -467,7 +498,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   staff_invite: {
     name: "Staff invitation",
     subject: "You’re invited to Yalla Admin",
-    body: "Hi {{name}},\n\n{{invited_by}} invited you to Yalla Admin as {{role}}. Set your password within 7 days:\n{{link}}",
+    body: "Hi {{name}},\n\n{{invited_by}} invited you to Yalla Admin as {{role}}. Set your membershipword within 7 days:\n{{link}}",
     essential: true,
     audience: "staff",
   },
@@ -510,7 +541,7 @@ const MEMBERSHIP_TEAM_COPY: Partial<Record<string, string>> = {
 };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Addresses for membership matters: Club Yalla applications and Play Pass (Settings → Notifications). */
+/** Addresses for membership matters: Club Yalla applications and Circle (Settings → Notifications). */
 export async function membershipRecipients(db: Executor) {
   const raw = String(await getPolicy(db, "notifications.membershipEmails"));
   return [...new Set(raw.split(/[,;\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => EMAIL_RE.test(e)))];
@@ -586,7 +617,7 @@ export async function notifyFamily(
         .where(eq(messages.id, m.id));
     }
   }
-  // The membership team hears about Play Pass sign-ups, changes and failed payments as they happen.
+  // The membership team hears about Circle sign-ups, changes and failed payments as they happen.
   const event = MEMBERSHIP_TEAM_COPY[input.key];
   if (event && firstBody) {
     const [f] = await db.select({ name: families.name }).from(families).where(eq(families.id, input.familyId));
@@ -645,10 +676,12 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   booking_welcome_team: ["guardian_first_name", "reference", "program", "date", "booking_summary", "booking_details", "location", "arrival_instructions", "link"],
   booking_confirmed_team: ["guardian_first_name", "reference", "program", "date", "booking_summary", "booking_details", "location", "arrival_instructions", "portal_link"],
   space_confirmation: ["guardian_first_name", "reference", "workspace", "when", "amount"],
-  playpass_welcome: ["guardian_first_name", "plan", "amount", "added", "balance", "monthly_price", "monthly_allocation", "next_renewal"],
-  playpass_renewal: ["guardian_first_name", "plan", "amount", "added", "balance", "next_renewal"],
+  playpass_welcome: ["guardian_first_name", "plan", "amount", "added", "balance", "monthly_price", "monthly_allocation", "next_renewal", "eligible_services", "portal_link"],
+  playpass_renewal: ["guardian_first_name", "plan", "amount", "added", "balance", "next_renewal", "month", "portal_link"],
   playpass_payment_failed: ["guardian_first_name", "amount", "reason"],
   playpass_change: ["guardian_first_name", "change_summary"],
+  circle_week_release: ["guardian_first_name", "week", "public_opens", "balance", "book_link"],
+  circle_low_balance: ["guardian_first_name", "balance", "next_renewal", "portal_link"],
   staff_membership_update: ["event", "family_name", "details", "link"],
   yalla_cancellation: ["guardian_first_name", "booking_details", "reason", "amount", "credit_amount", "bonus_percent"],
   late_fee: ["guardian_first_name", "child_name", "minutes_late", "date", "amount"],
@@ -695,7 +728,7 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   book_link: "https://www.yallaspacesd.com/book",
   policy_link: "https://www.yallaspacesd.com/policies#cancellation-refund",
   purchase_summary: "Your booking is confirmed",
-  plan: "Gather",
+  plan: "Circle 500",
   interests: "Club Yalla, Yalla Flex",
   family_name: "Smith",
   portal_link: "https://www.yallaspacesd.com/portal/home",
@@ -704,9 +737,13 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   preferred_date: "Sat 12 Dec",
   explore: "• [A Day at Club Yalla](https://www.yallaspacesd.com/club-yalla)\n• [Yalla Flex](https://www.yallaspacesd.com/programs/yalla-flex)",
   details: "Name: Jordan Rivera\nEmail: jordan@example.com\nPhone: 619 555 0100\nChild’s age: 14 months",
-  added: "$200",
-  monthly_price: "$180",
-  monthly_allocation: "$200",
+  added: "$550",
+  monthly_price: "$500",
+  monthly_allocation: "$550",
+  eligible_services: "anything you book on our website (Yalla Flex, Camp Yalla, Yalla Happenings and the spaces you reserve)",
+  month: "January",
+  week: "Monday, January 11 – Sunday, January 17",
+  public_opens: "Saturday, January 9 at 6:00pm",
   next_renewal: "Tuesday 1 December",
   guardian_first_name: "Jordan",
   name: "Sam Staff",

@@ -343,7 +343,7 @@ async function announceNewMember(db: DB, input: { familyId: string; guardianId: 
 }
 
 /**
- * After a family's purchase on the website goes through (a booking, or a Play Pass), they're a client,
+ * After a family's purchase on the website goes through (a booking, or a Circle membership), they're a client,
  * so the primary guardian gets portal access. A family seeing this for the first time is welcomed and
  * asked to confirm their email (which also lets them sign in anytime); nothing waits on them doing so.
  */
@@ -362,9 +362,9 @@ export async function welcomeNewClient(db: DB, familyId: string, baseUrl: string
     .where(and(eq(messages.templateKey, "family_confirm_email"), eq(messages.relatedId, g.id)))
     .limit(1);
   if (sent) return;
-  await sendEmailConfirmation(db, g.id, baseUrl, via === "playpass" ? "Your Play Pass is active" : "Your booking is confirmed");
+  await sendEmailConfirmation(db, g.id, baseUrl, via === "playpass" ? "Your Circle membership is active" : "Your booking is confirmed");
   // The confirmation email doubles as their welcome, so no separate welcome email.
-  await announceNewMember(db, { familyId, guardianId: g.id, baseUrl, welcome: false, via: via === "playpass" ? "Play Pass bought on the website" : "First booking on the website" });
+  await announceNewMember(db, { familyId, guardianId: g.id, baseUrl, welcome: false, via: via === "playpass" ? "Circle bought on the website" : "First booking on the website" });
 }
 
 /** Sends (or re-sends) the "confirm your email" link; using it confirms the address and signs in. */
@@ -381,7 +381,7 @@ export async function sendEmailConfirmation(db: DB, guardianId: string, baseUrl:
 /**
  * Whether the primary guardian of a family that's brand new with this purchase can open their portal
  * straight from the purchase's confirmation page: they haven't set a password or opened it this way
- * before, and the family has no earlier confirmed booking or Play Pass. A family already on file
+ * before, and the family has no earlier confirmed booking or Circle. A family already on file
  * opens the portal from the confirmation email instead, which proves the email.
  */
 async function newClientGuardian(db: Executor, familyId: string, purchasedAt: Date, except: { bookingId?: string; subscriptionId?: string }) {
@@ -417,7 +417,7 @@ export async function portalClaimFor(db: Executor, reference: string, key: strin
   return newClientGuardian(db, b.familyId, b.createdAt, { bookingId: b.id });
 }
 
-/** For the Play Pass welcome page (holding its private link): can a new member open their portal? */
+/** For the Circle membership welcome page (holding its private link): can a new member open their portal? */
 export async function portalClaimForPass(db: Executor, subscriptionId: string, key: string | null | undefined) {
   if (!validLinkKey("playpass", subscriptionId, key)) return null;
   const [sub] = await db.select().from(playPassSubscriptions).where(eq(playPassSubscriptions.id, subscriptionId));
@@ -431,7 +431,7 @@ export async function claimPortal(db: DB, what: { booking?: string; playPass?: s
   if (!c) return null;
   const [g] = await db.update(guardians).set({ portalClaimedAt: new Date() }).where(and(eq(guardians.id, c.guardianId), isNull(guardians.portalClaimedAt))).returning();
   if (!g) return null;
-  await audit(db, { type: "family", id: g.id, name: `${g.firstName} ${g.lastName}` }, { action: "family.sign_in", entityType: "family", entityId: g.familyId, summary: `Opened their new Family Portal from their ${what.booking ? "booking confirmation" : "Play Pass welcome page"}` });
+  await audit(db, { type: "family", id: g.id, name: `${g.firstName} ${g.lastName}` }, { action: "family.sign_in", entityType: "family", entityId: g.familyId, summary: `Opened their new Family Portal from their ${what.booking ? "booking confirmation" : "Circle welcome page"}` });
   return startSession(db, g.id);
 }
 

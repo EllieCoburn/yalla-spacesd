@@ -10,7 +10,7 @@ import { bookings, memberships, playPassSubscriptions } from "@/lib/db/schema";
 import { AppLink } from "@/components/site/AppLink";
 import { getGuardian } from "../portal/session";
 
-/** Enrolled in a Yalla program: a Club Yalla membership, a confirmed booking, or a Play Pass. */
+/** Enrolled in a Yalla program: a Club Yalla membership, a confirmed booking, or a Circle membership. */
 async function isEnrolled(familyId: string) {
   const db = getDb();
   const [m] = await db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.familyId, familyId), inArray(memberships.status, ["upcoming", "active", "paused"]))).limit(1);
