@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { addDays, addMonths, eachDay, firstOfMonth, fmtDay, lastOfMonth, weekday } from "@/lib/finance/dates";
 import type { Day, Entry } from "@/lib/finance/engine";
 import type { FinItem } from "@/lib/finance/types";
-import { amountClass, EntityDot, money, SmallButton, Tag, useFin, useLookups } from "./kit";
+import { amountClass, EntityDot, money, SmallButton, useFin, useLookups } from "./kit";
 
 type Mode = "month" | "week" | "day";
 
@@ -247,7 +247,7 @@ function EntryChip({ e, color, onOpen, draggable }: { e: Entry; color?: string; 
       >
         <EntityDot color={color} className="!h-1.5 !w-1.5" />
         <span className="min-w-0 flex-1 truncate">
-          {e.inBalance ? "✓ " : ""}
+          {e.status === "actual" ? "✓ " : ""}
           {e.description}
         </span>
         <span className={`tabular-nums ${amountClass(e.cents, e.transfer)}`}>{money(Math.abs(e.cents), true)}</span>
@@ -296,13 +296,8 @@ function DayPanel({ date, day, entries, onOpen, today, onClose }: { date: string
       ) : date < today ? (
         <p className="px-5 pt-3 text-[0.8rem] text-ink-soft">Past day: showing what was recorded as received or paid.</p>
       ) : null}
-      {day && entries.some((e) => e.inBalance) ? (
-        <p className="px-5 pt-3 text-[0.8rem] text-ink-soft">
-          Items tagged <span className="font-medium text-ink">In balance</span> were paid or received before the latest bank balance was entered. They&apos;re already inside the opening balance, so they aren&apos;t added to money in or out again.
-        </p>
-      ) : null}
       {entries.length ? (
-        <GroupedEntries entries={entries} onOpen={onOpen} />
+        <GroupedEntries entries={entries} onOpen={onOpen} date={date} />
       ) : (
         <p className="px-5 py-4 text-[0.85rem] text-ink-soft">Nothing scheduled.</p>
       )}
@@ -375,7 +370,7 @@ function useGrouped(entries: Entry[]) {
   }, [entries, data.entities, data.categories]);
 }
 
-function GroupedEntries({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Entry) => void }) {
+function GroupedEntries({ entries, onOpen, date }: { entries: Entry[]; onOpen: (e: Entry) => void; date: string }) {
   const g = useGrouped(entries);
   const L = useLookups();
   return (
@@ -401,7 +396,7 @@ function GroupedEntries({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Ent
                   <span className="tabular-nums">{money(ent.total)}</span>
                 </div>
                 {ent.cats.map((c) => (
-                  <CategoryGroup key={c.key} group={c} dir={dir} onOpen={onOpen} />
+                  <CategoryGroup key={c.key} group={c} dir={dir} onOpen={onOpen} date={date} />
                 ))}
               </div>
             ))
@@ -426,8 +421,9 @@ function GroupedEntries({ entries, onOpen }: { entries: Entry[]; onOpen: (e: Ent
   );
 }
 
-function CategoryGroup({ group, dir, onOpen }: { group: Group; dir: "in" | "out"; onOpen: (e: Entry) => void }) {
+function CategoryGroup({ group, dir, onOpen, date }: { group: Group; dir: "in" | "out"; onOpen: (e: Entry) => void; date: string }) {
   const [open, setOpen] = useState(group.entries.length <= 4);
+  const { data, edit, busy } = useFin();
   return (
     <div className="pb-1">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center justify-between px-5 py-1 pl-9 text-left text-[0.8rem] text-ink-soft hover:bg-mist/30">
@@ -443,20 +439,7 @@ function CategoryGroup({ group, dir, onOpen }: { group: Group; dir: "in" | "out"
             .sort((a, b) => Math.abs(b.cents) - Math.abs(a.cents))
             .map((e, k) => (
               <li key={`${e.itemId}:${k}`}>
-                <button type="button" onClick={() => onOpen(e)} className="flex w-full items-center gap-2 py-1 pr-5 pl-14 text-left text-[0.8rem] hover:bg-mist/30">
-                  <span className="min-w-0 flex-1 truncate">
-                    {e.description}
-                    {e.status === "actual" ? <Tag tone="ok">Actual</Tag> : null}
-                    {e.inBalance ? (
-                      <Tag tone="neutral" title="Paid or received before the bank balance was entered, so it's already in that balance and isn't subtracted again.">
-                        In balance
-                      </Tag>
-                    ) : null}
-                    {e.overdue ? <Tag tone="warn">{e.cents > 0 ? "Late: not marked received" : "Past due: not marked paid"}</Tag> : null}
-                    {e.certainty === "uncertain" && e.status === "planned" ? <Tag tone="warn">Uncertain</Tag> : null}
-                  </span>
-                  <span className="tabular-nums text-ink">{money(Math.abs(e.cents))}</span>
-                </button>
+                <PaidRow e={e} date={date} today={data.today} busy={busy} onOpen={() => onOpen(e)} edit={edit} />
               </li>
             ))}
         </ul>
@@ -523,5 +506,44 @@ function MonthBreakdown({ month }: { month: string }) {
         })}
       </div>
     </section>
+  );
+}
+
+/**
+ * One transaction in a day's list: a checkbox shows whether it's been paid (or received). Ticking it marks it paid
+ * on that day (today for today and later); unticking asks first, then marks it unpaid again.
+ */
+function PaidRow({ e, date, today, busy, onOpen, edit }: { e: Entry; date: string; today: string; busy: boolean; onOpen: () => void; edit: ReturnType<typeof useFin>["edit"] }) {
+  const done = e.status === "actual";
+  const verb = e.transfer ? "transferred" : e.cents > 0 ? "received" : "paid";
+  const toggle = async () => {
+    if (busy) return;
+    if (done) {
+      if (!window.confirm(`Mark "${e.description}" as not ${verb}?`)) return;
+      await edit({ op: "item.unactual", id: e.itemId });
+    } else {
+      await edit({ op: "item.actual", id: e.itemId, actualCents: Math.abs(e.cents), actualDate: date < today ? date : today });
+    }
+  };
+  return (
+    <div className="flex w-full items-center gap-2 py-1 pr-5 pl-12 text-[0.8rem] hover:bg-mist/30">
+      <input
+        type="checkbox"
+        checked={done}
+        disabled={busy}
+        onChange={toggle}
+        aria-label={done ? `${e.description}: ${verb}` : `Mark ${e.description} ${verb}`}
+        title={done ? `${verb[0].toUpperCase() + verb.slice(1)}. Untick to mark not ${verb}.` : `Tick when ${verb}`}
+        className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-[#2c6447]"
+      />
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <span className="min-w-0 flex-1 truncate text-ink">
+          {e.description}
+          {!done ? <span className={`ml-2 text-[0.72rem] ${e.overdue ? "text-[#8a5212]" : "text-ink-soft"}`}>{e.overdue ? `past due · not ${verb}` : `not ${verb}`}</span> : null}
+          {!done && e.certainty === "uncertain" ? <span className="ml-1 text-[0.72rem] text-ink-soft">· uncertain</span> : null}
+        </span>
+        <span className="tabular-nums text-ink">{money(Math.abs(e.cents))}</span>
+      </button>
+    </div>
   );
 }
