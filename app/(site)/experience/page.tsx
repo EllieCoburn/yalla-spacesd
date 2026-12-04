@@ -8,6 +8,7 @@ import { Arrow, Index } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
 import { getProgram, programHref } from "@/content/programs";
 import { LoopDivider } from "@/components/brand/LoopDivider";
+import { OfferingCompare } from "@/components/site/OfferingCompare";
 
 export const metadata: Metadata = {
   title: "The Yalla Experience",
@@ -103,12 +104,32 @@ export default function ExperiencePage() {
 
       <LoopDivider />
 
+      {/* Which offering fits: the at-a-glance comparison */}
+      <section id="find-your-fit" className="scroll-mt-24 pt-20 pb-6 lg:pt-32 lg:pb-10">
+        <div className="shell">
+          <div className="grid gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <Index n="02">Finding your fit</Index>
+              <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.3rem)]">
+                Which Yalla offering is <em>right for your family?</em>
+              </h2>
+            </div>
+            <p className="text-[1.05rem] text-ink-soft lg:col-span-4 lg:col-start-9 lg:pt-14">
+              Club Yalla suits families who need the same days every week. Yalla Circle is for families whose needs change from week to week. Flex and Happenings can always be booked on their own, without a membership.
+            </p>
+          </div>
+          <div className="mt-12">
+            <OfferingCompare />
+          </div>
+        </div>
+      </section>
+
       {/* Ways to take part */}
       <Section>
         <div className="shell">
           <div className="grid gap-8 lg:grid-cols-12">
             <div className="lg:col-span-5">
-              <Index n="02">Ways to take part</Index>
+              <Index n="03">Ways to take part</Index>
               <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.3rem)]">
                 We’re here <em>when you need us.</em>
               </h2>
@@ -159,7 +180,7 @@ export default function ExperiencePage() {
         <div className="shell grid items-center gap-14 lg:grid-cols-12">
           <SectionTitle
             className="lg:col-span-5"
-            eyebrow="03 · Community"
+            eyebrow="04 · Community"
             title={
               <>
                 There’s a place <em>for you here.</em>

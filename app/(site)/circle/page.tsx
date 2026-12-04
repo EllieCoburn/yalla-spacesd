@@ -11,7 +11,7 @@ import { MonthExplorer } from "@/components/circle/MonthExplorer";
 import { CtaBand } from "@/components/site/PageParts";
 import { Arrow, Button, Eyebrow, Index } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
-import { CIRCLE_FOR, OFFERINGS, PLAN_DEFAULTS, PLAN_LOOK, WALLET_EXPLAINER } from "@/content/circle";
+import { CIRCLE_FOR, PLAN_DEFAULTS, PLAN_LOOK, WALLET_EXPLAINER } from "@/content/circle";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { FAMILY_RATE } from "@/lib/booking/family-rate";
 import { bonusOf, extraPower, type Tier } from "@/lib/circle/calculator";
@@ -461,34 +461,11 @@ export default async function CirclePage() {
               Select Yalla Happenings are marked “Circle accepted” when you book. Circle balance isn’t used for Club Yalla tuition, private offices, desks and space reservations, private events
               or in-home services. Every program’s age range, enrollment paperwork and parent-presence rules still apply.
             </p>
+            <Link href="/experience#find-your-fit" className="mt-8 inline-flex items-center gap-3 text-[0.92rem] hover:text-blue">
+              <span className="link-underline">Not sure Circle is right for you? Compare every way to join Yalla</span>
+              <Arrow className="h-3 w-5" />
+            </Link>
           </div>
-        </div>
-      </section>
-
-      {/* H. Which Yalla offering is right for your family? */}
-      <section id="compare" className="scroll-mt-24 py-20 lg:py-32">
-        <div className="shell">
-          <Index n="10">Finding your fit</Index>
-          <h2 className="display mt-6 max-w-3xl text-[clamp(2.2rem,1.5rem+2.2vw,3.5rem)]">
-            Which Yalla offering is <em>right for your family?</em>
-          </h2>
-          <div className="mt-12 grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-4">
-            {OFFERINGS.map((o) => (
-              <Link key={o.name} href={o.href} className={`group flex flex-col p-7 transition-colors ${o.featured ? "bg-ink text-chalk" : "bg-chalk hover:bg-paper"}`}>
-                <p className={`eyebrow text-[0.58rem] ${o.featured ? "text-chalk/70" : "text-ink-soft"}`}>{o.purpose}</p>
-                <p className="display mt-4 text-[1.8rem]">{o.name}</p>
-                <p className={`mt-4 flex-1 ${o.featured ? "text-chalk/85" : "text-ink-soft"}`}>
-                  <span className={`block text-[0.76rem] ${o.featured ? "text-chalk/60" : "text-ink-soft"}`}>Best when</span>
-                  {o.best}
-                </p>
-                <p className={`mt-6 border-t pt-4 text-[0.82rem] ${o.featured ? "border-chalk/20 text-chalk/75" : "border-line text-ink-soft"}`}>{o.how}</p>
-              </Link>
-            ))}
-          </div>
-          <p className="mt-8 max-w-3xl text-ink-soft">
-            Club Yalla suits families who need the same days every week. Yalla Circle is for families whose needs change from week to week. And every eligible service can still be booked
-            on its own, without a membership.
-          </p>
         </div>
       </section>
 
@@ -496,7 +473,7 @@ export default async function CirclePage() {
       <section id="faq" className="scroll-mt-24 border-t border-line bg-paper py-20 lg:py-28">
         <div className="shell grid gap-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-4">
-            <Index n="11">Questions</Index>
+            <Index n="10">Questions</Index>
             <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.2rem)]">
               A few good <em>questions.</em>
             </h2>

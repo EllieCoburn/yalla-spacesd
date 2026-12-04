@@ -210,36 +210,3 @@ export const SCENARIOS: Scenario[] = [
     },
   },
 ];
-
-/** The brand architecture (Which Yalla offering is right for your family?). */
-export const OFFERINGS = [
-  {
-    name: "Club Yalla",
-    href: "/club-yalla",
-    purpose: "Consistent, recurring weekday childcare and coworking",
-    best: "You need the same days every week, in a small cohort with familiar caregivers.",
-    how: "Apply · monthly tuition · fixed weekly days",
-  },
-  {
-    name: "Yalla Circle",
-    href: "/circle",
-    purpose: "A flexible monthly membership with shared spending credit and priority access",
-    best: "Your weeks change. You want care you can count on without committing to set days.",
-    how: "Join online · one household wallet · book any eligible day",
-    featured: true,
-  },
-  {
-    name: "Yalla Flex",
-    href: "/programs/yalla-flex",
-    purpose: "Individual pay-as-you-go childcare reservations",
-    best: "You need care now and then, and would rather not have a membership.",
-    how: "Book a day when a spot opens · standard pricing",
-  },
-  {
-    name: "Yalla Happenings",
-    href: "/programs/yalla-happenings",
-    purpose: "Special events, seasonal programming and community experiences",
-    best: "You’re here for Saturday play, an evening out or a seasonal camp.",
-    how: "Book by the session · standard pricing",
-  },
-];
