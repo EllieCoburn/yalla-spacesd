@@ -154,7 +154,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Two separate balances",
         paragraphs: [
-          "**Circle balance** is value you purchase through a Circle membership. Each successful monthly payment adds your tier’s balance; it is spent oldest first and never expires, including after your membership ends. **Yalla Wallet** credit is a separate account every family has (described above). Using either one is a way to pay, not a membership discount, and one is never treated as the other: invoices and receipts say “Paid from Circle balance” or “Paid from Yalla Wallet” according to the balance actually used.",
+          "**Circle balance** is value you purchase through a Circle membership. Each successful monthly payment adds your contribution and Yalla’s complimentary Circle credit. Complimentary credit is used first, then what you’ve contributed, oldest first. The value you’ve contributed never expires, including after your membership ends. **Yalla Wallet** credit is a separate account every family has (described above). Using either one is a way to pay, not a membership discount, and one is never treated as the other: invoices and receipts say “Paid from Circle balance” or “Paid from Yalla Wallet” according to the balance actually used.",
           "Both can be applied to Camp Yalla and Yalla Happenings (including Immersive Play), and neither to Yalla Flex or Club Yalla. When both are applied to the same booking, your Yalla Wallet is used first and then your Circle membership; checkout shows each amount before you pay.",
         ],
       },
@@ -219,7 +219,7 @@ export const POLICIES: Policy[] = [
         heading: "Circle",
         paragraphs: [
           `Cancel your Circle membership online at any time in your [Family Portal](/portal) (My Circle → End my Circle membership), or by email to ${MEMBERSHIP}. Automatic renewal stops as soon as you cancel, and there are no further charges. Your Circle membership stays active through the period you’ve already paid for, and we email you a confirmation with the date and time we received your cancellation.`,
-          "Your Circle balance stays yours after you cancel. Purchased Circle balance never expires, and you can keep booking Camp Yalla and Yalla Happenings with it without another paid membership. Membership benefits that apply only while your pass is active end with your membership. Your Yalla Wallet isn’t affected.",
+          "Your Circle balance stays yours after you cancel. Purchased Circle balance never expires, and you can keep booking Circle-eligible care with it without another paid membership. Membership benefits that apply only while your membership is active (the member saving and priority booking) end with your membership. Your Yalla Wallet isn’t affected.",
         ],
       },
       {
@@ -232,7 +232,7 @@ export const POLICIES: Policy[] = [
     "memberships",
     "Upgrades, downgrades and pauses",
     "We understand that your family’s needs may change, and memberships can change with them.",
-    "- **Upgrades**: upgrade anytime, without advance notice.\n- **Circle downgrades**: your new pass starts at your next renewal on the 1st.\n- **Club Yalla downgrades**: with 30 days’ notice; your new membership takes effect once the notice period ends.\n- **Pauses (Circle only)**: pause for up to 60 consecutive days, starting at least 30 days after you ask. Your membership reactivates automatically and regular billing resumes on the 61st day.\n- **Canceling during a pause**: cancel online anytime and your Circle membership won’t reactivate or charge again.",
+    "- **Upgrades**: upgrade anytime, without advance notice.\n- **Circle downgrades**: your new membership starts at your next renewal on the 1st.\n- **Club Yalla downgrades**: with 30 days’ notice; your new membership takes effect once the notice period ends.\n- **Pauses (Circle only)**: pause for up to 60 consecutive days, starting at least 30 days after you ask. Your membership reactivates automatically and regular billing resumes on the 61st day.\n- **Canceling during a pause**: cancel online anytime and your Circle membership won’t reactivate or charge again.",
     "**Club Yalla memberships can’t be paused.** Club Yalla spots are held for each child, so when a membership is canceled, the spot is offered to the next family on our waitlist.",
     `Circle members can upgrade, downgrade, pause or cancel in their [Family Portal](/portal) or by email to ${MEMBERSHIP}. For Club Yalla changes, email ${MEMBERSHIP}.`,
   ),

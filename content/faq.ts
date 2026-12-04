@@ -16,7 +16,7 @@
 export const FAQ_CATEGORIES = [
   { key: "getting-started", label: "Getting Started", description: "Exploring Yalla, accounts, tours, and reservations." },
   { key: "club-yalla", label: "Club Yalla", description: "Weekday childcare and coworking memberships." },
-  { key: "play-pass", label: "Circle", description: "Membership benefits, session access, and reservations." },
+  { key: "play-pass", label: "Yalla Circle", description: "The flexible household membership: credit, priority booking and eligible care." },
   { key: "bookings", label: "Bookings & Happenings", description: "Flex care, camps, weekend sessions, and special events." },
   { key: "billing", label: "Billing & Policies", description: "Payments, credits, cancellations, and membership policies." },
 ] as const;
@@ -26,7 +26,7 @@ export type FaqCategory = (typeof FAQ_CATEGORIES)[number]["key"];
 /** Pages that show a short set of FAQs ("A few good questions."). */
 export const FAQ_PAGES = [
   { key: "club-yalla", label: "Club Yalla page", category: "club-yalla" },
-  { key: "play-pass", label: "Circle page", category: "play-pass" },
+  { key: "play-pass", label: "Yalla Circle page", category: "play-pass" },
   { key: "flex", label: "Yalla Flex page", category: "bookings" },
   { key: "camp", label: "Camp Yalla page", category: "bookings" },
   { key: "happenings", label: "Yalla Happenings page", category: "bookings" },
@@ -53,7 +53,11 @@ export type Faq = {
   status: FaqStatus;
   /** For drafts: what Yalla needs to confirm before it can be published. */
   needs?: string;
+  /** Yalla Circle: the topic it's grouped under on the Circle page's FAQ. */
+  group?: string;
 };
+
+import { CIRCLE_FAQS } from "./circle-faq";
 
 const POLICY_LINK = "[cancellation and refund policy](/faq?q=cancellation-refund-policy)";
 
@@ -285,81 +289,8 @@ export const DEFAULT_FAQS: Faq[] = [
     answer: "",
   },
 
-  /* ── Circle ── */
-  {
-    id: "what-is-play-pass",
-    category: "play-pass",
-    order: 10,
-    status: "published",
-    question: "What is a Circle membership?",
-    answer:
-      "A Circle membership is a monthly membership. Each successful monthly payment adds your tier’s purchased value to your Circle balance, which you can use toward Camp Yalla and Yalla Happenings (including Immersive Play), share between your children, and book whatever fits your family’s schedule. Your Circle balance is separate from your [Yalla Wallet](/policies#yalla-wallet), which every family has.",
-  },
-  {
-    id: "play-pass-options",
-    category: "play-pass",
-    pages: { "play-pass": 1 },
-    order: 20,
-    status: "published",
-    question: "What are the different Circle membership options?",
-    answer:
-      "There are three, each adding more to spend than you pay:\n\n- **Play**: $120 a month, with $135 to spend\n- **Gather**: $180 a month, with $200 to spend\n- **Belong**: $240 a month, with $270 to spend\n\n[Compare Yalla Circle](/circle).",
-  },
-  {
-    id: "play-pass-how",
-    category: "play-pass",
-    pages: { "play-pass": 2 },
-    order: 30,
-    status: "published",
-    question: "How does Circle membership work?",
-    answer:
-      "Yalla Circle are billed monthly on the 1st, and your new balance is added as soon as that payment goes through.\n\nIf you join partway through a month, your first payment and your first balance both cover just the days left in that month. For example, a Gather Circle started on November 16 is $90 that day with $100 to spend, then $180 with $200 to spend from December 1. You’ll see both amounts before you confirm.",
-  },
-  {
-    id: "play-pass-reserve",
-    category: "play-pass",
-    pages: { "play-pass": 3 },
-    order: 40,
-    status: "published",
-    question: "How do I reserve sessions using my membership?",
-    answer:
-      "Book the way you always do. When you’re signed in, your balance is applied automatically at checkout. It works for eligible Yalla Happenings, which are marked as accepting Circle when you book. Some special programs, such as camps and select workshops, have their own pricing and aren’t included.\n\nEvery experience keeps its published price, per child. Your balance is simply how you pay, and it’s shared by your whole family, so it works for any of your children.",
-  },
-  {
-    id: "play-pass-beyond",
-    category: "play-pass",
-    order: 50,
-    status: "published",
-    question: "Can I book additional sessions beyond my membership benefits?",
-    answer: "Yes. If your balance covers everything, there’s nothing more to pay; if it covers part, you pay the rest by card. Everyone books from the same calendar.",
-  },
-  {
-    id: "play-pass-rollover",
-    category: "play-pass",
-    pages: { "play-pass": 4 },
-    order: 60,
-    status: "published",
-    question: "Does unused Circle balance roll over?",
-    answer: "Yes. Purchased Circle balance never expires: unused balance carries forward month to month with no deadline, and it stays yours if you cancel your membership. It’s spent oldest first. See [the fine print](/policies#stored-value-fine-print).",
-  },
-  {
-    id: "play-pass-change",
-    category: "play-pass",
-    pages: { "play-pass": 5 },
-    order: 70,
-    status: "published",
-    question: "Can I change my Circle membership tier?",
-    answer: "Yes. You can upgrade anytime, without advance notice. A downgrade starts at your next renewal on the 1st. See [upgrades, downgrades and pauses](/policies#membership-changes).",
-  },
-  {
-    id: "play-pass-cancel",
-    category: "play-pass",
-    pages: { "play-pass": 6 },
-    order: 80,
-    status: "published",
-    question: "How do I cancel my Circle membership?",
-    answer: "Cancel online anytime in your Family Portal (My Circle → End my Circle membership), or by email to [membership@yallaspacesd.com](mailto:membership@yallaspacesd.com). Automatic renewal stops right away and there are no further charges; your pass stays active through the period you’ve paid for, and your Circle balance stays yours. See [canceling a membership](/policies#canceling-a-membership).",
-  },
+  /* ── Yalla Circle: content/circle-faq.ts ── */
+  ...CIRCLE_FAQS,
 
   /* ── Bookings & Happenings ── */
   {
@@ -610,7 +541,7 @@ export const DEFAULT_FAQS: Faq[] = [
     status: "published",
     question: "What is the Yalla Wallet?",
     answer:
-      "Every Yalla family has a Yalla Wallet, with or without a Circle membership. It holds credit from cancelled reservations, refunds taken as credit, corrections and compensation. You can choose to apply it at checkout for Camp Yalla and Yalla Happenings (including Immersive Play); it can’t be used for Yalla Flex or Club Yalla. Credit is nontransferable and stays in your Wallet if you cancel a membership.\n\nA Circle balance is a separate account: using Wallet credit doesn’t make you a member, and invoices show “Paid from Yalla Wallet” or “Paid from Circle balance” for whichever you used. See [your Yalla Wallet](/policies#yalla-wallet).",
+      "Every Yalla family has a Yalla Wallet, with or without a Circle membership. It holds credit from cancelled reservations, refunds taken as credit, corrections and compensation. You can choose to apply it at checkout for Camp Yalla and Yalla Happenings (including Immersive Play); it can’t be used for Yalla Flex or Club Yalla, except value returned from a booking paid with your Circle balance, which can be used wherever Circle balance can. Credit is nontransferable and stays in your Wallet if you cancel a membership.\n\nA Circle balance is a separate account: using Wallet credit doesn’t make you a member, and invoices show “Paid from Yalla Wallet” or “Paid from Circle balance” for whichever you used. See [your Yalla Wallet](/policies#yalla-wallet).",
   },
   {
     id: "wallet-credit-length",
@@ -634,7 +565,7 @@ export const DEFAULT_FAQS: Faq[] = [
     order: 50,
     status: "published",
     question: "How does prorated membership billing work?",
-    answer: `When you join a Circle membership partway through a month, your first payment and your first balance both cover just the days left in that month, and you’ll see both amounts before you confirm.\n\nWhen you cancel a Circle membership, there’s no final or prorated charge: renewal simply stops and your pass runs through the period you’ve paid for. For Club Yalla, see [canceling a membership](/policies#canceling-a-membership).`,
+    answer: `When you join a Circle membership partway through a month, your first payment and your first balance both cover just the days left in that month, and you’ll see both amounts before you confirm.\n\nWhen you cancel a Circle membership, there’s no final or prorated charge: renewal simply stops and your membership runs through the period you’ve paid for. For Club Yalla, see [canceling a membership](/policies#canceling-a-membership).`,
   },
   {
     id: "yalla-cancels",

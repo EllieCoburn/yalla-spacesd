@@ -3,7 +3,7 @@
  * cancels or changes your reservation), the family chooses in their Family Portal:
  *
  * - Yalla Wallet credit plus 5% (the full value, plus a thank-you as compensation; none of it expires); or
- * - a full refund to the original payment method (Circle balance return to their balance).
+ * - a full refund to the original payment method (the card part to the card; any Circle-funded part returns as Yalla Wallet credit).
  *
  * Staff cancelling on a family's behalf choose instead whether the family's own cancellation earns
  * credit (24+ hours ahead, or a courtesy credit for illness).
