@@ -211,7 +211,7 @@ export const POLICIES = {
     label: "Weekly calendar release day",
     help: "The day next week’s booking calendar opens to Circle families (Pacific time), for programs set to release weekly in Admin → Yalla Circle → Priority booking.",
     default: "friday",
-    decision: true,
+    decision: false,
     options: ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"].map((d) => ({ value: d, label: d[0].toUpperCase() + d.slice(1) })),
   } as PolicyDef<string>,
   "circle.releaseTime": {
@@ -219,21 +219,21 @@ export const POLICIES = {
     label: "Weekly calendar release time (24-hour, Pacific)",
     help: "When the weekly release happens on that day, e.g. 18:00 for 6pm. Circle families can book next week’s days from this moment.",
     default: "18:00",
-    decision: true,
+    decision: false,
   } as PolicyDef<string>,
   "circle.priorityWindowHours": {
     group: "Yalla Circle",
     label: "Circle-only booking window (hours)",
     help: "How long after the weekly release only Circle families can book next week’s days. Everyone else can book once it ends. 0 opens the calendar to everyone at the release.",
     default: 24,
-    decision: true,
+    decision: false,
   } as PolicyDef<number>,
   "circle.designatedReleaseHours": {
     group: "Yalla Circle",
     label: "Release unused Circle spots (hours before the session)",
     help: "Spots set aside for Circle families that are still free this many hours before a session starts become bookable by everyone. 0 keeps them for Circle families until the session starts.",
     default: 48,
-    decision: true,
+    decision: false,
   } as PolicyDef<number>,
   "circle.lowBalanceCents": {
     group: "Yalla Circle",

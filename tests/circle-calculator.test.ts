@@ -1,8 +1,8 @@
-/** Yalla Circle month maths (landing page examples and calculator): pure functions, no database. */
+/** Yalla Circle maths for the landing page (week examples, calculator, cards): pure functions, no database. */
 import { describe, expect, it } from "vitest";
-import { bonusOf, extraPower, monthOn, recommend, retailOf } from "@/lib/circle/calculator";
-import { scenarioLines } from "@/lib/circle/scenarios";
-import { SCENARIOS } from "@/content/circle";
+import { bonusOf, extraPower, monthOn, recommend } from "@/lib/circle/calculator";
+import { resolveWeeks, type ProgramHours } from "@/lib/circle/week";
+import { WEEK_SCENARIOS } from "@/content/circle";
 import type { PriceBook } from "@/lib/circle/catalog";
 
 const tiers = [
@@ -19,13 +19,24 @@ const book: PriceBook = {
     { key: "wildflowers", label: "Wildflowers", ageLabel: "3 – 4 years", fullCents: 15000, halfCents: 7500 },
   ],
   services: [
-    { slug: "yalla-weekends", name: "Weekend Play Sessions", kind: "happening", cents: 6000, perFamily: false, note: null, href: "" },
-    { slug: "yalla-after-hours", name: "After Hours Evenings", kind: "parents_night", cents: 6500, perFamily: false, note: null, href: "" },
-    { slug: "immersive-play", name: "Immersive Play Sessions", kind: "happening", cents: 4500, perFamily: false, note: null, href: "" },
-    { slug: "camp-yalla", name: "Camp Yalla", kind: "camp", cents: 16000, perFamily: false, note: null, href: "" },
+    { slug: "yalla-weekends", name: "Weekend Play Sessions", kind: "happening", cents: 6000, perFamily: false, note: null, href: "/w" },
+    { slug: "yalla-after-hours", name: "After Hours Evenings", kind: "parents_night", cents: 6500, perFamily: false, note: null, href: "/a" },
+    { slug: "immersive-play", name: "Immersive Play Sessions", kind: "happening", cents: 4500, perFamily: false, note: null, href: "/i" },
+    { slug: "yalla-happenings", name: "Yalla Happenings", kind: "happening", cents: 3500, perFamily: true, note: null, href: "/h" },
+    { slug: "camp-yalla", name: "Camp Yalla", kind: "camp", cents: 16000, perFamily: false, note: null, href: "/c" },
   ],
   afterHoursFamilyCents: 8500,
 };
+
+const hours: Record<string, ProgramHours> = {
+  "yalla-flex": { slug: "yalla-flex", name: "Yalla Flex", start: "08:30", end: "16:30", halfEnd: "12:00", weekdays: [0, 1, 2, 3, 4] },
+  "yalla-weekends": { slug: "yalla-weekends", name: "Weekend Play Sessions", start: "09:00", end: "12:00", halfEnd: null, weekdays: [5] },
+  "yalla-after-hours": { slug: "yalla-after-hours", name: "After Hours Evenings", start: "17:00", end: "21:00", halfEnd: null, weekdays: [4] },
+  "immersive-play": { slug: "immersive-play", name: "Immersive Play Sessions", start: "09:00", end: "12:00", halfEnd: null, weekdays: [5] },
+  "yalla-happenings": { slug: "yalla-happenings", name: "Yalla Happenings", start: "10:00", end: "11:30", halfEnd: null, weekdays: [6] },
+};
+
+const total = (key: string, h = hours) => resolveWeeks(book, h).find((w) => w.key === key)?.blocks.reduce((s, b) => s + b.cents, 0);
 
 describe("membership figures", () => {
   it("match the advertised table", () => {
@@ -46,22 +57,10 @@ describe("a month on a membership", () => {
     expect(m.savingsCents).toBe(2000 + 250);
   });
 
-  it("Circle 900: four full days and a half day ($720) plus two Weekend Play sessions at the real price", () => {
-    const wp = scenarioLines(SCENARIOS.find((s) => s.key === "workweek")!, "circle-900", book);
-    expect(wp.map((l) => [l.label, l.qty, l.unitCents])).toEqual([
-      ["Weekday full day", 4, 16000],
-      ["Weekday half day", 1, 8000],
-      ["Weekend Play", 2, 6000],
-    ]);
-    const m = monthOn(tiers[2], retailOf(wp), 5);
-    expect(m.retailCents).toBe(84000);
+  it("never counts unused balance as a saving", () => {
+    const m = monthOn(tiers[2], 84000);
     expect(m.leftCents).toBe(16000);
-    expect(m.extraCents).toBe(0);
-    // Only Yalla's $100 that was actually used counts; the $160 left over is the family's, not a saving.
     expect(m.savingsCents).toBe(10000);
-  });
-
-  it("never counts unused complimentary credit as a saving", () => {
     expect(monthOn(tiers[2], 5000).savingsCents).toBe(5000);
     expect(monthOn(tiers[2], 0).savingsCents).toBe(0);
   });
@@ -72,25 +71,42 @@ describe("recommendation", () => {
     expect(recommend(tiers, 20000).kind).toBe("payg");
     expect(recommend(tiers, 0).kind).toBe("payg");
   });
-  it("never suggests contributing more than the month uses", () => {
-    const r = recommend(tiers, 84000);
-    expect(r.kind === "tier" && r.tier.tier).toBe("circle-500");
-  });
-  it("picks the largest realised saving", () => {
-    const r = recommend(tiers, 100000);
-    expect(r.kind === "tier" && r.tier.tier).toBe("circle-900");
+  it("never suggests contributing more than the month uses, and otherwise the largest realised saving", () => {
+    const a = recommend(tiers, 84000);
+    expect(a.kind === "tier" && a.tier.tier).toBe("circle-500");
+    const b = recommend(tiers, 100000);
+    expect(b.kind === "tier" && b.tier.tier).toBe("circle-900");
   });
 });
 
-describe("example months", () => {
-  it("every example prices only real services and leaves unavailable ones out", () => {
-    for (const sc of SCENARIOS)
-      for (const t of tiers) {
-        const lines = scenarioLines(sc, t.tier, book);
-        expect(lines.length).toBeGreaterThan(0);
-        for (const l of lines) expect(l.unitCents).toBeGreaterThan(0);
-      }
-    const noWeekend = { ...book, services: book.services.filter((s) => s.slug !== "yalla-weekends") };
-    expect(scenarioLines(SCENARIOS.find((s) => s.key === "weekend")!, "circle-250", noWeekend).some((l) => l.label === "Weekend Play")).toBe(false);
+describe("example weeks", () => {
+  it("are priced at real rates for a three-year-old and placed at real hours", () => {
+    const weeks = resolveWeeks(book, hours);
+    expect(weeks.map((w) => w.key)).toEqual(WEEK_SCENARIOS.map((s) => s.key));
+    expect(weeks.find((w) => w.key === "busy")!.blocks.map((b) => [b.day, b.cents, b.time])).toEqual([
+      [0, 15000, "8:30am – 4:30pm"],
+      [1, 15000, "8:30am – 4:30pm"],
+      [2, 7500, "8:30am – 12:00pm"],
+      [3, 15000, "8:30am – 4:30pm"],
+    ]);
+    expect(total("busy")).toBe(52500);
+    expect(total("breathing")).toBe(7500 + 7500 + 6500);
+    expect(total("weekend")).toBe(6500 + 6000 + 3500);
+    expect(total("everything")).toBe(15000 + 7500 + 6500 + 4500);
+  });
+
+  it("on Circle 500, the busy week leaves $25 of the month and the 5% applies only beyond it", () => {
+    expect(monthOn(tiers[1], total("busy")!).leftCents).toBe(2500);
+    const m = monthOn(tiers[0], total("everything")!);
+    expect([m.beyondCents, m.memberSavingCents, m.extraCents]).toEqual([6500, 325, 6175]);
+  });
+
+  it("leave out anything not on the calendar that day, and a week with too little left isn't shown", () => {
+    const noEvenings = { ...hours, "yalla-after-hours": { ...hours["yalla-after-hours"], weekdays: [] } };
+    const weeks = resolveWeeks(book, noEvenings);
+    expect(weeks.some((w) => w.blocks.some((b) => b.title === "After Hours"))).toBe(false);
+    const onlyFlex = resolveWeeks(book, { "yalla-flex": hours["yalla-flex"] });
+    // The weekend reset needs weekend and evening programs, so only the weeks with two Flex bookings remain.
+    expect(onlyFlex.map((w) => w.key)).toEqual(["busy", "breathing", "everything"]);
   });
 });

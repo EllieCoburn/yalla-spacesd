@@ -5,12 +5,13 @@ import { LoopDivider } from "@/components/brand/LoopDivider";
 import { CircleCalculator } from "@/components/circle/CircleCalculator";
 import { circleFaqData } from "@/components/circle/faq-data";
 import { FaqAccordion } from "@/components/faq/FaqAccordion";
-import { CircleMark, CohortSpots, ContributionBar, ContributionMerge, FamilyWallet, FlexibleMonth, ReleaseTimeline, SiblingWeek } from "@/components/circle/graphics";
-import { MonthExplorer } from "@/components/circle/MonthExplorer";
+import { CircleMark, ContributionBar, FamilyWallet, SiblingWeek, StepArt } from "@/components/circle/graphics";
+import { WeekPlanner } from "@/components/circle/WeekPlanner";
 import { CtaBand } from "@/components/site/PageParts";
 import { Arrow, Button, Eyebrow, Index } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
-import { CIRCLE_FOR, PLAN_DEFAULTS, WALLET_EXPLAINER } from "@/content/circle";
+import { CIRCLE_FOR, PLAN_DEFAULTS, WALLET_EXPLAINER, WEEK_CHILD, WEEK_SLUG } from "@/content/circle";
+import { programHours, resolveWeeks } from "@/lib/circle/week";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { FAMILY_RATE } from "@/lib/booking/family-rate";
 import { bonusOf, extraPower, type Tier } from "@/lib/circle/calculator";
@@ -53,10 +54,12 @@ export default async function CirclePage() {
   const mine = guardian && db ? await openSubscription(db, guardian.familyId) : null;
 
   // Times as families read them: "Friday 6:00pm", "Saturday 6:00pm".
-  const sample = zonedDateTime("2027-01-01", cfg.time);
-  const releaseLabel = `${WEEKDAY[cfg.weekday]} ${fmtTime(sample)}`;
-  const publicDay = WEEKDAY[(cfg.weekday + Math.floor((Number(cfg.time.slice(0, 2)) + cfg.windowHours) / 24)) % 7];
-  const publicLabel = `${publicDay} ${fmtTime(new Date(sample.getTime() + cfg.windowHours * 3600_000))}`;
+  const releaseDay = WEEKDAY[cfg.weekday];
+  const releaseClock = fmtTime(zonedDateTime("2027-01-01", cfg.time)).replace(":00", "");
+
+  // "What could your week look like?": each example booked at the programs' real hours and today's prices, for a
+  // child old enough for all of it. Anything not on the calendar right now is left out of the example.
+  const weeks = resolveWeeks(book, db ? await programHours(db, [...new Set(Object.values(WEEK_SLUG))]) : {});
 
   const mid = tiers.find((t) => t.tier === "circle-500") ?? tiers[Math.min(1, tiers.length - 1)];
   const flexSaplings = book.flex?.find((g) => g.key === "saplings") ?? book.flex?.[0];
@@ -181,30 +184,101 @@ export default async function CirclePage() {
       <section id="how" className="scroll-mt-24 py-20 lg:py-32">
         <div className="shell">
           <div className="grid gap-10 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-5">
+            <div className="min-w-0 lg:col-span-6">
               <Index n="02">How it works</Index>
-              <h2 className="display mt-6 text-[clamp(2.2rem,1.5rem+2.2vw,3.5rem)]">
-                Your month, <em>your way.</em>
+              <h2 className="display mt-6 text-[clamp(2.4rem,1.6rem+2.6vw,4rem)]">
+                A little more room <em>for life.</em>
               </h2>
-              <p className="mt-6 max-w-md text-[1.05rem] text-ink-soft">Choose your monthly membership. We’ll add a little extra to your family wallet. You decide how, when and where to use it.</p>
             </div>
-            <Reveal className="min-w-0 lg:col-span-7">
-              <ContributionMerge priceCents={mid.priceCents} allocationCents={mid.allocationCents} />
-            </Reveal>
+            <p className="min-w-0 text-[1.1rem] leading-relaxed text-ink-soft lg:col-span-5 lg:col-start-8 lg:pt-16">
+              Some weeks, you need three full days of childcare. Others, you just need a quiet morning to catch up on work and a Saturday evening to yourselves. Yalla Circle gives
+              your family the freedom to decide what support looks like, week by week.
+            </p>
           </div>
-          <ol className="mt-16 grid gap-10 border-t border-line pt-10 md:grid-cols-3">
+          <ol className="mt-16 grid gap-x-10 gap-y-14 sm:grid-cols-2 lg:mt-24 lg:grid-cols-4">
             {[
-              { n: "01", title: "Choose your Circle", body: "Select the monthly contribution that makes sense for your family’s needs. Change it whenever life does." },
-              { n: "02", title: "Receive a little extra", body: "On the 1st of each month, your family wallet is replenished with your contribution and complimentary credit from Yalla." },
-              { n: "03", title: "Book care your way", body: "Use your balance on anything you book with us, for any child, any day of the month. Everything beyond it is 5% less." },
-            ].map((s, i) => (
-              <Reveal as="li" key={s.n} delay={i * 120}>
-                <p className="font-serif text-[2.4rem] text-blue italic">{s.n}</p>
-                <p className="display mt-3 text-[1.6rem]">{s.title}</p>
-                <p className="mt-3 text-ink-soft">{s.body}</p>
+              { title: "Choose your membership", body: "Select the monthly membership that best reflects your family’s needs. Each month, you’ll receive a balance of Yalla credit to spend across Yalla programs." },
+              {
+                title: "Get first pick",
+                body: `Every ${releaseDay} at ${releaseClock}, Circle families receive priority access to the upcoming week’s booking calendar${cfg.windowHours > 0 ? `, with ${cfg.windowHours} hours of exclusive early booking` : ""}.`,
+              },
+              { title: "Build your week", body: "Mix and match weekday childcare, weekend play sessions, evening care, and more. Use your credit wherever your family needs a little extra support." },
+              { title: "Do it all differently next week", body: "Your schedule can change from week to week. Enjoy the familiarity of the same spaces, educators, and community, with the freedom to come on different days." },
+            ].map((st, i) => (
+              <Reveal as="li" key={st.title} delay={i * 120} className="relative">
+                <StepArt step={(i + 1) as 1 | 2 | 3 | 4} className="h-24 w-24" />
+                <p className="mt-6 font-serif text-[1rem] text-blue italic">0{i + 1}</p>
+                <h3 className="display mt-1 text-[1.65rem] leading-tight">{st.title}</h3>
+                <p className="mt-3 text-[0.98rem] leading-relaxed text-ink-soft">{st.body}</p>
               </Reveal>
             ))}
           </ol>
+        </div>
+      </section>
+
+      {/* Member priority */}
+      <section id="priority" className="scroll-mt-24 bg-mist py-20 lg:py-28">
+        <div className="shell grid items-center gap-14 lg:grid-cols-12">
+          <Reveal className="relative min-w-0 lg:col-span-5">
+            <div className="relative mx-auto aspect-[4/5] w-[82%] overflow-hidden rounded-t-[999px] bg-sand lg:w-full">
+              <Image src="/photos/chalk-together.jpg" alt="Two children drawing side by side with chalk at a shared table" fill sizes="(min-width:1024px) 34vw, 82vw" className="object-cover" />
+            </div>
+            <CircleMark className="absolute -bottom-6 left-2 h-28 w-28 drop-shadow-[0_10px_24px_rgba(41,44,69,0.18)] sm:-left-6 lg:h-32 lg:w-32" />
+          </Reveal>
+          <div className="min-w-0 lg:col-span-6 lg:col-start-7">
+            <Eyebrow>Member priority</Eyebrow>
+            <h2 className="display mt-6 text-[clamp(2.4rem,1.6rem+2.6vw,4rem)]">
+              We’ve made room <em>for you.</em>
+            </h2>
+            <div className="mt-8 space-y-5 text-[1.1rem] leading-relaxed text-ink">
+              <p>Every week, we intentionally set aside spaces for Circle families in each of our age groups on select days.</p>
+              <p className="text-ink-soft">
+                That means you have access to dedicated availability, even without a standing weekly schedule. Whether your work hours change, a meeting pops up, or you simply find
+                yourself needing an extra day of support, flexibility is built into your membership.
+              </p>
+            </div>
+            <p className="mt-8 flex items-start gap-3 border-t border-ink/10 pt-6 text-[0.95rem] text-ink-soft">
+              <CircleMark className="mt-0.5 h-5 w-5 shrink-0" />
+              For the widest selection of sessions, take advantage of your priority booking window every {releaseDay} evening. Availability varies by age group and week.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Life with Yalla Circle: the week planner */}
+      <section id="your-week" className="scroll-mt-24 py-20 lg:py-32">
+        <div className="shell">
+          <div className="grid gap-8 lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-7">
+              <Index n="03">Life with Yalla Circle</Index>
+              <h2 className="display mt-6 text-[clamp(2.4rem,1.6rem+2.6vw,4rem)]">
+                Same membership. <em>A different kind of week.</em>
+              </h2>
+            </div>
+            <p className="min-w-0 text-[1.1rem] leading-relaxed text-ink-soft lg:col-span-4 lg:col-start-9 lg:pt-16">
+              Your calendar changes. Your childcare can, too. Explore a few of the ways families might use their Yalla Circle membership.
+            </p>
+          </div>
+          <div className="mt-12">
+            <WeekPlanner weeks={weeks} tiers={tiers} memberPercent={memberPercent} childLabel={WEEK_CHILD.label} />
+          </div>
+        </div>
+      </section>
+
+      {/* Belonging and flexibility */}
+      <section className="pb-24 lg:pb-32">
+        <div className="shell">
+          <Reveal className="mx-auto max-w-4xl text-center">
+            <CircleMark className="mx-auto h-16 w-16" />
+            <h2 className="display mt-8 text-[clamp(2rem,1.4rem+2.2vw,3.4rem)] leading-[1.08]">
+              All the familiarity of belonging at Yalla. <em>All the flexibility of choosing when you come.</em>
+            </h2>
+            <div className="mt-10 flex justify-center">
+              <Button href="#memberships" size="lg">
+                Explore memberships
+              </Button>
+            </div>
+          </Reveal>
         </div>
       </section>
 
@@ -213,12 +287,12 @@ export default async function CirclePage() {
         <div className="shell">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
             <div>
-              <Index n="03">Memberships</Index>
+              <Index n="04">Memberships</Index>
               <h2 className="display mt-6 text-[clamp(2.2rem,1.5rem+2.2vw,3.5rem)]">
                 What you pay, <em>and what you get.</em>
               </h2>
             </div>
-            <p className="max-w-md text-ink-soft">Every membership is household-based, renews on the 1st and can be changed or cancelled online. No enrollment fees, no introductory pricing.</p>
+            <p className="max-w-md text-ink-soft">Every membership covers your whole household and renews on the 1st. Change, pause or cancel online whenever life changes. No enrollment fees.</p>
           </div>
           <div className="mt-14 grid gap-6 lg:grid-cols-3">
             {tiers.map((t, i) => {
@@ -286,13 +360,13 @@ export default async function CirclePage() {
       <section className="py-20 lg:py-32">
         <div className="shell grid gap-16 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-5">
-            <Index n="04">One membership for the whole family</Index>
+            <Index n="05">One membership for the whole family</Index>
             <h2 className="display mt-6 text-[clamp(2.2rem,1.5rem+2.2vw,3.4rem)]">
               One wallet. <em>Every child.</em>
             </h2>
             <p className="mt-6 text-[1.05rem] text-ink-soft">
-              Your balance belongs to your household, not to one child. Each reservation draws from the same wallet, whichever child it’s for, whatever the program and whichever day you
-              choose. Program age ranges and requirements still apply.
+              Your balance belongs to your whole household. A camp day for one child and a morning at Flex for another come out of the same wallet, on whichever days you
+              choose.
             </p>
             {flexSaplings && immersive ? (
               <div className="mt-12">
@@ -303,52 +377,8 @@ export default async function CirclePage() {
           </div>
           <Reveal className="min-w-0 lg:col-span-6 lg:col-start-7">
             {debits.length ? <FamilyWallet startCents={mid.allocationCents} debits={debits} /> : null}
-            <p className="mt-6 text-[0.8rem] text-ink-soft">Today’s standard prices, {mid.name}. Flex is priced by your child’s age group.</p>
+            <p className="mt-6 text-[0.8rem] text-ink-soft">At today’s prices, with {mid.name}.</p>
           </Reveal>
-        </div>
-      </section>
-
-      {/* No fixed schedule */}
-      <section className="bg-paper py-20 lg:py-28">
-        <div className="shell grid gap-12 lg:grid-cols-12">
-          <div className="min-w-0 lg:col-span-4">
-            <Index n="05">No fixed schedule</Index>
-            <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.2rem)]">
-              Care for the life you’re <em>actually living.</em>
-            </h2>
-            <p className="mt-6 text-ink-soft">There’s no weekly rhythm to commit to. Book what each week needs, and leave the rest.</p>
-          </div>
-          <Reveal className="min-w-0 lg:col-span-8">
-            <FlexibleMonth
-              tiles={[
-                { week: 0, day: 2, label: "Full day", kind: "full" },
-                { week: 1, day: 0, label: "Half day", kind: "half" },
-                { week: 1, day: 3, label: "Half day", kind: "half" },
-                { week: 2, day: 5, label: "Weekend Play", kind: "weekend" },
-                { week: 3, day: 4, label: "Evening", kind: "evening" },
-                { week: 3, day: 1, label: "Full day", kind: "full" },
-              ]}
-              notes={[
-                "Week one: a full weekday to meet a deadline.",
-                "Week two: two mornings for appointments and errands.",
-                "Week three: Saturday at Weekend Play.",
-                "Week four: a Friday evening out, and another weekday.",
-              ]}
-            />
-          </Reveal>
-        </div>
-      </section>
-
-      {/* D. What could your month look like? */}
-      <section id="your-month" className="scroll-mt-24 py-20 lg:py-32">
-        <div className="shell">
-          <Index n="06">What could your month look like?</Index>
-          <h2 className="display mt-6 max-w-3xl text-[clamp(2.2rem,1.5rem+2.2vw,3.5rem)]">
-            See how far <em>a month can go.</em>
-          </h2>
-          <div className="mt-12">
-            <MonthExplorer tiers={tiers} book={book} memberPercent={memberPercent} />
-          </div>
         </div>
       </section>
 
@@ -357,7 +387,7 @@ export default async function CirclePage() {
         <div className="shell">
           <div className="grid gap-6 lg:grid-cols-12">
             <div className="min-w-0 lg:col-span-6">
-              <Index n="07">Your numbers</Index>
+              <Index n="06">Your numbers</Index>
               <h2 className="display mt-6 text-[clamp(2.2rem,1.5rem+2.2vw,3.5rem)]">
                 Plan a month, <em>see the difference.</em>
               </h2>
@@ -372,55 +402,11 @@ export default async function CirclePage() {
         </div>
       </section>
 
-      {/* F. Priority booking and designated availability */}
-      <section id="priority" className="scroll-mt-24 py-20 lg:py-32">
-        <div className="shell">
-          <div className="grid gap-12 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-6">
-              <Index n="08">Priority booking</Index>
-              <h2 className="display mt-6 text-[clamp(2.4rem,1.6rem+2.6vw,4rem)]">
-                Flexibility you can <em>count on.</em>
-              </h2>
-            </div>
-            <div className="space-y-5 text-[1.05rem] text-ink-soft lg:col-span-6">
-              <p>We know that life doesn’t always follow a predictable schedule. That’s why Yalla cohorts set aside dedicated space for Circle families on select days each week.</p>
-              <p>
-                Every {WEEKDAY[cfg.weekday]} evening, we release the upcoming week’s booking calendar, giving Circle families priority access to available reservations. Choose the days and
-                experiences that work for your family that week.
-              </p>
-              <p>Some weeks you may need a full day to work. Other weeks, a few hours on Saturday or an evening to yourself may be exactly what you need.</p>
-              <p className="font-serif text-[1.2rem] text-ink italic">With Yalla Circle, your childcare can look different every week.</p>
-            </div>
-          </div>
-          {/* The hand-drawn loop line, here as a rule inside the section rather than between two. */}
-          <div aria-hidden className="loop-divider" style={{ marginBlock: "3.5rem 3rem" }} />
-          <Reveal>
-            <ReleaseTimeline releaseLabel={releaseLabel} publicLabel={publicLabel} windowHours={cfg.windowHours} unusedHours={cfg.unusedReleaseHours} />
-          </Reveal>
-          <div className="mt-16 grid gap-10 bg-paper px-6 py-10 sm:px-10 lg:grid-cols-12">
-            <div className="min-w-0 lg:col-span-5">
-              <p className="display text-[1.7rem]">Spots set aside, from real capacity.</p>
-              <p className="mt-4 text-ink-soft">
-                Circle spots are part of a cohort’s usual places, never extra children in the room. Circle families fill them first; any still free{" "}
-                {cfg.unusedReleaseHours > 0 ? `${cfg.unusedReleaseHours} hours before the session` : "at the session"} open to every family.
-              </p>
-            </div>
-            <Reveal className="min-w-0 lg:col-span-6 lg:col-start-7">
-              <CohortSpots total={10} circle={3} />
-            </Reveal>
-          </div>
-          <p className="mt-6 max-w-3xl text-[0.85rem] text-ink-soft">
-            Designated spots increase your access to care; they don’t guarantee a particular date, time or cohort placement. Reservations are subject to availability, program age ranges and
-            requirements, and same-day booking follows each program’s usual cut-off.
-          </p>
-        </div>
-      </section>
-
       {/* G. What it can be used for */}
       <section id="eligible" className="scroll-mt-24 bg-paper py-20 lg:py-28">
         <div className="shell grid gap-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-4">
-            <Index n="09">What it’s for</Index>
+            <Index n="07">What it’s for</Index>
             <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.2rem)]">
               Use it across <em>Yalla.</em>
             </h2>
@@ -483,7 +469,7 @@ export default async function CirclePage() {
       <section id="faq" className="scroll-mt-24 border-t border-line bg-paper py-20 lg:py-28">
         <div className="shell grid gap-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-4">
-            <Index n="10">Questions</Index>
+            <Index n="08">Questions</Index>
             <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.2rem)]">
               A few good <em>questions.</em>
             </h2>
@@ -513,12 +499,12 @@ export default async function CirclePage() {
       <CtaBand
         title={
           <>
-            A little more room <em>in your week.</em>
+            Come as you are. <em>Whenever you need us.</em>
           </>
         }
-        body="Join online in a few minutes. Your wallet is ready as soon as your first payment goes through."
+        body="Join online in a few minutes. Your family wallet is ready as soon as your first payment goes through."
         primary={{ href: "/circle/join", label: "Join the Circle" }}
-        secondary={{ href: "#memberships", label: "Explore Memberships" }}
+        secondary={{ href: "/circle/questions", label: "Read the questions" }}
       />
     </>
   );

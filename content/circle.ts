@@ -4,7 +4,6 @@
  * no database is connected. Nothing here sets a price.
  */
 import type { MarkName } from "@/components/brand/marks";
-import type { CareKind } from "@/lib/circle/calculator";
 
 export const PLAN_DEFAULTS = [
   { tier: "circle-250", name: "Circle 250", priceCents: 25000, allocationCents: 27000, badge: null as string | null },
@@ -30,7 +29,7 @@ export const CIRCLE_FOR = [
 ];
 
 export const WALLET_EXPLAINER =
-  "Your Circle balance is one family wallet, in dollars, shared by all your children. Yalla’s complimentary credit is used first, then what you’ve contributed. The balance you’ve paid for never expires and stays yours if you cancel. It’s separate from your Yalla Wallet.";
+  "Your Circle balance is one family wallet, in dollars, shared by all your children. Yalla’s complimentary credit is used first. Whatever you’ve contributed never expires, and stays yours if you ever cancel.";
 
 /**
  * The recurring-billing summary families agree to before paying (membership.TERMS_VERSION). Written to the
@@ -41,172 +40,71 @@ export const WALLET_EXPLAINER =
 export const billingTerms = (p: { name: string; price: string; allocation: string; today: string; firstBalance: string; renewal: string; eligible?: string }) => [
   `Today you’ll pay ${p.today}, and once the payment succeeds ${p.firstBalance} is added to your Circle balance.`,
   `AUTOMATIC RENEWAL: from ${p.renewal}, your ${p.name} membership renews automatically on the 1st of every month until you cancel. ${p.price} is charged to your saved card each month, and ${p.allocation} (your contribution plus Yalla’s complimentary Circle credit) is added to your Circle balance after each successful payment.`,
-  "Cancel anytime, online, in your Family Portal (My Circle → End my Circle membership). Automatic renewal stops right away and there are no further charges; your membership stays active through the period you’ve already paid for.",
+  "Cancel anytime, online, in your Family Portal (My Circle → End my Circle membership). Automatic renewal stops right away and there are no further charges. Your membership stays active through the period you’ve already paid for.",
   `Your Circle balance can be used for ${p.eligible ?? "anything you book on our website"}, for any of your children, subject to availability. Complimentary Circle credit is used first. The balance you’ve paid for never expires, carries over month to month, and stays yours after you cancel. It’s separate from your Yalla Wallet.`,
   "While your membership is active, everything you book beyond your balance is 5% less, and you get priority booking. Reservations are always subject to availability.",
-  "Upgrade anytime, right away; a downgrade starts at your next renewal. You can pause for up to 60 days, starting at least 30 days after you ask.",
+  "Upgrade anytime, right away. A downgrade starts at your next renewal. You can pause for up to 60 days, starting at least 30 days after you ask.",
   "We’ll email you a confirmation of these terms and how to cancel. If we ever change the price of your membership, we’ll tell you in advance, before it applies.",
 ];
 
-/* ── Illustrative months ── */
+/* ── "What could your week look like?" ── */
 
-/**
- * A service in an example month. `flex` uses the chosen age group's live Flex rate; the others use the live price of
- * the program with that slug. An example whose service isn't offered right now is left out automatically.
- */
-export type ScenarioItem = { service: "flex-full" | "flex-half" | "weekend" | "evening" | "immersive" | "camp"; qty: number; child?: 0 | 1; week?: number[] };
+/** A booking in an example week. Day 0 is Monday. Prices and hours come live from the booking system. */
+export type WeekItem = { service: "flex-full" | "flex-half" | "weekend" | "evening" | "immersive" | "happening"; day: number };
 
-export const SERVICE_SLUG: Record<Exclude<ScenarioItem["service"], "flex-full" | "flex-half">, string> = {
+export const WEEK_SLUG: Record<WeekItem["service"], string> = {
+  "flex-full": "yalla-flex",
+  "flex-half": "yalla-flex",
   weekend: "yalla-weekends",
   evening: "yalla-after-hours",
   immersive: "immersive-play",
-  camp: "camp-yalla",
+  happening: "yalla-happenings",
 };
 
-export const SERVICE_KIND: Record<ScenarioItem["service"], CareKind> = {
-  "flex-full": "weekday-full",
-  "flex-half": "weekday-half",
-  weekend: "weekend",
-  evening: "evening",
-  immersive: "immersive",
-  camp: "camp",
-};
+/** The example child: a three-year-old (Wildflowers), old enough for everything shown, so every example is bookable as is. */
+export const WEEK_CHILD = { group: "wildflowers", label: "a three-year-old" };
 
-export type Scenario = {
-  key: string;
-  title: string;
-  who: string;
-  /** Children in the example: Flex age group key (lib/booking/flex FLEX_GROUPS) and a name for the calendar. */
-  children: { name: string; group: string }[];
-  /** What the family books on each membership. */
-  byTier: Record<string, ScenarioItem[]>;
-};
-
-export const SCENARIOS: Scenario[] = [
+export const WEEK_SCENARIOS: { key: string; title: string; story: string; items: WeekItem[] }[] = [
   {
-    key: "workweek",
-    title: "The flexible workweek",
-    who: "A parent whose deadlines move. Full days when work is heavy, mornings when it isn’t.",
-    children: [{ name: "Ava", group: "saplings" }],
-    byTier: {
-      "circle-250": [
-        { service: "flex-full", qty: 1 },
-        { service: "flex-half", qty: 2 },
-      ],
-      "circle-500": [
-        { service: "flex-full", qty: 3 },
-        { service: "flex-half", qty: 1 },
-      ],
-      "circle-900": [
-        { service: "flex-full", qty: 4 },
-        { service: "flex-half", qty: 1 },
-        { service: "weekend", qty: 2 },
-      ],
-    },
+    key: "busy",
+    title: "The busy workweek",
+    story: "A launch, a deadline and a full inbox. Three long days to get it done, and Wednesday morning for everything else.",
+    items: [
+      { service: "flex-full", day: 0 },
+      { service: "flex-full", day: 1 },
+      { service: "flex-half", day: 2 },
+      { service: "flex-full", day: 3 },
+    ],
+  },
+  {
+    key: "breathing",
+    title: "A little breathing room",
+    story: "Two quiet mornings to catch up, a doctor’s appointment without a toddler in tow, and Friday night out together.",
+    items: [
+      { service: "flex-half", day: 1 },
+      { service: "flex-half", day: 3 },
+      { service: "evening", day: 4 },
+    ],
   },
   {
     key: "weekend",
-    title: "The weekend family",
-    who: "Weekdays are covered. Saturdays and the odd evening out are where Yalla fits.",
-    children: [{ name: "Leo", group: "wildflowers" }],
-    byTier: {
-      "circle-250": [
-        { service: "weekend", qty: 3 },
-        { service: "evening", qty: 1 },
-        { service: "immersive", qty: 1 },
-      ],
-      "circle-500": [
-        { service: "weekend", qty: 4 },
-        { service: "evening", qty: 3 },
-        { service: "immersive", qty: 3 },
-      ],
-      "circle-900": [
-        { service: "weekend", qty: 4 },
-        { service: "evening", qty: 4 },
-        { service: "immersive", qty: 4 },
-        { service: "flex-full", qty: 2 },
-      ],
-    },
-  },
-  {
-    key: "siblings",
-    title: "The sibling household",
-    who: "Two children, two ages, one wallet. Different days, sometimes the same one.",
-    children: [
-      { name: "Mila", group: "saplings" },
-      { name: "Theo", group: "wildflowers" },
+    title: "The weekend reset",
+    story: "Weekdays are covered. This week, the help you need is a Friday dinner for two, a slow Saturday morning and a Sunday gathering to round it off.",
+    items: [
+      { service: "evening", day: 4 },
+      { service: "weekend", day: 5 },
+      { service: "happening", day: 6 },
     ],
-    byTier: {
-      "circle-250": [
-        { service: "flex-half", qty: 1, child: 0 },
-        { service: "weekend", qty: 1, child: 0 },
-        { service: "flex-half", qty: 1, child: 1 },
-        { service: "weekend", qty: 1, child: 1 },
-      ],
-      "circle-500": [
-        { service: "flex-full", qty: 1, child: 0 },
-        { service: "flex-half", qty: 1, child: 0 },
-        { service: "flex-full", qty: 1, child: 1 },
-        { service: "weekend", qty: 2, child: 1 },
-      ],
-      "circle-900": [
-        { service: "flex-full", qty: 2, child: 0 },
-        { service: "flex-half", qty: 1, child: 0 },
-        { service: "flex-full", qty: 2, child: 1 },
-        { service: "flex-half", qty: 1, child: 1 },
-        { service: "weekend", qty: 2, child: 1 },
-        { service: "immersive", qty: 1, child: 1 },
-      ],
-    },
   },
   {
     key: "everything",
-    title: "A little bit of everything",
-    who: "A weekday to work, a Saturday morning together, an evening to yourselves.",
-    children: [{ name: "Noor", group: "sprouts" }],
-    byTier: {
-      "circle-250": [
-        { service: "flex-half", qty: 2 },
-        { service: "weekend", qty: 1 },
-        { service: "immersive", qty: 1 },
-        { service: "evening", qty: 1 },
-      ],
-      "circle-500": [
-        { service: "flex-full", qty: 2 },
-        { service: "flex-half", qty: 1 },
-        { service: "weekend", qty: 1 },
-        { service: "immersive", qty: 1 },
-        { service: "evening", qty: 1 },
-      ],
-      "circle-900": [
-        { service: "flex-full", qty: 3 },
-        { service: "flex-half", qty: 2 },
-        { service: "weekend", qty: 1 },
-        { service: "immersive", qty: 1 },
-        { service: "evening", qty: 1 },
-        { service: "camp", qty: 1 },
-      ],
-    },
-  },
-  {
-    key: "busy",
-    title: "The busy month",
-    who: "A launch, a move, a houseguest. The balance runs out and booking simply carries on, 5% less.",
-    children: [{ name: "Sami", group: "saplings" }],
-    byTier: {
-      "circle-250": [
-        { service: "flex-full", qty: 2 },
-        { service: "flex-half", qty: 1 },
-      ],
-      "circle-500": [
-        { service: "flex-full", qty: 4 },
-        { service: "flex-half", qty: 2 },
-      ],
-      "circle-900": [
-        { service: "flex-full", qty: 6 },
-        { service: "flex-half", qty: 2 },
-        { service: "weekend", qty: 1 },
-      ],
-    },
+    title: "A bit of everything",
+    story: "A full day to focus, a morning for errands, an evening to yourselves and a Saturday they’ll talk about all week.",
+    items: [
+      { service: "flex-full", day: 0 },
+      { service: "flex-half", day: 2 },
+      { service: "evening", day: 4 },
+      { service: "immersive", day: 5 },
+    ],
   },
 ];

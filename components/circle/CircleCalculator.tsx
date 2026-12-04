@@ -9,7 +9,8 @@ import Link from "next/link";
 import type { PriceBook } from "@/lib/circle/catalog";
 import { monthOn, recommend, type Tier } from "@/lib/circle/calculator";
 import { FAMILY_RATE, familyRateTotal } from "@/lib/booking/family-rate";
-import { SERVICE_SLUG } from "@/content/circle";
+/** The live programs the calculator prices (by slug). */
+const SERVICE_SLUG = { weekend: "yalla-weekends", evening: "yalla-after-hours", immersive: "immersive-play", camp: "camp-yalla" } as const;
 
 const usd2 = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;

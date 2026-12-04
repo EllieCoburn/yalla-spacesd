@@ -41,7 +41,7 @@ export function splitAllocation(plan: { tier: string }, allocationCents: number,
 }
 
 /** Bump when the recurring-billing summary families agree to changes. */
-export const TERMS_VERSION = "2026-12-04-yalla-circle";
+export const TERMS_VERSION = "2026-12-05-yalla-circle";
 const WEBHOOK: Actor = { type: "webhook", name: "Payment provider" };
 
 export type Plan = typeof playPassPlans.$inferSelect;

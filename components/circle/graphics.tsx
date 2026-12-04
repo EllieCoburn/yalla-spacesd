@@ -3,7 +3,6 @@
  * phone width, follow the brand's colors and type, and read the same to screen readers as they look. Motion starts
  * when a graphic scrolls into view (inside a Reveal) and is off for anyone who prefers reduced motion.
  */
-import type { ReactNode } from "react";
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
@@ -90,54 +89,6 @@ export function ContributionBar({ priceCents, allocationCents, size = "md", labe
   );
 }
 
-/** $500 becomes $550: the family's contribution and Yalla's credit meeting in one balance. */
-export function ContributionMerge({ priceCents, allocationCents }: { priceCents: number; allocationCents: number }) {
-  const bonus = allocationCents - priceCents;
-  return (
-    <figure aria-label={`A ${usd(priceCents)} monthly contribution, plus ${usd(bonus)} from Yalla, becomes ${usd(allocationCents)} to spend.`} className="mx-auto w-full max-w-[34rem]">
-      <svg viewBox="0 0 540 250" className="h-auto w-full" aria-hidden>
-        <defs>
-          <GiftFill id="merge-gift" />
-        </defs>
-        {/* Your contribution */}
-        <g className="circle-pop" style={{ ["--d" as string]: "150ms" }}>
-          <circle cx="112" cy="120" r="92" fill="var(--color-ink)" />
-          <text x="112" y="112" textAnchor="middle" fill="var(--color-chalk)" fontFamily="var(--font-serif)" fontSize="40">
-            {usd(priceCents)}
-          </text>
-          <text x="112" y="142" textAnchor="middle" fill="var(--color-chalk)" opacity="0.75" fontFamily="var(--font-sans)" fontSize="13" letterSpacing="1.5">
-            YOU CONTRIBUTE
-          </text>
-        </g>
-        {/* From Yalla */}
-        <g className="circle-pop" style={{ ["--d" as string]: "650ms" }}>
-          <circle cx="270" cy="46" r="34" fill="url(#merge-gift)" />
-          <text x="270" y="53" textAnchor="middle" fill="var(--color-chalk)" fontFamily="var(--font-serif)" fontSize="20">
-            +{usd(bonus)}
-          </text>
-          <text x="270" y="102" textAnchor="middle" fill="var(--color-blue)" fontFamily="var(--font-sans)" fontSize="12" letterSpacing="1.4">
-            FROM YALLA
-          </text>
-        </g>
-        {/* Arrow */}
-        <path d="M226 158 C 262 182, 300 180, 334 154" fill="none" stroke="var(--color-blue)" strokeWidth="1.6" strokeDasharray="4 5" />
-        <path d="M326 150 l9 4 -7 7" fill="none" stroke="var(--color-blue)" strokeWidth="1.6" />
-        {/* The balance */}
-        <g className="circle-pop" style={{ ["--d" as string]: "1150ms" }}>
-          <circle cx="438" cy="120" r="96" fill="none" stroke="var(--color-blue)" strokeWidth="2" />
-          <circle cx="438" cy="120" r="84" fill="var(--color-mist)" />
-          <text x="438" y="114" textAnchor="middle" fill="var(--color-ink)" fontFamily="var(--font-serif)" fontSize="44">
-            {usd(allocationCents)}
-          </text>
-          <text x="438" y="144" textAnchor="middle" fill="var(--color-ink-soft)" fontFamily="var(--font-sans)" fontSize="13" letterSpacing="1.5">
-            TO SPEND
-          </text>
-        </g>
-      </svg>
-    </figure>
-  );
-}
-
 type WalletDebit = { child: string; what: string; when: string; cents: number };
 
 /** One household wallet funding different children's reservations. */
@@ -178,69 +129,9 @@ export function FamilyWallet({ startCents, debits }: { startCents: number; debit
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export type MonthTile = { week: number; day: number; label: string; kind: "full" | "half" | "weekend" | "evening" | "immersive" | "camp"; child?: string };
 
-const TILE: Record<MonthTile["kind"], { cls: string; short: string }> = {
-  full: { cls: "bg-ink text-chalk", short: "Full day" },
-  half: { cls: "bg-ink/70 text-chalk", short: "Half day" },
-  weekend: { cls: "bg-blue text-chalk", short: "Weekend" },
-  evening: { cls: "bg-oxblood text-chalk", short: "Evening" },
-  immersive: { cls: "bg-blue/75 text-chalk", short: "Play" },
-  camp: { cls: "bg-stone text-ink", short: "Camp" },
-};
 
 /** A month where every week looks different: no fixed schedule. */
-export function FlexibleMonth({ tiles, notes }: { tiles: MonthTile[]; notes: string[] }) {
-  return (
-    <figure aria-label={`An example month: ${notes.join(" ")}`} className="w-full">
-      <div aria-hidden className="grid grid-cols-[2.6rem_repeat(7,minmax(0,1fr))] gap-1 text-[0.62rem] sm:grid-cols-[4.5rem_repeat(7,minmax(0,1fr))] sm:gap-1.5 sm:text-[0.7rem]">
-        <span />
-        {DAYS.map((d, i) => (
-          <span key={d} className={`pb-1 text-center uppercase tracking-[0.14em] ${i >= 5 ? "text-blue" : "text-ink-soft"}`}>
-            {d.slice(0, 1)}
-            <span className="hidden sm:inline">{d.slice(1)}</span>
-          </span>
-        ))}
-        {[0, 1, 2, 3].map((w) => (
-          <Row key={w} week={w} tiles={tiles.filter((t) => t.week === w)} />
-        ))}
-      </div>
-      <figcaption className="mt-6 grid gap-x-8 gap-y-2 text-[0.88rem] text-ink-soft sm:grid-cols-2">
-        {notes.map((n, i) => (
-          <p key={n} className="flex gap-3">
-            <span className="font-serif text-blue italic">{i + 1}</span>
-            {n}
-          </p>
-        ))}
-      </figcaption>
-    </figure>
-  );
-}
-
-function Row({ week, tiles }: { week: number; tiles: MonthTile[] }) {
-  return (
-    <>
-      <span className="self-center pr-1 font-serif text-[0.78rem] text-ink-soft italic sm:text-[0.9rem]">
-        <span className="sm:hidden">W{week + 1}</span>
-        <span className="hidden sm:inline">Week {week + 1}</span>
-      </span>
-      {DAYS.map((_, d) => {
-        const here = tiles.filter((t) => t.day === d);
-        return (
-          <span key={d} className={`relative flex min-h-12 flex-col gap-1 rounded-sm p-0.5 sm:min-h-16 ${d >= 5 ? "bg-mist/70" : "bg-sand/45"}`}>
-            {here.map((t, i) => (
-              <span key={i} className={`circle-pop flex items-end rounded-sm px-1 py-1 leading-tight ${t.kind === "half" && here.length === 1 ? "basis-[55%]" : "flex-1"} ${TILE[t.kind].cls}`} style={{ ["--d" as string]: `${200 + week * 180 + i * 80}ms` }}>
-                <span className="hidden sm:block">{t.label}</span>
-                <span className="sm:hidden">{TILE[t.kind].short.split(" ")[0]}</span>
-              </span>
-            ))}
-          </span>
-        );
-      })}
-    </>
-  );
-}
-
 /** Two children, one membership: one on a weekday, the other on Saturday, both drawing on the same balance. */
 export function SiblingWeek({ a, b, startCents }: { a: { name: string; what: string; day: number; cents: number }; b: { name: string; what: string; day: number; cents: number }; startCents: number }) {
   const lane = (c: typeof a, tone: string) => (
@@ -283,57 +174,62 @@ export function SiblingWeek({ a, b, startCents }: { a: { name: string; what: str
   );
 }
 
-/** The weekly release: Circle families first, then everyone, then the week itself, with unused Circle spots released. */
-export function ReleaseTimeline({ releaseLabel, publicLabel, windowHours, unusedHours }: { releaseLabel: string; publicLabel: string; windowHours: number; unusedHours: number }) {
-  const steps: { when: string; title: string; body: ReactNode; tone: string }[] = [
-    { when: releaseLabel, title: "Next week opens to Circle families", body: "See every cohort’s availability for Monday to Sunday and book the days that fit.", tone: "bg-blue" },
-    ...(windowHours > 0 ? [{ when: publicLabel, title: "Then to everyone", body: `After ${windowHours} hours of Circle priority, the remaining spots open to all families.`, tone: "bg-ink" }] : []),
-    { when: unusedHours > 0 ? `${unusedHours} hours before each session` : "Until each session starts", title: "Unused Circle spots are released", body: "Spots set aside for Circle families that aren’t booked open up, so no place goes to waste.", tone: "bg-stone" },
-    { when: "Monday to Sunday", title: "Your week, your way", body: "A full day to work, a Saturday together, an evening to yourselves. Different every week.", tone: "bg-oxblood" },
-  ];
+/**
+ * Small illustrations for "How it works", drawn from the Circle mark's dots: choosing a membership, getting first
+ * pick on Friday evening, building a week from different kinds of care, and a next week that looks different.
+ */
+export function StepArt({ step, className = "" }: { step: 1 | 2 | 3 | 4; className?: string }) {
+  const ink = "var(--color-ink)";
+  const blue = "var(--color-blue)";
+  const tint = "#a9acf7";
+  const stone = "var(--color-stone)";
+  const ox = "var(--color-oxblood)";
   return (
-    <ol className="relative grid gap-8 md:grid-cols-4 md:gap-6">
-      <span aria-hidden className="absolute top-3 right-0 left-3 hidden h-px bg-line md:block" />
-      <span aria-hidden className="absolute top-3 bottom-0 left-3 w-px bg-line md:hidden" />
-      {steps.map((s, i) => (
-        <li key={s.title} className="relative pl-10 md:pl-0">
-          <span aria-hidden className={`circle-pop absolute top-0 left-0 grid h-6 w-6 place-items-center rounded-full text-[0.7rem] md:relative ${s.tone} ${s.tone === "bg-stone" ? "text-ink" : "text-chalk"}`} style={{ ["--d" as string]: `${200 + i * 200}ms` }}>
-            {i + 1}
-          </span>
-          <p className="eyebrow mt-0 text-[0.6rem] text-blue md:mt-5">{s.when}</p>
-          <p className="display mt-2 text-[1.35rem]">{s.title}</p>
-          <p className="mt-2 text-[0.92rem] text-ink-soft">{s.body}</p>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** A cohort's day with some spots set aside for Circle families (part of its capacity, never extra). */
-export function CohortSpots({ total = 10, circle = 3 }: { total?: number; circle?: number }) {
-  return (
-    <figure aria-label={`A cohort day with ${total} spots, ${circle} of them set aside for Circle families. They’re part of the cohort’s usual capacity.`}>
-      <div aria-hidden className="flex flex-wrap gap-2">
-        {Array.from({ length: total }, (_, i) => (
-          <span
-            key={i}
-            className={`circle-pop grid h-9 w-9 place-items-center rounded-full sm:h-11 sm:w-11 ${i < circle ? "border-2 border-blue bg-mist" : "border border-ink/25 bg-paper"}`}
-            style={{ ["--d" as string]: `${150 + i * 60}ms` }}
-          >
-            {i < circle ? <CircleMark className="h-4 w-4 sm:h-5 sm:w-5" /> : null}
-          </span>
-        ))}
-      </div>
-      <figcaption className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-[0.84rem] text-ink-soft">
-        <span className="flex items-center gap-2">
-          <span aria-hidden className="h-3 w-3 rounded-full border-2 border-blue bg-mist" />
-          Set aside for Circle families
-        </span>
-        <span className="flex items-center gap-2">
-          <span aria-hidden className="h-3 w-3 rounded-full border border-ink/25 bg-paper" />
-          Open to every family
-        </span>
-      </figcaption>
-    </figure>
+    <svg viewBox="0 0 120 120" className={className} aria-hidden>
+      {step === 1 ? (
+        <g>
+          {/* Three memberships, the chosen one held in a ring */}
+          <circle cx="28" cy="78" r="13" fill={stone} />
+          <circle cx="60" cy="66" r="19" fill={tint} />
+          <circle cx="60" cy="66" r="27" fill="none" stroke={blue} strokeWidth="2" strokeDasharray="3 5" strokeLinecap="round" />
+          <circle cx="96" cy="52" r="15" fill={ink} />
+          <circle className="circle-pop" style={{ ["--d" as string]: "500ms" }} cx="74" cy="44" r="7" fill={blue} />
+        </g>
+      ) : step === 2 ? (
+        <g>
+          {/* Friday evening: a moon over the week's first page */}
+          <rect x="22" y="34" width="68" height="62" rx="12" fill="var(--color-paper)" stroke={ink} strokeWidth="2" />
+          <path d="M22 50h68" stroke={ink} strokeWidth="2" />
+          {[0, 1, 2, 3].map((r) => [0, 1, 2].map((c) => <circle key={`${r}${c}`} cx={38 + c * 18} cy={62 + r * 0} r="4.5" fill={r === 0 && c === 0 ? blue : stone} />))}
+          <circle cx="38" cy="80" r="4.5" fill={stone} />
+          <circle cx="56" cy="80" r="4.5" fill={stone} />
+          <circle cx="74" cy="80" r="4.5" fill={stone} />
+          <circle className="circle-pop" style={{ ["--d" as string]: "400ms" }} cx="94" cy="30" r="14" fill={blue} />
+          <circle cx="100" cy="25" r="11" fill="var(--color-chalk)" />
+        </g>
+      ) : step === 3 ? (
+        <g>
+          {/* A week built from different kinds of care */}
+          <rect x="14" y="40" width="22" height="46" rx="11" fill={ink} />
+          <rect x="40" y="40" width="22" height="24" rx="11" fill="#4a4e7a" />
+          <rect x="66" y="58" width="22" height="28" rx="11" fill={ox} />
+          <rect className="circle-pop" style={{ ["--d" as string]: "350ms" }} x="92" y="40" width="22" height="30" rx="11" fill={blue} />
+          <circle cx="51" cy="78" r="8" fill={tint} />
+          <circle cx="77" cy="44" r="6" fill={stone} />
+        </g>
+      ) : (
+        <g>
+          {/* This week and next, arranged differently */}
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <circle key={`a${i}`} cx={18 + i * 14} cy="44" r="5" fill={[0, 2, 3].includes(i) ? ink : stone} />
+          ))}
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <circle key={`b${i}`} className="circle-pop" style={{ ["--d" as string]: `${300 + i * 60}ms` }} cx={18 + i * 14} cy="80" r="5" fill={[1, 4].includes(i) ? ox : i === 5 ? blue : stone} />
+          ))}
+          <path d="M104 50c10 8 10 20 0 26" fill="none" stroke={blue} strokeWidth="2" strokeLinecap="round" />
+          <path d="M100 73l4 4 5-3" fill="none" stroke={blue} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+      )}
+    </svg>
   );
 }

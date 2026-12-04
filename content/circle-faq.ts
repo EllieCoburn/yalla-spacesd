@@ -41,7 +41,6 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     id: "circle-how-it-works",
     group: "getting-started",
     category: "play-pass",
-    pages: { "play-pass": 3 },
     order: 20,
     status: "published",
     question: "How does membership work?",
@@ -76,7 +75,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I join if my child has never attended Yalla?",
     answer:
-      "Yes. When you [join](/circle/join), tell us about yourself and your children, and your Family Portal opens as soon as your first payment goes through. Before your child’s first session, complete their onboarding packet in the [Family Portal](/portal); every child onsite needs one.",
+      "Yes. When you [join](/circle/join), tell us about yourself and your children, and your Family Portal opens as soon as your first payment goes through. Before your child’s first session, complete their onboarding packet in the [Family Portal](/portal). Every child onsite needs one.",
   },
   {
     id: "circle-which-membership",
@@ -124,9 +123,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 100,
     status: "published",
-    question: "Does membership guarantee my child a spot?",
+    question: "Am I guaranteed a spot on a particular day?",
     answer:
-      "No. Every reservation is subject to availability, for members and everyone else. A Circle gives you first access when the calendar opens and, on some days, spots set aside for Circle families, but it doesn’t guarantee a particular day, time or cohort. If a session is full, you can join the waitlist from the booking calendar.",
+      "Not on a particular day. Every reservation depends on availability. What membership gives you is a real head start: first access when each week opens, and spaces set aside for Circle families. Book on Friday evening for the widest choice, and if a day you want is full, join the waitlist from the calendar.",
   },
 
   /* ── Family and siblings ── */
@@ -167,7 +166,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I book multiple children on the same day?",
     answer:
-      "Yes, subject to availability. Choose each child who’s coming when you check out; we’ll only offer the sessions that fit each child’s age. Your balance covers each child’s booking, and anything beyond it is paid by card.",
+      "Yes, subject to availability. Choose each child who’s coming when you check out, and we’ll only offer the sessions that fit each child’s age. Your balance covers each child’s booking, and anything beyond it is paid by card.",
   },
   {
     id: "circle-sibling-discount",
@@ -217,54 +216,31 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     group: "reservations",
     category: "play-pass",
     order: 190,
-    status: "draft",
-    needs: "The weekly release day and time (currently Friday, 6pm Pacific by default) and the length of the Circle-only window (24 hours by default), plus which programs Yalla releases weekly.",
-    question: "When does the weekly booking calendar open?",
+    status: "published",
+    question: "When can I book childcare?",
     answer:
-      "For programs Yalla releases week by week, next week’s calendar (Monday to Sunday) opens to Circle families first on Friday evening, then to everyone once the Circle-only window ends. We email you when your week is ready to plan.",
+      "Each week’s calendar, Monday to Sunday, opens every Friday at 6pm Pacific. Circle families have the first 24 hours to themselves, then booking opens to everyone. We’ll email you when your week is ready to plan, and you can book any time after that until each program’s usual cut-off. [See what’s open now](/book).",
   },
   {
     id: "circle-priority-booking",
     group: "reservations",
     category: "play-pass",
+    pages: { "play-pass": 3 },
     order: 200,
-    status: "draft",
-    needs: "The release time and the length of the Circle-only window before this can say exactly when members get first access.",
-    question: "What does priority booking mean?",
+    status: "published",
+    question: "How does priority booking work?",
     answer:
-      "Circle families can book first. For programs Yalla releases week by week, next week’s calendar opens to Circle families on Friday evening, and to everyone else after a Circle-only window. You’ll get a “Your week at Yalla is ready to plan” email when it opens.\n\nPriority booking means first access, not a guaranteed spot: dates, times and cohort placements are always subject to availability. It applies while your membership is active and in good standing, not while it’s paused or a payment is outstanding.",
+      "Every Friday at 6pm Pacific, next week’s calendar opens to Circle families first. For the next 24 hours, only Circle families can book, so you have the widest choice of days and age groups. After that, anything still open is available to everyone.\n\nPriority booking is part of every active membership.",
   },
   {
     id: "circle-designated-spots",
     group: "reservations",
     category: "play-pass",
     order: 210,
-    status: "draft",
-    needs: "When unused Circle spots open to everyone (48 hours before the session by default).",
-    question: "What are designated Circle spots?",
-    answer:
-      "On select days, some cohorts set aside a few of their regular spots for Circle families. They’re part of the cohort’s usual capacity, not extra places, and Circle families’ bookings fill them first. Any Circle spots still free a set time before the session open to everyone.",
-  },
-  {
-    id: "circle-every-cohort",
-    group: "reservations",
-    category: "play-pass",
-    order: 220,
     status: "published",
-    question: "Does every cohort reserve space for Circle families?",
+    question: "Are spaces reserved for Circle members?",
     answer:
-      "No. Yalla chooses which cohorts and days have Circle spots, and many don’t. Where there aren’t any, Circle families book the same spots as everyone else, with first access when the calendar opens.",
-  },
-  {
-    id: "circle-how-far-ahead",
-    group: "reservations",
-    category: "play-pass",
-    order: 230,
-    status: "draft",
-    needs: "The weekly release timing, and which programs release weekly versus further ahead (camps, Happenings).",
-    question: "How far in advance can I book care?",
-    answer:
-      "It depends on the program. For programs Yalla releases week by week, you can book next week once its calendar opens on Friday evening, Circle families first. Camps and Happenings can be booked as soon as their dates are on the calendar. [Explore Yalla](/book) shows everything you can book right now.",
+      "Yes. Every week, we set aside spaces for Circle families in each of our age groups on select days, so there’s room for you even without a standing schedule.\n\nIf a set-aside space hasn’t been booked by a Circle family 48 hours before the session, we open it to everyone, so no child misses out on a free spot.",
   },
   {
     id: "circle-same-day",
@@ -272,9 +248,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 240,
     status: "published",
-    question: "Can I book care on the same day?",
+    question: "Can I book childcare at the last minute?",
     answer:
-      "Sometimes, if a spot is free. Yalla Flex booking for a day closes at 8:00am that morning, so our team has time to prepare for your child. We can’t promise same-day availability, for members or anyone else. [Explore Yalla](/book) shows what’s open.",
+      "Often, yes, if there’s a space. You can book right up to each program’s cut-off. Yalla Flex closes at 8:00am on the day so our team can get ready for your child. [See what’s open now](/book).",
   },
   {
     id: "circle-different-days",
@@ -282,8 +258,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 250,
     status: "published",
-    question: "Can I attend on different days each week?",
-    answer: "Yes. There are no fixed days with a Circle: book whichever days suit your family each week, subject to availability.",
+    question: "Do I need to attend on the same days every week?",
+    answer:
+      "No. That’s the point of Yalla Circle. Book whichever days suit your family each week, and change them the next. Your child still comes back to the same spaces, educators and community.",
   },
   {
     id: "circle-multiple-days",
@@ -406,7 +383,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "How does the 5% member saving work?",
     answer:
-      "Once your balance has been applied, whatever is left costs 5% less. The saving is never applied to the part your balance covers, and it still applies when your balance has run out.\n\nFor example, two full Flex days at $160 each come to $320. A $270 balance covers $270, leaving $50; the 5% saving takes off $2.50, so you pay $47.50 by card.\n\nThe saving applies while your membership is active and in good standing, not while it’s paused or a payment is outstanding.",
+      "Once your balance has been applied, whatever is left costs 5% less. The saving is never applied to the part your balance covers, and it still applies when your balance has run out.\n\nFor example, two full Flex days at $160 each come to $320. A $270 balance covers $270, leaving $50. The 5% saving takes off $2.50, so you pay $47.50 by card.\n\nThe saving applies while your membership is active and in good standing, not while it’s paused or a payment is outstanding.",
   },
   {
     id: "circle-split-payment",
@@ -424,9 +401,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 390,
     status: "published",
-    question: "What happens if I don’t use my full balance?",
+    question: "What happens to unused membership credit?",
     answer:
-      "It carries forward to the next month, and next month’s balance is added on top. The part you paid for never expires, with no deadline to use it. Because complimentary Circle credit is always used first when you book, it’s the first part of your balance you spend.",
+      "It carries forward to the next month, and next month’s credit is added on top. The part you paid for never expires and stays yours if you cancel. Yalla’s complimentary credit is always used first when you book.",
   },
   {
     id: "circle-purchased-rollover",
@@ -581,6 +558,16 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     answer:
       "Anything you book on our website: [Yalla Flex](/programs/yalla-flex) full and half days, [Camp Yalla](/programs/camp-yalla), [Yalla Happenings](/programs/yalla-happenings) (Weekend Play, Immersive Play, After Hours evenings and more), extras like Early Bird, and spaces you reserve. Use it for any of your children, on whichever days suit you, and everything beyond your balance is 5% less.",
   },
+  {
+    id: "circle-across-programs",
+    group: "services",
+    category: "play-pass",
+    order: 555,
+    status: "published",
+    question: "Can I use my membership across different Yalla programs?",
+    answer:
+      "Yes. One balance works across everything you book with us, from weekday Flex days to camps, weekend play and evenings out, for any of your children. Mix them however your week needs.",
+  },
 
   /* ── Managing your membership ── */
   {
@@ -682,8 +669,8 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 650,
     status: "published",
-    question: "What happens if I cancel a reservation?",
-    answer: `Cancel at least 24 hours before your reservation begins and what you paid comes back to your Yalla Wallet as credit that doesn’t expire. The part you paid from your Circle balance comes back as Yalla Wallet credit you can use for anything you book with us; it isn’t added back to your Circle balance. Discounts, including the member saving, aren’t turned into credit.\n\nCancellations less than 24 hours ahead and no-shows don’t receive credit. Cancel in your [Family Portal](/portal), by phone at 619.775.4008 or by email at [hello@yallaspacesd.com](mailto:hello@yallaspacesd.com). Read our full ${POLICY_LINK}.`,
+    question: "How do cancellations work?",
+    answer: `Cancel at least 24 hours before your reservation begins and what you paid comes back to your Yalla Wallet as credit that doesn’t expire. The part you paid from your Circle balance comes back as Yalla Wallet credit you can use for anything you book with us. It isn’t added back to your Circle balance. Discounts, including the member saving, aren’t turned into credit.\n\nCancellations less than 24 hours ahead and no-shows don’t receive credit. Cancel in your [Family Portal](/portal), by phone at 619.775.4008 or by email at [hello@yallaspacesd.com](mailto:hello@yallaspacesd.com). Read our full ${POLICY_LINK}.`,
   },
   {
     id: "circle-reschedule",

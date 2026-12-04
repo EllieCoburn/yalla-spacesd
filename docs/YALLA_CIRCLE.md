@@ -14,7 +14,7 @@ Prices and credit live in the database (Admin → Yalla Circle → Memberships &
 
 | Area | Path |
 | --- | --- |
-| Landing page (hero, graphics, month explorer, calculator, priority booking, what it's for, five key questions) | `/circle` · `app/(site)/circle/page.tsx`, `components/circle/*` |
+| Landing page (hero, how it works, member priority, week planner, memberships, family wallet, calculator, what it's for, five key questions) | `/circle` · `app/(site)/circle/page.tsx`, `components/circle/*` |
 | Help centre | `/circle/questions` (search and topics) |
 | Offering comparison | `/experience#find-your-fit` · `components/site/OfferingCompare.tsx` |
 | Join and welcome | `/circle/join?plan=circle-500`, `/circle/welcome` |
@@ -47,7 +47,7 @@ Welcome & enrollment confirmation (with the automatic renewal terms), monthly wa
 
 ## Decisions needed before public launch
 
-1. Release day/time, Circle-only window, unused-spot release (Settings → Yalla Circle; flagged "needs your decision").
+1. Decided: Friday 6pm Pacific release, 24 hours of Circle-only booking, unused Circle spots open 48 hours before a session (Settings → Yalla Circle, still editable). The landing page and FAQ say this, so turn the weekly release on for the programs it should apply to (Admin → Yalla Circle → Priority booking) and set aside Circle spots before launch.
 2. Which programs release weekly, and how many Circle spots per cohort/day (Admin → Priority booking). Nothing releases weekly until you turn it on.
 3. Complimentary credit: today it never expires and stays after cancellation (nothing was introduced). If you want expiry or forfeiture, get California advice first (gift-certificate / prepaid-value rules) and disclose it before purchase.
 4. Billing terms wording (`content/circle.ts` `billingTerms`; `TERMS_VERSION` bumped to `2026-12-04-yalla-circle`). Have it reviewed for California's Automatic Renewal Law (clear terms before purchase, affirmative consent, acknowledgment email, online cancellation — all present).
