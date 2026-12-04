@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readCart, writeCart } from "@/lib/booking/cart";
 import { Mark } from "@/components/brand/Mark";
+import { AttendanceTag } from "@/components/site/AttendanceTag";
 import type { PublicSession } from "@/lib/ops/public-booking";
 import { addDaysISO, fmtDate, fmtTime, todayLA } from "@/lib/time";
 import { Checkout, type SavedChild, type SignedInGuardian } from "./Checkout";
@@ -592,7 +593,7 @@ function ageGroupTitle(s: PublicSession) {
 }
 
 const kindName: Record<string, string> = {
-  drop_in: "Yalla Flex · Drop-in",
+  drop_in: "Yalla Flex · Coworking day",
   nature: "Yalla Outside",
   weekend: "Yalla Happenings",
   happening: "Yalla Happenings",
@@ -666,6 +667,7 @@ function SessionRow({
           <span className={`display mt-1 block text-[1.35rem] ${dim}`}>
             {s.kind === "drop_in" && s.closure ? `Yalla closed · ${s.closure}` : (heading ?? s.title)}
           </span>
+          {!(s.kind === "drop_in" && s.closure) ? <AttendanceTag slug={s.programSlug} className={`mt-2 ${dim}`} /> : null}
           {s.campToday ? (
             <a href={`/book?offering=camp&date=${s.localDate}`} className="mt-1 inline-block text-[0.82rem] font-medium text-blue underline decoration-blue/50 underline-offset-4 transition-colors hover:text-blue-deep hover:decoration-blue-deep">
               Camp Yalla runs this day. Explore camp →

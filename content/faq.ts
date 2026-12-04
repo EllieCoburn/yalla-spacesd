@@ -309,7 +309,7 @@ export const DEFAULT_FAQS: Faq[] = [
     status: "published",
     question: "What is Yalla Flex?",
     answer:
-      "Yalla Flex is drop-in childcare and coworking for families who need care here and there rather than a regular membership. On the days you book, your child spends the day in a play environment with similarly aged peers and attentive educarers and guides, while you settle into our coworking space a few steps away. [See available days](/book?offering=drop_in).",
+      "Yalla Flex is flexible coworking with onsite childcare, for families who need care here and there rather than a regular membership. On the days you book, your child spends the day in a play environment with similarly aged peers and attentive educarers and guides, while you settle into our coworking space a few steps away. [See available days](/book?offering=drop_in).",
   },
   {
     id: "what-is-camp",

@@ -131,7 +131,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   /* ── Family and siblings ── */
   {
     id: "circle-per-household",
-    pages: { "play-pass": 4 },
+    pages: { "play-pass": 5 },
     group: "family",
     category: "play-pass",
     order: 110,
@@ -214,7 +214,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   /* ── Reservations and availability ── */
   {
     id: "circle-calendar-opens",
-    pages: { "play-pass": 5 },
+    pages: { "play-pass": 6 },
     group: "reservations",
     category: "play-pass",
     order: 190,
@@ -225,7 +225,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-priority-booking",
-    pages: { "play-pass": 6 },
+    pages: { "play-pass": 7 },
     group: "reservations",
     category: "play-pass",
     order: 200,
@@ -306,19 +306,20 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-onsite",
-    group: "reservations",
+    pages: { "play-pass": 2 },
+    group: "getting-started",
     category: "play-pass",
-    order: 300,
+    order: 15,
     status: "published",
-    question: "Do I need to remain onsite?",
+    question: "Do I need to stay onsite while my child is at Yalla?",
     answer:
-      "It depends on the program, and your membership doesn’t change it:\n\n- **Yalla Flex**: yes. A parent or designated caregiver stays onsite, with coworking in our common areas included.\n- **Immersive Play Sessions**: you’re welcome to stay, and can add coworking when you book.\n- **Camp Yalla, Weekend Play and After Hours evenings**: no. You’re free to head off while your child plays.\n\nWhenever you leave, an authorized adult needs to stay reachable and able to collect your child if needed. See [parent presence](/policies#parent-presence).",
+      "It depends on the program you choose. During Yalla Flex, parents remain onsite and enjoy our coworking spaces while their children are cared for nearby.\n\nOur designated drop-off sessions, including Immersive Play, weekend offerings, and Parents’ Night Out, give you the freedom to head out and spend that time however you’d like.\n\nYour Circle membership allows you to enjoy both types of programming."
   },
 
   /* ── Credits and payments ── */
   {
     id: "circle-monthly-price",
-    pages: { "play-pass": 2 },
+    pages: { "play-pass": 3 },
     group: "credits",
     category: "play-pass",
     order: 310,
@@ -378,7 +379,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-member-saving",
-    pages: { "play-pass": 10 },
+    pages: { "play-pass": 11 },
     group: "credits",
     category: "play-pass",
     order: 370,
@@ -399,7 +400,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-unused-balance",
-    pages: { "play-pass": 9 },
+    pages: { "play-pass": 10 },
     group: "credits",
     category: "play-pass",
     order: 390,
@@ -552,7 +553,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-what-for",
-    pages: { "play-pass": 3 },
+    pages: { "play-pass": 4 },
     group: "services",
     category: "play-pass",
     order: 550,
@@ -605,7 +606,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-cancel",
-    pages: { "play-pass": 11 },
+    pages: { "play-pass": 12 },
     group: "managing",
     category: "play-pass",
     order: 590,
@@ -616,7 +617,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-commitment",
-    pages: { "play-pass": 7 },
+    pages: { "play-pass": 8 },
     group: "managing",
     category: "play-pass",
     order: 600,
@@ -669,7 +670,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   /* ── Cancellations and changes ── */
   {
     id: "circle-cancel-reservation",
-    pages: { "play-pass": 8 },
+    pages: { "play-pass": 9 },
     group: "changes",
     category: "play-pass",
     order: 650,

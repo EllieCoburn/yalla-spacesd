@@ -7,10 +7,11 @@ import { circleFaqData } from "@/components/circle/faq-data";
 import { FaqAccordion } from "@/components/faq/FaqAccordion";
 import { CircleMark, ContributionBar, FamilyWallet, SiblingWeek, StepArt } from "@/components/circle/graphics";
 import { WeekPlanner } from "@/components/circle/WeekPlanner";
+import { AttendanceIcon, AttendanceTag } from "@/components/site/AttendanceTag";
 import { CtaBand } from "@/components/site/PageParts";
 import { Arrow, Button, Eyebrow, Index } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
-import { CIRCLE_FOR, PLAN_DEFAULTS, WALLET_EXPLAINER, WEEK_CHILD, WEEK_SLUG } from "@/content/circle";
+import { PLAN_DEFAULTS, WALLET_EXPLAINER, WEEK_CHILD, WEEK_SLUG } from "@/content/circle";
 import { programHours, resolveWeeks } from "@/lib/circle/week";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { FAMILY_RATE } from "@/lib/booking/family-rate";
@@ -20,19 +21,45 @@ import { offeredPlans, openSubscription } from "@/lib/circle/membership";
 import { releaseConfig } from "@/lib/circle/priority";
 import { memberDiscountPercent } from "@/lib/circle/savings";
 import { getDb, isDbConfigured } from "@/lib/db";
+import { ATTENDANCE_LABEL, ATTENDANCE_LINE } from "@/lib/programs/attendance";
 import { fmtTime, zonedDateTime } from "@/lib/time";
 import { getGuardian } from "../portal/session";
 
 export const metadata: Metadata = {
   title: "Yalla Circle · Flexible family membership",
   description:
-    "One monthly membership for your whole family: flexible weekday, evening and weekend care at Yalla, complimentary credit every month, 5% off beyond your balance, and priority booking. From $250 a month.",
+    "One monthly membership for your whole family: coworking days with onsite childcare at Yalla Flex, plus drop-off evenings, weekend sessions and camps. Complimentary credit every month, 5% off beyond your balance, and priority booking. From $250 a month.",
 };
 export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 /** "What it's for": Flex first, then camp, weekends, evenings and the rest. */
 const ORDER = ["yalla-flex", "camp-yalla", "yalla-weekends", "yalla-after-hours", "immersive-play", "yalla-happenings"];
+/** "Work here. Head out." The two kinds of program a Circle balance covers, and what each is good for. */
+const TWO_WAYS = [
+  {
+    type: "onsite" as const,
+    title: "Work here",
+    body: "Coworking is included with every Yalla Flex day.",
+    programs: [
+      { name: "Yalla Flex full days", note: "Weekdays, 8:30am – 4:30pm", href: "/programs/yalla-flex" },
+      { name: "Yalla Flex half days", note: "Weekday mornings", href: "/programs/yalla-flex" },
+    ],
+    good: "Good for deadlines, focused workdays and weeks when you want your little one close.",
+  },
+  {
+    type: "dropoff" as const,
+    title: "Head out",
+    body: "",
+    programs: [
+      { name: "Immersive Play", note: "Three-hour sessions", href: "/programs/yalla-happenings#about-immersive" },
+      { name: "Weekend Play", note: "Weekend mornings and afternoons", href: "/programs/yalla-happenings#about-weekend" },
+      { name: "After Hours Evenings", note: "Parents’ Night Out", href: "/programs/yalla-happenings#about-evening" },
+      { name: "Camp Yalla", note: "When schools are closed", href: "/programs/camp-yalla" },
+    ],
+    good: "Good for appointments and errands, a workout, date night, time with friends or simply some rest.",
+  },
+];
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** Without a database (previews), the page still explains itself with the standard Flex rates and the default memberships. */
@@ -160,23 +187,42 @@ export default async function CirclePage() {
 
       <LoopDivider />
 
-      {/* Designed for */}
-      <section className="bg-paper py-16 lg:py-20">
-        <div className="shell grid gap-8 lg:grid-cols-12">
+      {/* Two ways to use it: coworking with onsite childcare, and drop-off sessions */}
+      <section id="two-ways" className="scroll-mt-24 bg-paper py-20 lg:py-28">
+        <div className="shell grid gap-12 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-4">
-            <Index n="01">Made for real life</Index>
-            <p className="display mt-5 text-[clamp(1.8rem,1.4rem+1.4vw,2.6rem)]">
-              One membership that fits <em>every kind of week.</em>
+            <Index n="01">Two ways to use it</Index>
+            <h2 className="display mt-6 text-[clamp(2.2rem,1.5rem+2.2vw,3.4rem)]">
+              Work here. Head out. <em>Or a little of both.</em>
+            </h2>
+            <p className="mt-6 text-[1.02rem] text-ink-soft">
+              Your Circle balance covers two kinds of programs. Spend a productive workday in our coworking space with your little one nearby, or drop them off for a
+              session and enjoy the time however you’d like. Each program is clearly labeled, so you always know which one you’re booking.
             </p>
           </div>
-          <ul className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:col-span-7 lg:col-start-6 lg:pt-3">
-            {CIRCLE_FOR.map((w, i) => (
-              <Reveal as="li" key={w} delay={i * 60} className="flex items-start gap-3 border-b border-line pb-4 text-[1.02rem]">
-                <span aria-hidden className="mt-2 h-2 w-2 shrink-0 rounded-full border border-blue" />
-                {w}
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:col-span-8">
+            {TWO_WAYS.map((w, i) => (
+              <Reveal key={w.type} delay={i * 90} className={`flex flex-col rounded-3xl px-7 py-8 ${w.type === "onsite" ? "bg-chalk" : "bg-ink text-chalk"}`}>
+                <span className={`flex h-11 w-11 items-center justify-center rounded-full ${w.type === "onsite" ? "bg-mist text-ink" : "bg-chalk/10 text-chalk"}`}>
+                  <AttendanceIcon type={w.type} className="h-5 w-5" />
+                </span>
+                <p className={`eyebrow mt-6 text-[0.6rem] ${w.type === "onsite" ? "text-blue" : "text-[#a9acf7]"}`}>{ATTENDANCE_LABEL[w.type]}</p>
+                <p className="display mt-3 text-[1.7rem] leading-tight">{w.title}</p>
+                <p className={`mt-3 text-[0.95rem] ${w.type === "onsite" ? "text-ink-soft" : "text-chalk/75"}`}>{ATTENDANCE_LINE[w.type]} {w.body}</p>
+                <ul className={`mt-6 space-y-2 border-t pt-5 text-[0.92rem] ${w.type === "onsite" ? "border-line" : "border-chalk/15"}`}>
+                  {w.programs.map((p) => (
+                    <li key={p.name} className="flex items-baseline justify-between gap-4">
+                      <Link href={p.href} className={`link-underline whitespace-nowrap ${w.type === "onsite" ? "hover:text-blue" : "hover:text-[#a9acf7]"}`}>
+                        {p.name}
+                      </Link>
+                      <span className={`text-right text-[0.8rem] ${w.type === "onsite" ? "text-ink-soft" : "text-chalk/60"}`}>{p.note}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className={`mt-auto pt-6 text-[0.85rem] ${w.type === "onsite" ? "text-ink-soft" : "text-chalk/70"}`}>{w.good}</p>
               </Reveal>
             ))}
-          </ul>
+          </div>
         </div>
       </section>
 
@@ -435,6 +481,7 @@ export default async function CirclePage() {
                       <span>
                         <span className="eyebrow block text-[0.58rem] text-blue">{what[s.kind] ?? (s.slug === "yalla-weekends" ? "Weekend care" : s.slug === "immersive-play" ? "Saturday morning play" : "Yalla Happenings")}</span>
                         <span className="display mt-1 block text-[1.5rem] group-hover:text-blue">{s.name}</span>
+                        <AttendanceTag slug={s.slug} className="mt-2" />
                       </span>
                       <span className="flex items-center gap-4 text-[0.9rem] text-ink-soft">
                         {price}

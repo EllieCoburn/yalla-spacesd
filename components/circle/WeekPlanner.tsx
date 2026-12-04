@@ -7,8 +7,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { monthOn, type Tier } from "@/lib/circle/calculator";
+import { AttendanceIcon, AttendanceTag } from "@/components/site/AttendanceTag";
+import { ATTENDANCE_LABEL, type Attendance } from "@/lib/programs/attendance";
 
-export type WeekBlock = { day: number; title: string; time: string; start: number; end: number; cents: number; tone: "full" | "half" | "weekend" | "evening" | "immersive" | "happening"; href: string };
+export type WeekBlock = { day: number; title: string; time: string; start: number; end: number; cents: number; tone: "full" | "half" | "weekend" | "evening" | "immersive" | "happening"; attend: Attendance | null; href: string };
 export type WeekExample = { key: string; title: string; story: string; blocks: WeekBlock[] };
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -59,6 +61,13 @@ export function WeekPlanner({ weeks, tiers, memberPercent, childLabel }: { weeks
           <p className="max-w-xl font-serif text-[1.3rem] leading-snug text-ink" key={`story-${week.key}`}>
             {week.story}
           </p>
+          <p className="mt-5 flex flex-wrap gap-2">
+            {(["onsite", "dropoff"] as const)
+              .filter((t) => week.blocks.some((b) => b.attend === t))
+              .map((t) => (
+                <AttendanceTag key={t} type={t} />
+              ))}
+          </p>
 
           {/* Planner: days across, hours down (wide screens) */}
           <div className="mt-8 hidden md:block" aria-hidden>
@@ -87,7 +96,10 @@ export function WeekPlanner({ weeks, tiers, memberPercent, childLabel }: { weeks
                         title={`${b.title}, ${b.time}`}
                         style={{ top: `${((b.start - FROM) / (TO - FROM)) * 100}%`, height: `${(Math.max(b.end - b.start, 75) / (TO - FROM)) * 100}%`, ["--d" as string]: `${80 + j * 90}ms` }}
                       >
-                        <span className="text-[0.74rem] font-medium">{b.title}</span>
+                        <span className="flex items-start gap-1 text-[0.74rem] font-medium">
+                          {b.attend ? <AttendanceIcon type={b.attend} className="mt-[0.2rem] h-2.5 w-2.5 opacity-80" /> : null}
+                          {b.title}
+                        </span>
                         {b.end - b.start >= 150 ? <span className="text-[0.66rem] opacity-80">{b.time}</span> : null}
                       </span>
                     ))}
@@ -110,6 +122,7 @@ export function WeekPlanner({ weeks, tiers, memberPercent, childLabel }: { weeks
                           <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${TONE[b.tone].dot}`} />
                           <span>
                             {b.title} <span className="text-ink-soft">· {b.time}</span>
+                            {b.attend ? <span className="block text-[0.76rem] text-ink-soft">{ATTENDANCE_LABEL[b.attend]}</span> : null}
                           </span>
                         </span>
                       ))
@@ -122,7 +135,7 @@ export function WeekPlanner({ weeks, tiers, memberPercent, childLabel }: { weeks
             })}
           </ol>
           <p className="sr-only">
-            {week.title}: {week.blocks.map((b) => `${DAYS[b.day]}, ${b.title}, ${b.time}`).join(". ")}.
+            {week.title}: {week.blocks.map((b) => `${DAYS[b.day]}, ${b.title}${b.attend ? ` (${ATTENDANCE_LABEL[b.attend]})` : ""}, ${b.time}`).join(". ")}.
           </p>
         </div>
 
@@ -135,9 +148,12 @@ export function WeekPlanner({ weeks, tiers, memberPercent, childLabel }: { weeks
                 <li key={j} className="flex items-baseline justify-between gap-4">
                   <span className="flex items-baseline gap-2.5">
                     <span aria-hidden className={`h-2 w-2 shrink-0 translate-y-[-1px] rounded-full ${TONE[b.tone].dot}`} />
-                    <Link href={b.href} className="hover:text-blue">
-                      {b.title}
-                    </Link>
+                    <span>
+                      <Link href={b.href} className="hover:text-blue">
+                        {b.title}
+                      </Link>
+                      {b.attend ? <span className="block text-[0.74rem] text-ink-soft">{ATTENDANCE_LABEL[b.attend]}</span> : null}
+                    </span>
                   </span>
                   <span className="tabular-nums">{usd(b.cents)}</span>
                 </li>

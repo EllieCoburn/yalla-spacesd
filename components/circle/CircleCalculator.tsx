@@ -6,6 +6,8 @@
  */
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { AttendanceIcon } from "@/components/site/AttendanceTag";
+import { ATTENDANCE_LABEL, type Attendance } from "@/lib/programs/attendance";
 import type { PriceBook } from "@/lib/circle/catalog";
 import { monthOn, recommend, type Tier } from "@/lib/circle/calculator";
 import { FAMILY_RATE, familyRateTotal } from "@/lib/booking/family-rate";
@@ -16,6 +18,9 @@ const usd2 = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFract
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 type Counts = { full: number; half: number; weekend: number; evening: number; immersive: number; camp: number };
+
+/** Flex days (full or half) are coworking with onsite childcare. The rest are drop-off sessions. */
+const ROW_ATTEND: Record<string, Attendance> = { full: "onsite", half: "onsite", weekend: "dropoff", evening: "dropoff", immersive: "dropoff", camp: "dropoff" };
 
 export function CircleCalculator({ tiers, book, memberPercent }: { tiers: Tier[]; book: PriceBook; memberPercent: number }) {
   const [children, setChildren] = useState(1);
@@ -82,6 +87,10 @@ export function CircleCalculator({ tiers, book, memberPercent }: { tiers: Tier[]
               <span>
                 <span className="block text-[0.98rem]">{r.label}</span>
                 <span className="block text-[0.76rem] text-ink-soft">{r.help}</span>
+                <span className={`mt-1 flex items-center gap-1.5 text-[0.72rem] ${ROW_ATTEND[r.key] === "onsite" ? "text-ink" : "text-blue"}`}>
+                  <AttendanceIcon type={ROW_ATTEND[r.key]} className="h-3 w-3" />
+                  {ATTENDANCE_LABEL[ROW_ATTEND[r.key]]}
+                </span>
               </span>
               <Stepper value={c[r.key]} min={0} max={20} onChange={(v) => setC({ ...c, [r.key]: v })} label={r.label.toLowerCase()} />
             </li>

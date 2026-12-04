@@ -11,7 +11,7 @@ import { OfferingCompare } from "@/components/site/OfferingCompare";
 
 export const metadata: Metadata = {
   title: "The Yalla Experience",
-  description: "What every Yalla program shares, and the many ways families take part: weekly membership, drop-in days, camps, and Happenings like immersive play, weekend play and evenings out.",
+  description: "What every Yalla program shares, and the many ways families take part: weekly membership, coworking days with onsite childcare, camps, and Happenings like immersive play, weekend play and evenings out.",
 };
 
 const principles: { mark: MarkName; title: string; body: string }[] = [
@@ -32,7 +32,7 @@ export default function ExperiencePage() {
             One way of caring, <em>many ways in.</em>
           </>
         }
-        lede="A drop-in day, a camp week, a weekend morning, an evening out or a weekly rhythm: every way of joining Yalla rests on the same things. Attentive people, thoughtful spaces, and room to play and connect."
+        lede="A coworking day with your little one nearby, a camp week, a weekend morning, an evening out or a weekly rhythm: every way of joining Yalla rests on the same things. Attentive people, thoughtful spaces, and room to play and connect."
         image={{ src: "/photos/paint-hands.jpg", alt: "A toddler dipping a paint-covered hand into a jar of orange paint" }}
       />
 

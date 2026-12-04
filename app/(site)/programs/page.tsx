@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { AttendanceTag } from "@/components/site/AttendanceTag";
 import { CtaBand, PageHero } from "@/components/site/PageParts";
 import { Mark } from "@/components/brand/Mark";
 import { Arrow } from "@/components/ui/primitives";
@@ -9,7 +10,7 @@ import { otherPrograms } from "@/content/programs";
 
 export const metadata: Metadata = {
   title: "Programs",
-  description: "Weekly childcare, drop-in days, camps, and Happenings like immersive play, weekend play and evenings out at Yalla in Bankers Hill, San Diego.",
+  description: "Coworking with onsite childcare at Club Yalla and Yalla Flex, plus drop-off camps and Happenings like immersive play, weekend play and evenings out at Yalla in Bankers Hill, San Diego.",
 };
 
 export default function ProgramsPage() {
@@ -23,7 +24,7 @@ export default function ProgramsPage() {
             A little Yalla <em>for every kind of day.</em>
           </>
         }
-        lede="Drop-in days, camps and Happenings, from immersive play to evenings out. Each has its own shape, and every one shares the same warmth, intention and attention to detail."
+        lede="Coworking days with your child onsite, plus drop-off camps and Happenings, from immersive play to evenings out. Each is clearly labeled, and every one shares the same warmth, intention and attention to detail."
       />
 
       <section className="pb-10">
@@ -45,6 +46,7 @@ export default function ProgramsPage() {
                       {p.short}
                     </p>
                     <h2 className="display mt-3 text-[clamp(2rem,1.5rem+1.8vw,3rem)] transition-colors group-hover:text-blue">{p.name}</h2>
+                    <AttendanceTag slug={p.slug} className="mt-3" />
                     {p.summaryLead ? <p className="mt-4 max-w-xl font-serif text-[1.25rem] leading-snug text-ink">{p.summaryLead}</p> : null}
                     <p className={`${p.summaryLead ? "mt-3" : "mt-4"} max-w-xl text-ink-soft`}>{p.summary}</p>
                   </div>

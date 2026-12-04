@@ -34,7 +34,8 @@ describe("FAQ content", () => {
   it("avoids words Yalla doesn't use", () => {
     for (const f of DEFAULT_FAQS) {
       const text = `${f.question} ${f.answer}`.toLowerCase();
-      for (const w of ["classroom", "daycare", "drop-off", "pick-up", "nap", "teacher", "school year"]) expect(text.includes(w), `${f.id}: ${w}`).toBe(false);
+      // "Drop-off session" is Yalla's own label for programs parents may leave (lib/programs/attendance.ts), so it's allowed.
+      for (const w of ["classroom", "daycare", "pick-up", "nap", "teacher", "school year"]) expect(text.includes(w), `${f.id}: ${w}`).toBe(false);
     }
   });
 

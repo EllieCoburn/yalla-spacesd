@@ -8,6 +8,7 @@ import type { Executor } from "@/lib/db";
 import { programs, sessions } from "@/lib/db/schema";
 import { addonsFor } from "@/lib/booking/addons";
 import { addDaysISO, todayLA } from "@/lib/time";
+import { attendanceOf } from "@/lib/programs/attendance";
 import type { PriceBook } from "./catalog";
 import type { WeekBlock, WeekExample } from "@/components/circle/WeekPlanner";
 import { WEEK_CHILD, WEEK_SCENARIOS, WEEK_SLUG, type WeekItem } from "@/content/circle";
@@ -78,7 +79,7 @@ export function resolveWeeks(book: PriceBook, hours: Record<string, ProgramHours
       if (cents == null) return [];
       const start = toMin(h.start);
       const end = it.service === "flex-half" && h.halfEnd ? toMin(h.halfEnd) : toMin(h.end);
-      return [{ day: it.day, title: TITLE[it.service], time: `${clock(start)} – ${clock(end)}`, start, end, cents, tone: TONE[it.service], href: svc?.href ?? (flex ? "/programs/yalla-flex" : "/book") }];
+      return [{ day: it.day, title: TITLE[it.service], time: `${clock(start)} – ${clock(end)}`, start, end, cents, tone: TONE[it.service], attend: attendanceOf(slug), href: svc?.href ?? (flex ? "/programs/yalla-flex" : "/book") }];
     }),
   })).filter((w) => w.blocks.length >= 2);
 }

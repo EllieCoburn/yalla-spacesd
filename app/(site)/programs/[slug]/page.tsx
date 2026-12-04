@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { AttendanceTag } from "@/components/site/AttendanceTag";
 import { notFound } from "next/navigation";
 import { Mark } from "@/components/brand/Mark";
 import { BOOKING_PAGES, ProgramBookingPage } from "@/components/site/ProgramBookingPage";
@@ -49,6 +50,7 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
               </Reveal>
               <Reveal delay={100}>
                 <h1 className="display mt-6 text-[clamp(3rem,1.6rem+5vw,6.2rem)]">{p.name}</h1>
+                <AttendanceTag slug={p.slug} className="mt-5" />
               </Reveal>
               <Reveal delay={180}>
                 <p className="display mt-5 text-[clamp(1.4rem,1.1rem+1vw,2rem)] text-blue italic">{p.tagline}</p>

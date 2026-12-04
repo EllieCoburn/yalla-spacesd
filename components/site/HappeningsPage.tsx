@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { AttendanceTag } from "@/components/site/AttendanceTag";
+import type { Attendance } from "@/lib/programs/attendance";
 import Link from "next/link";
 import { Mark } from "@/components/brand/Mark";
 import { HappeningsCalendar } from "@/components/site/HappeningsCalendar";
@@ -11,6 +13,9 @@ import type { ProgramContent } from "@/content/programs";
  * Yalla Happenings: one color-coded calendar for every kind of Happening, booked the same way,
  * followed by what each kind is.
  */
+/** Immersive Play, Weekend Play and After Hours are drop-off sessions. Pop-ups each say whether you stay. */
+const HAPPENING_ATTENDANCE: Record<string, Attendance | null> = { immersive: "dropoff", weekend: "dropoff", evening: "dropoff", more: null };
+
 export function HappeningsPage({ p }: { p: ProgramContent }) {
   return (
     <>
@@ -87,6 +92,7 @@ export function HappeningsPage({ p }: { p: ProgramContent }) {
                     <span className={`mt-[0.65rem] h-3 w-3 shrink-0 rounded-full ${t.dot}`} aria-hidden />
                     <span className="display text-[clamp(1.6rem,1.3rem+1vw,2.2rem)] leading-tight">{t.name}</span>
                   </p>
+                  <AttendanceTag type={HAPPENING_ATTENDANCE[t.key]} className="mt-3 ml-6" />
                   <a href={`#dates-${t.key}`} className="mt-4 ml-6 inline-flex items-center gap-2 text-[0.88rem] text-blue underline-offset-4 hover:underline">
                     See dates <Arrow className="h-2.5 w-4" />
                   </a>

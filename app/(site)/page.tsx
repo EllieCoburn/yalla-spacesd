@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { AttendanceTag } from "@/components/site/AttendanceTag";
 import { AvailabilityGlance } from "@/components/booking/AvailabilityGlance";
 import { Facade } from "@/components/brand/Facade";
 import { Mark } from "@/components/brand/Mark";
@@ -99,6 +100,7 @@ export default function Home() {
                       </p>
                       <h3 className="display mt-1.5 text-[1.3rem] transition-colors group-hover:text-blue sm:mt-2 sm:text-[1.55rem]">{p.name}</h3>
                       <p className="mt-1 text-[0.85rem] text-ink-soft sm:text-[0.9rem]">{p.tagline}</p>
+                      <AttendanceTag slug={p.slug} className="mt-2.5" />
                     </div>
                     <Arrow className="mt-8 hidden h-3 w-5 shrink-0 sm:block text-ink-soft transition-transform duration-500 group-hover:translate-x-1 group-hover:text-blue" />
                   </div>

@@ -46,13 +46,13 @@ export const programs: ProgramContent[] = [
     slug: "yalla-flex",
     kind: "drop_in",
     name: "Yalla Flex",
-    short: "Drop-in childcare & coworking",
-    tagline: "Childcare and coworking by the day, Monday to Friday",
+    short: "Coworking + onsite childcare",
+    tagline: "Flexible coworking with onsite childcare, Monday to Friday",
     summaryLead: "A day of play for your child. A productive day for you. All under one roof.",
     summary:
       "Yalla Flex pairs childcare in thoughtfully designed play spaces with dedicated coworking for parents. Book individual sessions Monday through Friday, with full days from 8:30am–4:30pm or half days from 8:30am–12:00pm, subject to availability in our age-based groups. Ideal for flexible schedules, visits to San Diego, or getting to know Yalla.",
     body: [
-      "Yalla Flex is drop-in childcare and coworking for families who need care here and there rather than a regular membership. On the days you book, your child spends the day in a play environment with similarly aged peers and attentive educarers and guides, while you settle into our coworking space a few steps away.",
+      "Yalla Flex is flexible coworking with onsite childcare, for families who need care here and there rather than a regular membership. On the days you book, your child spends the day in a play environment with similarly aged peers and attentive educarers and guides, while you settle into our coworking space just down the hall. A parent or caregiver stays onsite for the whole day, full or half, and coworking is included.",
       "See live availability, choose your days and reserve in a few taps. Your bookings stay in the Family Portal, where you can manage or change them.",
     ],
     image: "/photos/flex-roller-painting.jpg",

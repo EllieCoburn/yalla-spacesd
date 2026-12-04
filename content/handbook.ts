@@ -15,7 +15,7 @@ export type HandbookProgram = "club" | "flex" | "camp" | "happenings";
 
 export const HANDBOOK_PROGRAMS: { key: HandbookProgram; name: string; short: string; line: string }[] = [
   { key: "club", name: "Club Yalla", short: "Club Yalla", line: "Our weekday membership, with a cohort and care team all year." },
-  { key: "flex", name: "Yalla Flex", short: "Flex", line: "Drop-in childcare and coworking, booked by the day." },
+  { key: "flex", name: "Yalla Flex", short: "Flex", line: "Coworking with onsite childcare, booked by the day." },
   { key: "camp", name: "Camp Yalla", short: "Camp", line: "Seasonal camp days for children 18 months to 10 years." },
   { key: "happenings", name: "Yalla Happenings", short: "Happenings", line: "Immersive Play, weekend play, After Hours evenings and pop-ups." },
 ];

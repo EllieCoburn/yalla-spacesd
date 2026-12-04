@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Mark } from "@/components/brand/Mark";
 import { CircleMark } from "@/components/circle/graphics";
+import { AttendanceTag } from "@/components/site/AttendanceTag";
 import { Arrow } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
 import { OFFERINGS } from "@/content/offerings";
@@ -21,6 +22,11 @@ export function OfferingCompare() {
             <div className="mt-5 lg:mt-6">
               <p className="display text-[1.75rem] transition-colors group-hover:text-blue">{o.name}</p>
               <p className="mt-2 text-[0.9rem] text-ink-soft">{o.purpose}</p>
+              <p className="mt-3 flex flex-wrap gap-1.5">
+                {o.attend.map((t) => (
+                  <AttendanceTag key={t} type={t} />
+                ))}
+              </p>
             </div>
             <div className="mt-6 border-t border-line pt-5">
               <p className="eyebrow text-[0.56rem] text-blue">Best when</p>

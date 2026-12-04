@@ -756,7 +756,7 @@ export async function bookingStatusView(db: Executor, reference: string) {
     status: b.status,
     source: b.source,
     holdExpiresAt: b.holdExpiresAt?.toISOString() ?? null,
-    lines: rows.map((r) => ({ id: r.item.id, sessionId: r.session.id, label: describeLine(r), status: r.item.status, priceCents: r.item.priceCents })),
+    lines: rows.map((r) => ({ id: r.item.id, sessionId: r.session.id, programSlug: r.program.slug, label: describeLine(r), status: r.item.status, priceCents: r.item.priceCents })),
     /** Flex and camp come with a packing list in the Family Portal. */
     hasPackingList: rows.some((r) => r.program.slug === "yalla-flex" || r.program.kind === "camp"),
     totalCents: total,

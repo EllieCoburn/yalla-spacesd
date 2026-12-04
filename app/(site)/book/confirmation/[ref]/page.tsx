@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AttendanceTag } from "@/components/site/AttendanceTag";
+import { attendanceOf } from "@/lib/programs/attendance";
 import { notFound } from "next/navigation";
 import { Mark } from "@/components/brand/Mark";
 import { AutoRefresh } from "@/components/booking/AutoRefresh";
@@ -131,11 +133,17 @@ export default async function Confirmation({ params, searchParams }: { params: P
           <ul className="divide-y divide-line">
             {v.lines.map((l) => (
               <li key={l.id} className="flex items-baseline justify-between gap-4 py-3 text-[0.92rem]">
-                <span className={l.status === "cancelled" ? "text-ink-soft line-through" : ""}>{l.label}</span>
+                <span className={l.status === "cancelled" ? "text-ink-soft line-through" : ""}>
+                  {l.label}
+                  {l.status !== "cancelled" ? <AttendanceTag slug={l.programSlug} className="mt-1.5 flex w-fit" /> : null}
+                </span>
                 <span className="font-serif whitespace-nowrap">{l.priceCents != null ? usd(l.priceCents) : ""}</span>
               </li>
             ))}
           </ul>
+          {v.lines.some((l) => l.status !== "cancelled" && attendanceOf(l.programSlug) === "onsite") ? (
+            <p className="border-t border-line pt-3 pb-1 text-[0.85rem] text-ink-soft">For Yalla Flex, you’ll stay onsite and enjoy our coworking space while your child is cared for just down the hall.</p>
+          ) : null}
           {v.discounts.length ? (
             <ul className="space-y-1 border-t border-line pt-3 text-[0.9rem]">
               {v.discounts.map((d) => (

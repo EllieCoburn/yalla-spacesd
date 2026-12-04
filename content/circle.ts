@@ -18,16 +18,6 @@ export const PLAN_LOOK: Record<string, { mark: MarkName; bg: string }> = {
   "circle-900": { mark: "palm", bg: "bg-mist" },
 };
 
-/** Who Circle suits (hero and "designed for" strip). */
-export const CIRCLE_FOR = [
-  "Parents with rotating or unpredictable schedules",
-  "Freelancers, founders and remote professionals",
-  "Families with more than one child",
-  "Families who need the occasional evening or Saturday",
-  "Time for appointments, errands or a long run",
-  "Care alongside a nanny, school or grandparents",
-];
-
 export const WALLET_EXPLAINER =
   "Your Circle balance is one family wallet, in dollars, shared by all your children. Yalla’s complimentary credit is used first. Whatever you’ve contributed never expires, and stays yours if you ever cancel.";
 
@@ -47,7 +37,9 @@ export const billingTerms = (p: { name: string; price: string; allocation: strin
   "We’ll email you a confirmation of these terms and how to cancel. If we ever change the price of your membership, we’ll tell you in advance, before it applies.",
 ];
 
-/* ── "What could your week look like?" ── */
+/* ── "What could your week look like?" ──
+ * Yalla Flex days (full or half) are coworking with onsite childcare: the parent works here all day. Only drop-off
+ * sessions (evenings, weekend and Immersive Play) may be written as time away. See CLAUDE.md, "Program attendance". */
 
 /** A booking in an example week. Day 0 is Monday. Prices and hours come live from the booking system. */
 export type WeekItem = { service: "flex-full" | "flex-half" | "weekend" | "evening" | "immersive" | "happening"; day: number };
@@ -68,7 +60,7 @@ export const WEEK_SCENARIOS: { key: string; title: string; story: string; items:
   {
     key: "busy",
     title: "The busy workweek",
-    story: "A launch, a deadline and a full inbox. Three long days to get it done, and Wednesday morning for everything else.",
+    story: "A launch, a deadline and a full inbox. Three full workdays in our coworking space and a focused Wednesday morning, with your little one just down the hall.",
     items: [
       { service: "flex-full", day: 0 },
       { service: "flex-full", day: 1 },
@@ -79,7 +71,7 @@ export const WEEK_SCENARIOS: { key: string; title: string; story: string; items:
   {
     key: "breathing",
     title: "A little breathing room",
-    story: "Two quiet mornings to catch up, a doctor’s appointment without a toddler in tow, and Friday night out together.",
+    story: "Two quiet mornings to catch up on work while your child plays nearby, then Friday night out together while they enjoy an evening at Yalla.",
     items: [
       { service: "flex-half", day: 1 },
       { service: "flex-half", day: 3 },
@@ -89,7 +81,7 @@ export const WEEK_SCENARIOS: { key: string; title: string; story: string; items:
   {
     key: "weekend",
     title: "The weekend reset",
-    story: "Weekdays are covered. This week, the help you need is a Friday dinner for two, a slow Saturday morning and a Sunday gathering to round it off.",
+    story: "Weekdays are covered. This week, the help you need is a Friday dinner for two, a Saturday morning to yourselves and a Sunday gathering together to round it off.",
     items: [
       { service: "evening", day: 4 },
       { service: "weekend", day: 5 },
@@ -99,7 +91,7 @@ export const WEEK_SCENARIOS: { key: string; title: string; story: string; items:
   {
     key: "everything",
     title: "A bit of everything",
-    story: "A full day to focus, a morning for errands, an evening to yourselves and a Saturday they’ll talk about all week.",
+    story: "A full workday and a focused morning in our coworking space, an evening to yourselves, and a Saturday they’ll talk about all week while you head out for a long run.",
     items: [
       { service: "flex-full", day: 0 },
       { service: "flex-half", day: 2 },

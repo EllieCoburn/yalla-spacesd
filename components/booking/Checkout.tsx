@@ -1,5 +1,7 @@
 "use client";
 
+import { AttendanceTag } from "@/components/site/AttendanceTag";
+import { attendanceOf } from "@/lib/programs/attendance";
 import type { CheckoutWallet } from "@/lib/circle/checkout-wallet";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -1214,6 +1216,12 @@ export function Checkout({
                             : `${usd(s.priceCents)}${spotsOf(s.id) > 1 ? ` × ${spotsOf(s.id)}` : ""}`}
                       </span>
                     </div>
+                    {attendanceOf(s.programSlug) ? (
+                      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[0.82rem] text-ink-soft">
+                        <AttendanceTag slug={s.programSlug} />
+                        {attendanceOf(s.programSlug) === "onsite" ? "You’ll stay onsite in our coworking space for the whole day, full or half." : "You’re free to head out. Just keep your phone nearby."}
+                      </p>
+                    ) : null}
                     <div className="flex items-center justify-between gap-4">
                       <p className="text-[0.82rem] text-ink-soft">
                         {fmtTime(s.startsAt)} – {fmtTime(s.endsAt)}
