@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
 import { Mark } from "@/components/brand/Mark";
-import { ConfirmPass, GuestPass } from "@/components/playpass/PassForms";
+import { ConfirmPass, GuestPass } from "@/components/circle/PassForms";
 import { Arrow } from "@/components/ui/primitives";
-import { billingTerms, PLAN_LOOK } from "@/content/playpass";
+import { billingTerms, PLAN_LOOK } from "@/content/circle";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { playPassPlans } from "@/lib/db/schema";
-import { openSubscription, proration } from "@/lib/playpass/membership";
+import { openSubscription, proration } from "@/lib/circle/membership";
 import { fmtDate, todayLA } from "@/lib/time";
 import { getGuardian } from "../../portal/session";
 
-export const metadata: Metadata = { title: "Choose your Play Pass", robots: { index: false } };
+export const metadata: Metadata = { title: "Choose your Circle membership", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -21,7 +21,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
   if (!isDbConfigured())
     return (
       <section className="shell pt-40 pb-32 text-center">
-        <h1 className="display text-[2.4rem]">Play Passes open soon.</h1>
+        <h1 className="display text-[2.4rem]">Yalla Circle open soon.</h1>
       </section>
     );
   const db = getDb();
@@ -33,13 +33,13 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
   const p = proration(plan, today);
   const renewal = fmtDate(p.nextRenewalOn, "EEEE, MMMM d");
   const look = PLAN_LOOK[plan.tier] ?? PLAN_LOOK.play;
-  const next = `/play-passes/join?plan=${plan.tier}`;
+  const next = `/circle/join?plan=${plan.tier}`;
 
   return (
     <section className="pt-32 pb-28 lg:pt-40">
       <div className="shell">
-        <Link href="/play-passes" className="eyebrow inline-flex items-center gap-3 text-ink-soft hover:text-ink">
-          <Arrow className="h-3 w-4 rotate-180" /> All Play Passes
+        <Link href="/circle" className="eyebrow inline-flex items-center gap-3 text-ink-soft hover:text-ink">
+          <Arrow className="h-3 w-4 rotate-180" /> All Yalla Circle
         </Link>
         <div className="mt-10 grid gap-12 lg:grid-cols-12">
           {/* What you're choosing */}
@@ -47,7 +47,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
             <div className={`rounded-t-[12rem] ${look.bg} px-8 pt-14 pb-10 text-center`}>
               <Mark name={look.mark} className="mx-auto h-12 w-auto text-blue" />
               <h1 className="display mt-6 text-[2.6rem]">{plan.name}</h1>
-              <p className="mt-2 text-ink-soft">Yalla Play Pass</p>
+              <p className="mt-2 text-ink-soft">Yalla Circle</p>
               <p className="mt-6 font-serif text-[1.5rem]">
                 {usd(plan.priceCents)}
                 <span className="text-[1rem] text-ink-soft">/month</span>
@@ -58,7 +58,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
               {plans.map((o) => (
                 <Link
                   key={o.tier}
-                  href={`/play-passes/join?plan=${o.tier}`}
+                  href={`/circle/join?plan=${o.tier}`}
                   aria-current={o.tier === plan.tier ? "true" : undefined}
                   className={`rounded-full border px-4 py-1.5 text-[0.82rem] ${o.tier === plan.tier ? "border-ink bg-ink text-chalk" : "border-ink/20 hover:border-ink"}`}
                 >
@@ -79,7 +79,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
             <dl className="divide-y divide-line border-y border-line">
               {[
                 ["Today", usd(p.chargeCents), p.full ? "A full month" : `For the ${p.remainingDays} days left in ${fmtDate(today, "MMMM")}`],
-                ["Added to your Play Pass today", usd(p.allocationCents), "Ready to spend as soon as your payment goes through"],
+                ["Added to your Circle balance today", usd(p.allocationCents), "Ready to spend as soon as your payment goes through"],
                 ["Then on the 1st of each month", `${usd(plan.priceCents)}`, `With ${usd(plan.allocationCents)} to spend. First renewal ${renewal}.`],
               ].map(([k, v, note]) => (
                 <div key={k} className="grid grid-cols-[1fr_auto] gap-x-6 py-4">
@@ -93,10 +93,10 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
             <div className="mt-10">
               {existing && existing.status !== "pending" ? (
                 <div className="bg-paper p-7">
-                  <p className="display text-[1.6rem]">Your family already has a Play Pass.</p>
+                  <p className="display text-[1.6rem]">Your family already has a Circle membership.</p>
                   <p className="mt-2 text-ink-soft">Upgrade anytime; downgrades start at your next renewal. Cancel online anytime: renewal stops right away. Your purchased balance never expires.</p>
-                  <Link href="/portal/play-pass" className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
-                    Go to My Play Pass
+                  <Link href="/portal/circle" className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
+                    Go to My Circle
                   </Link>
                 </div>
               ) : g ? (
@@ -117,7 +117,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
                     <Link href={`/portal?next=${encodeURIComponent(next)}`} className="text-ink underline underline-offset-4">
                       Sign in
                     </Link>{" "}
-                    to add your Play Pass.
+                    to add your Circle membership.
                   </p>
                   <p className="display mt-6 text-[1.6rem]">New to Yalla? Welcome.</p>
                   <p className="mt-2 mb-6 text-ink-soft">Tell us who’s joining. Your Family Portal opens as soon as your first payment goes through.</p>

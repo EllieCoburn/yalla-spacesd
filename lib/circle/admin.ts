@@ -1,5 +1,5 @@
 /**
- * Play Pass administration: the overview, the member list, plan versions and the financial view.
+ * Circle administration: the overview, the member list, plan versions and the financial view.
  *
  * Reporting keeps cash and prepaid value apart. Membership payments are cash received; wallet
  * allocations and redemptions are prepaid value moving between "owed to families" and "earned",
@@ -100,7 +100,7 @@ export async function financialReport(db: Executor, month = todayLA().slice(0, 7
     .select({ n: sql<number>`coalesce(sum(${walletEntries.amountCents}), 0)::int` })
     .from(walletEntries)
     .where(and(eq(walletEntries.account, "play_pass"), lt(walletEntries.createdAt, to)));
-  // Card payments on booking invoices: with Play Pass funds on the same invoice (members' top-ups) or without.
+  // Card payments on booking invoices: with Circle balance on the same invoice (members' top-ups) or without.
   const cardRows = await db
     .select({
       amount: payments.amountCents,
@@ -125,7 +125,7 @@ export async function financialReport(db: Executor, month = todayLA().slice(0, 7
   };
 }
 
-/** Families with a Play Pass, or with a wallet balance, newest first. */
+/** Families with a Circle membership, or with a wallet balance, newest first. */
 export async function memberList(db: Executor, q?: string) {
   const subs = await db
     .select({ s: playPassSubscriptions, plan: playPassPlans, f: families })
@@ -197,7 +197,7 @@ export async function newPlanVersion(db: DB, actor: Actor, input: { tier: string
   });
 }
 
-/** Which programs accept Play Pass funds. */
+/** Which programs accept Circle balance. */
 export async function setProgramEligibility(db: Executor, actor: Actor, programId: string, flags: { eligible: boolean; redemption: boolean }) {
   const [p] = await db
     .update(programs)
@@ -209,7 +209,7 @@ export async function setProgramEligibility(db: Executor, actor: Actor, programI
     action: "playpass.eligibility",
     entityType: "program",
     entityId: p.id,
-    summary: `${p.name}: Play Pass eligible ${flags.eligible ? "yes" : "no"}, wallet redemption ${flags.redemption ? "allowed" : "not allowed"}`,
+    summary: `${p.name}: Circle eligible ${flags.eligible ? "yes" : "no"}, wallet redemption ${flags.redemption ? "allowed" : "not allowed"}`,
   });
 }
 

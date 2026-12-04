@@ -130,7 +130,7 @@ The handbook sits alongside our [Policies & Terms](/policies), the ${ILLNESS} an
 
 - **Phone**: ${PHONE}
 - **General questions**: ${HELLO}
-- **Memberships** (Club Yalla and Play Pass changes and cancellations): ${MEMBERSHIP}
+- **Memberships** (Club Yalla and Circle changes and cancellations): ${MEMBERSHIP}
 - **Operations**: ${ADMIN}
 - **Website**: [yallaspacesd.com](https://www.yallaspacesd.com)
 - **Instagram and Pinterest**: @yallaspacesd

@@ -29,7 +29,7 @@ function invoiceTable(lines: Line[], t: InvoiceTotals, opts: { paidCents: number
   out.push(`$$= Total | ${money(t.total)}`);
   // Labelled by the account each balance payment actually drew from (the ledger), never by membership.
   if (t.walletApplied) out.push(`$$- Paid from Yalla Wallet | ${money(-t.walletApplied)}`);
-  if (t.playPassApplied) out.push(`$$- Paid from Play Pass | ${money(-t.playPassApplied)}`);
+  if (t.playPassApplied) out.push(`$$- Paid from Circle balance | ${money(-t.playPassApplied)}`);
   if (t.creditApplied - t.walletApplied - t.playPassApplied > 0) out.push(`$$- Paid from account credit | ${money(-(t.creditApplied - t.walletApplied - t.playPassApplied))}`);
   if (opts.paidCents) out.push(`$$- Paid by card | ${money(-opts.paidCents)}`);
   if (t.paid - opts.paidCents > 0) out.push(`$$- Paid earlier | ${money(-(t.paid - opts.paidCents))}`);
@@ -65,14 +65,14 @@ export async function receiptVars(db: Executor, invoiceId: string, opts: { paidC
 
 /**
  * A payment request: the same itemized table, ending with what's left to pay. Anything already taken
- * from their Yalla Wallet or Play Pass is said in plain words first, so the family sees at a glance
+ * from their Yalla Wallet or Circle is said in plain words first, so the family sees at a glance
  * that it has come off before they press pay.
  */
 export async function paymentRequestVars(db: Executor, invoiceId: string) {
   const { lines, t, service } = await load(db, invoiceId);
   const applied = [
     t.walletApplied ? `${usd(t.walletApplied)} from your Yalla Wallet` : "",
-    t.playPassApplied ? `${usd(t.playPassApplied)} from your Play Pass` : "",
+    t.playPassApplied ? `${usd(t.playPassApplied)} from your Circle balance` : "",
     t.creditApplied - t.walletApplied - t.playPassApplied > 0 ? `${usd(t.creditApplied - t.walletApplied - t.playPassApplied)} of account credit` : "",
   ].filter(Boolean);
   const note = applied.length ? `Good news: ${applied.join(" and ")} has been automatically applied, so you only pay ${usd(Math.max(t.balance, 0))}.\n\n` : "";

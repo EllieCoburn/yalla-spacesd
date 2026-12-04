@@ -16,7 +16,7 @@ import { notifyFamily } from "@/lib/notify";
 import { refreshInvoiceStatus, usd } from "@/lib/ops/billing";
 import { confirmBooking } from "@/lib/ops/bookings";
 import { confirmSpaceGroup } from "@/lib/spaces/engine";
-import { applyMembershipEvent, membershipDispute } from "@/lib/playpass/membership";
+import { applyMembershipEvent, membershipDispute } from "@/lib/circle/membership";
 import { fmtDateTime } from "@/lib/time";
 import type { NormalizedEvent, PaymentProvider } from "./provider";
 

@@ -22,16 +22,16 @@ describe("Membership emails", () => {
   it("tell the membership team about Play Pass sign-ups, changes and failed payments, but not routine renewals", async () => {
     const f = await family("Member");
     await notifyFamily(db(), { key: "playpass_welcome", familyId: f.family.id, vars: { plan: "Play Pass Plus", amount: "$100" } });
-    await notifyFamily(db(), { key: "playpass_change", familyId: f.family.id, vars: { change_summary: "Your Play Pass won’t renew." } });
+    await notifyFamily(db(), { key: "playpass_change", familyId: f.family.id, vars: { change_summary: "Your Circle membership won’t renew." } });
     await notifyFamily(db(), { key: "playpass_payment_failed", familyId: f.family.id, vars: { amount: "$100", reason: "Card declined" } });
     await notifyFamily(db(), { key: "playpass_renewal", familyId: f.family.id, vars: { plan: "Play Pass Plus" } });
     const notices = (await staffNotices()).filter((n) => n.key === "staff_membership_update");
     expect(notices.map((n) => n.subject)).toEqual([
-      expect.stringMatching(/^Play Pass: New member · /),
-      expect.stringMatching(/^Play Pass: Membership change · /),
-      expect.stringMatching(/^Play Pass: Payment didn’t go through · /),
+      expect.stringMatching(/^Yalla Circle: New member · /),
+      expect.stringMatching(/^Yalla Circle: Membership change · /),
+      expect.stringMatching(/^Yalla Circle: Payment didn’t go through · /),
     ]);
     expect(notices.every((n) => n.to === "membership@yallaspacesd.com")).toBe(true);
-    expect(notices[1].body).toContain("Your Play Pass won’t renew.");
+    expect(notices[1].body).toContain("Your Circle membership won’t renew.");
   });
 });

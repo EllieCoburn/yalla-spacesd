@@ -11,7 +11,7 @@ import { createHold, startCheckout } from "@/lib/ops/bookings";
 import { familyCancelItem } from "@/lib/ops/public-booking";
 import { resolveOffer, staffCancelBooking } from "@/lib/ops/yalla-cancellations";
 import { processEvent } from "@/lib/payments/webhooks";
-import { allocate, expireCredits, issueCredit, walletSummary } from "@/lib/playpass/wallet";
+import { allocate, expireCredits, issueCredit, walletSummary } from "@/lib/circle/wallet";
 import { addDaysISO, todayLA } from "@/lib/time";
 import { db, family, owner, program, reset, session } from "./helpers";
 

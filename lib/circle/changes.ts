@@ -1,16 +1,16 @@
 /**
- * Changing a Play Pass (Policies & Terms → Memberships):
+ * Changing a Circle membership (Policies & Terms → Memberships):
  *
  * - Cancel: online, at any time, effective at once for automatic renewal (California Business and Professions
  *   Code § 17602(d)). The request time is recorded and confirmed by email. No further charges: the membership
- *   stays active through the period already paid for, then ends. Purchased Play Pass value stays usable and never
+ *   stays active through the period already paid for, then ends. Purchased Circle balance stays usable and never
  *   expires; the Yalla Wallet is unaffected.
  *   A 30-day notice period with continued billing (and a prorated final charge) is kept behind
  *   NOTICE_BILLING_ENABLED, which is OFF pending a specific policy determination: notice alone isn't treated as
  *   an enforceable obligation to pay for another month.
  * - Upgrade: anytime, at once. The rest of this month's price difference is charged now and the
  *   matching extra balance added once it's paid; the new price applies from the next 1st.
- * - Downgrade: 30 days' notice. The new pass starts with the first renewal after the notice ends.
+ * - Downgrade: 30 days' notice. The new membership starts with the first renewal after the notice ends.
  * - Pause: up to 60 consecutive days, starting at least 30 days from the request. No renewals while
  *   paused; it reactivates automatically (the 61st day for a full pause), charging the rest of that
  *   month. To end during a pause without reactivating, give notice at least 30 days before the
@@ -81,9 +81,9 @@ async function planAt(db: DB, sub: Subscription, renewalOn: string) {
 }
 
 async function memberSub(db: DB, g: GuardianContext) {
-  if (!g.canViewBilling) throw new OpsError("forbidden", "Only a guardian who manages billing can change the Play Pass.");
+  if (!g.canViewBilling) throw new OpsError("forbidden", "Only a guardian who manages billing can change the Circle membership.");
   const sub = await openSubscription(db, g.familyId);
-  if (!sub || sub.status === "pending" || !sub.subscriptionRef) throw new OpsError("not_found", "There’s no active Play Pass to change.");
+  if (!sub || sub.status === "pending" || !sub.subscriptionRef) throw new OpsError("not_found", "There’s no active Circle to change.");
   return sub;
 }
 
@@ -117,7 +117,7 @@ const firstRenewalOnOrAfter = (date: string) => (dayOf(date) === 1 ? date : firs
 
 export async function requestCancel(db: DB, g: GuardianContext, today = todayLA()) {
   const sub = await memberSub(db, g);
-  if (sub.cancelEffectiveOn) throw new OpsError("exists", `Your Play Pass is already set to end on ${fmtDate(sub.cancelEffectiveOn, "MMMM d")}.`);
+  if (sub.cancelEffectiveOn) throw new OpsError("exists", `Your Circle membership is already set to end on ${fmtDate(sub.cancelEffectiveOn, "MMMM d")}.`);
   const o = await changeOptions(db, sub, today);
   const endOn = o.cancel.endOn;
   // A pause that would start after the end date no longer applies.
@@ -135,22 +135,22 @@ export async function requestCancel(db: DB, g: GuardianContext, today = todayLA(
       updatedAt: new Date(),
     })
     .where(eq(playPassSubscriptions.id, sub.id));
-  await audit(db, guardianActor(g), { action: "playpass.cancel_requested", entityType: "family", entityId: sub.familyId, summary: `Play Pass cancellation: ends ${endOn}${o.cancel.final ? `, final payment ${usd(o.cancel.final.chargeCents)}` : ""}` });
+  await audit(db, guardianActor(g), { action: "playpass.cancel_requested", entityType: "family", entityId: sub.familyId, summary: `Circle cancellation: ends ${endOn}${o.cancel.final ? `, final payment ${usd(o.cancel.final.chargeCents)}` : ""}` });
   await tell(
     db,
     sub,
     o.cancel.immediate
-      ? `Automatic renewal is now off: we received your cancellation on ${fmtDate(today, "EEEE, MMMM d, yyyy")} and there will be no further Play Pass charges. Your Play Pass stays active through ${fmtDate(endOn, "EEEE, MMMM d")}, the end of the period you’ve already paid for. Your remaining Play Pass balance stays available to book with after that and doesn’t expire, and your Yalla Wallet isn’t affected. Please keep this email as your confirmation.`
+      ? `Automatic renewal is now off: we received your cancellation on ${fmtDate(today, "EEEE, MMMM d, yyyy")} and there will be no further Circle membership charges. Your Circle membership stays active through ${fmtDate(endOn, "EEEE, MMMM d")}, the end of the period you’ve already paid for. Your remaining Circle balance stays available to book with after that and doesn’t expire, and your Yalla Wallet isn’t affected. Please keep this email as your confirmation.`
       : o.cancel.duringPause
-      ? `We’ve received your notice. Your Play Pass won’t reactivate after your pause; it ends on ${fmtDate(endOn, "EEEE, MMMM d")}. Your remaining balance stays in your wallet.`
-      : `We’ve received your 30 days’ notice. Your Play Pass stays active until ${fmtDate(endOn, "EEEE, MMMM d")}, and regular billing continues until then.${
+      ? `We’ve received your notice. Your Circle membership won’t reactivate after your pause; it ends on ${fmtDate(endOn, "EEEE, MMMM d")}. Your remaining balance stays in your wallet.`
+      : `We’ve received your 30 days’ notice. Your Circle membership stays active until ${fmtDate(endOn, "EEEE, MMMM d")}, and regular billing continues until then.${
           o.cancel.final ? ` On ${fmtDate(firstOfMonth(endOn), "MMMM d")} we’ll charge a prorated final payment of ${usd(o.cancel.final.chargeCents)} for ${o.cancel.final.days} days, and add ${usd(o.cancel.final.allocationCents)} to your balance.` : ""
         } Your remaining balance stays in your wallet.`,
   );
   return { endOn, final: o.cancel.final };
 }
 
-/** Changed your mind before the end date: keep the Play Pass. */
+/** Changed your mind before the end date: keep the Circle membership. */
 export async function withdrawCancel(db: DB, g: GuardianContext, today = todayLA()) {
   const sub = await memberSub(db, g);
   if (!sub.cancelEffectiveOn || sub.cancelEffectiveOn < today) throw new OpsError("invalid", "There’s no cancellation to undo.");
@@ -162,8 +162,8 @@ export async function withdrawCancel(db: DB, g: GuardianContext, today = todayLA
     await billing.changePrice(sub.subscriptionRef!, price.priceRef);
   }
   await db.update(playPassSubscriptions).set({ cancelEffectiveOn: null, cancelRequestedAt: null, finalChargeCents: null, finalPriceSet: false, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
-  await audit(db, guardianActor(g), { action: "playpass.cancel_withdrawn", entityType: "family", entityId: sub.familyId, summary: "Play Pass cancellation withdrawn" });
-  await tell(db, sub, "Your Play Pass will keep going. It renews on the 1st of each month as usual.");
+  await audit(db, guardianActor(g), { action: "playpass.cancel_withdrawn", entityType: "family", entityId: sub.familyId, summary: "Circle cancellation withdrawn" });
+  await tell(db, sub, "Your Circle membership will keep going. It renews on the 1st of each month as usual.");
 }
 
 /* ── Upgrade / downgrade ── */
@@ -174,25 +174,25 @@ export async function changeTier(db: DB, g: GuardianContext, tier: string, today
     .select()
     .from(playPassPlans)
     .where(and(eq(playPassPlans.tier, tier), eq(playPassPlans.active, true)));
-  if (!target) throw new OpsError("not_found", "That Play Pass isn’t offered right now.");
+  if (!target) throw new OpsError("not_found", "That Circle isn’t offered right now.");
   const plan = (await planById(db, sub.planId))!;
   const billing = membershipBillingFor(sub.provider);
   const actor = guardianActor(g);
 
   if (target.id === plan.id) {
-    // Keep the current pass: undo a pending downgrade.
+    // Keep the current membership: undo a pending downgrade.
     if (sub.nextPlanId) {
       if (!sub.downgradeEffectiveOn) {
         const price = await billing.ensurePrice(plan);
         await billing.changePrice(sub.subscriptionRef!, price.priceRef);
       }
       await db.update(playPassSubscriptions).set({ nextPlanId: null, downgradeEffectiveOn: null, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
-      await tell(db, sub, `Your Play Pass stays ${plan.name}: ${usd(plan.priceCents)} a month with ${usd(plan.allocationCents)} to spend.`);
+      await tell(db, sub, `Your Circle membership stays ${plan.name}: ${usd(plan.priceCents)} a month with ${usd(plan.allocationCents)} to spend.`);
     }
     return { kind: "kept" as const };
   }
-  if (sub.cancelEffectiveOn) throw new OpsError("invalid", "Your Play Pass is set to end. Undo the cancellation first to change your pass.");
-  if (paused(sub, today)) throw new OpsError("invalid", "Your Play Pass is paused. You can change it once it reactivates.");
+  if (sub.cancelEffectiveOn) throw new OpsError("invalid", "Your Circle membership is set to end. Undo the cancellation first to change your membership.");
+  if (paused(sub, today)) throw new OpsError("invalid", "Your Circle membership is paused. You can change it once it reactivates.");
 
   if (target.priceCents > plan.priceCents) {
     // Upgrade now: this month's difference, charged and added once paid.
@@ -203,7 +203,7 @@ export async function changeTier(db: DB, g: GuardianContext, tier: string, today
       customerRef: sub.customerRef,
       localId: sub.id,
       amountCents: diff.chargeCents,
-      description: `Upgrade to ${target.name} Play Pass · rest of ${fmtDate(today, "MMMM")}`,
+      description: `Upgrade to ${target.name} membership · rest of ${fmtDate(today, "MMMM")}`,
       reason: "upgrade",
       idempotencyKey: key,
     });
@@ -223,7 +223,7 @@ export async function changeTier(db: DB, g: GuardianContext, tier: string, today
   const startsOn = firstRenewalOnOrAfter(NOTICE_BILLING_ENABLED ? effective : addDaysISO(today, 1));
   await db.update(playPassSubscriptions).set({ nextPlanId: target.id, downgradeEffectiveOn: effective, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
   await audit(db, actor, { action: "playpass.downgrade_requested", entityType: "family", entityId: sub.familyId, summary: `Downgrade ${plan.name} → ${target.name} from ${startsOn}` });
-  await tell(db, sub, `${NOTICE_BILLING_ENABLED ? "We’ve received your 30 days’ notice." : "Got it."} From ${fmtDate(startsOn, "EEEE, MMMM d")}, your Play Pass will be ${target.name}: ${usd(target.priceCents)} a month with ${usd(target.allocationCents)} to spend. Nothing changes before then.`);
+  await tell(db, sub, `${NOTICE_BILLING_ENABLED ? "We’ve received your 30 days’ notice." : "Got it."} From ${fmtDate(startsOn, "EEEE, MMMM d")}, your Circle membership will be ${target.name}: ${usd(target.priceCents)} a month with ${usd(target.allocationCents)} to spend. Nothing changes before then.`);
   return { kind: "downgrade" as const, startsOn };
 }
 
@@ -236,14 +236,14 @@ export async function requestPause(db: DB, g: GuardianContext, input: { startOn:
   const earliest = addDaysISO(today, NOTICE_DAYS);
   if (input.startOn < earliest) throw new OpsError("invalid", `Pauses need 30 days’ notice, so the earliest start is ${fmtDate(earliest, "MMMM d")}.`);
   if (sub.pauseStartsOn) throw new OpsError("exists", "You already have a pause scheduled.");
-  if (sub.cancelEffectiveOn) throw new OpsError("invalid", "Your Play Pass is set to end, so it can’t be paused.");
+  if (sub.cancelEffectiveOn) throw new OpsError("invalid", "Your Circle membership is set to end, so it can’t be paused.");
   const resumeOn = addDaysISO(input.startOn, input.days);
   await db.update(playPassSubscriptions).set({ pauseStartsOn: input.startOn, resumeOn, pauseAppliedAt: null, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
-  await audit(db, guardianActor(g), { action: "playpass.pause_requested", entityType: "family", entityId: sub.familyId, summary: `Play Pass paused ${input.startOn} to ${addDaysISO(resumeOn, -1)}` });
+  await audit(db, guardianActor(g), { action: "playpass.pause_requested", entityType: "family", entityId: sub.familyId, summary: `Circle paused ${input.startOn} to ${addDaysISO(resumeOn, -1)}` });
   await tell(
     db,
     sub,
-    `Your Play Pass is paused from ${fmtDate(input.startOn, "EEEE, MMMM d")} through ${fmtDate(addDaysISO(resumeOn, -1), "EEEE, MMMM d")}. There are no renewals while it’s paused. It reactivates automatically on ${fmtDate(resumeOn, "EEEE, MMMM d")}, when we’ll charge for the rest of that month and add the matching balance. ${NOTICE_BILLING_ENABLED ? `To end your Play Pass instead, give notice by ${fmtDate(addDaysISO(resumeOn, -NOTICE_DAYS), "MMMM d")}.` : "You can cancel online at any time, and it won’t reactivate."}`,
+    `Your Circle membership is paused from ${fmtDate(input.startOn, "EEEE, MMMM d")} through ${fmtDate(addDaysISO(resumeOn, -1), "EEEE, MMMM d")}. There are no renewals while it’s paused. It reactivates automatically on ${fmtDate(resumeOn, "EEEE, MMMM d")}, when we’ll charge for the rest of that month and add the matching balance. ${NOTICE_BILLING_ENABLED ? `To end your Circle membership instead, give notice by ${fmtDate(addDaysISO(resumeOn, -NOTICE_DAYS), "MMMM d")}.` : "You can cancel online at any time, and it won’t reactivate."}`,
   );
   return { resumeOn };
 }
@@ -253,8 +253,8 @@ export async function withdrawPause(db: DB, g: GuardianContext, today = todayLA(
   if (!sub.pauseStartsOn) throw new OpsError("invalid", "There’s no pause to undo.");
   if (sub.pauseStartsOn <= today) throw new OpsError("invalid", "Your pause has already begun. It ends automatically on the date shown.");
   await db.update(playPassSubscriptions).set({ pauseStartsOn: null, resumeOn: null, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
-  await audit(db, guardianActor(g), { action: "playpass.pause_withdrawn", entityType: "family", entityId: sub.familyId, summary: "Play Pass pause withdrawn" });
-  await tell(db, sub, "Your pause has been cancelled. Your Play Pass keeps renewing as usual.");
+  await audit(db, guardianActor(g), { action: "playpass.pause_withdrawn", entityType: "family", entityId: sub.familyId, summary: "Circle pause withdrawn" });
+  await tell(db, sub, "Your pause has been cancelled. Your Circle membership keeps renewing as usual.");
 }
 
 /** What a renewal on `on` (a 1st) bills, for the test sandbox's simulated renewals. Null while paused. */
@@ -269,7 +269,7 @@ export async function renewalAmount(db: DB, sub: Subscription, on = todayLA()) {
 
 /* ── Daily job ── */
 
-const SYSTEM: Actor = { type: "system", name: "Play Pass schedule" };
+const SYSTEM: Actor = { type: "system", name: "Circle schedule" };
 
 /**
  * Carry out scheduled changes: switch the billed price for a downgrade, set the prorated final
@@ -311,7 +311,7 @@ export async function applyPlayPassSchedules(db: DB, today = todayLA()) {
     if (sub.pauseStartsOn && sub.resumeOn && !sub.pauseAppliedAt && sub.pauseStartsOn <= today && today < sub.resumeOn) {
       await billing.pause(ref, unix(sub.resumeOn));
       [sub] = await db.update(playPassSubscriptions).set({ pauseAppliedAt: new Date(), updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id)).returning();
-      await audit(db, SYSTEM, { action: "playpass.paused", entityType: "family", entityId: sub.familyId, summary: `Play Pass paused until ${sub.resumeOn}` });
+      await audit(db, SYSTEM, { action: "playpass.paused", entityType: "family", entityId: sub.familyId, summary: `Circle paused until ${sub.resumeOn}` });
       changed++;
     }
 
@@ -330,7 +330,7 @@ export async function applyPlayPassSchedules(db: DB, today = todayLA()) {
           customerRef: sub.customerRef,
           localId: sub.id,
           amountCents: part.chargeCents,
-          description: `${plan.name} Play Pass · ${part.days} days after your pause`,
+          description: `${plan.name} membership · ${part.days} days after your pause`,
           reason: "resume",
           idempotencyKey: `resume:${sub.id}:${resumeOn}`,
         });
@@ -340,7 +340,7 @@ export async function applyPlayPassSchedules(db: DB, today = todayLA()) {
           .onConflictDoNothing({ target: playPassCharges.invoiceRef });
         if (sub.provider === "test")
           await processEvent(db, "test", { id: `evt_${invoiceRef}`, type: "membership.invoice_paid", invoiceRef, subscriptionRef: ref, localId: sub.id, amountCents: part.chargeCents, reason: "resume", chargeRef: `tpi_${invoiceRef}` });
-        await tell(db, sub, `Welcome back! Your ${plan.name} Play Pass has reactivated. We’ve charged ${usd(part.chargeCents)} for the rest of ${fmtDate(resumeOn, "MMMM")} and added ${usd(part.allocationCents)} to your balance.`);
+        await tell(db, sub, `Welcome back! Your ${plan.name} membership has reactivated. We’ve charged ${usd(part.chargeCents)} for the rest of ${fmtDate(resumeOn, "MMMM")} and added ${usd(part.allocationCents)} to your balance.`);
       }
       changed++;
     }
@@ -348,8 +348,8 @@ export async function applyPlayPassSchedules(db: DB, today = todayLA()) {
     // Notice period over: the membership ends.
     if (sub.cancelEffectiveOn && sub.cancelEffectiveOn < today) {
       await db.update(playPassSubscriptions).set({ status: "canceled", canceledAt: new Date(), nextRenewalOn: null, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
-      await audit(db, SYSTEM, { action: "playpass.ended", entityType: "family", entityId: sub.familyId, summary: `Play Pass ended on ${sub.cancelEffectiveOn}. Purchased Play Pass balance is kept and stays usable.` });
-      await tell(db, sub, "Your Play Pass has ended. Any remaining balance stays in your Yalla Wallet for Yalla experiences. We’d love to have you back anytime.");
+      await audit(db, SYSTEM, { action: "playpass.ended", entityType: "family", entityId: sub.familyId, summary: `Circle ended on ${sub.cancelEffectiveOn}. Purchased Circle balance is kept and stays usable.` });
+      await tell(db, sub, "Your Circle membership has ended. Any remaining balance stays in your Yalla Wallet for Yalla experiences. We’d love to have you back anytime.");
       changed++;
     }
   }

@@ -41,7 +41,7 @@ import { invoiceTotals, familyLedger, refundPayment, usd } from "./billing";
 import { getPolicy } from "./settings";
 import { notifyFamily } from "@/lib/notify";
 import { addonsFor, childDay } from "@/lib/booking/addons";
-import { heldReservation } from "@/lib/playpass/wallet";
+import { heldReservation } from "@/lib/circle/wallet";
 import { itemValue, returnPaid } from "./credits";
 import { findCoupon } from "./coupons";
 import { bookingConfirmationVars, bookingLines, cancelBooking, checkoutLabel, createHold, describeLine, releaseEarlierAttempts, startCheckout } from "./bookings";
@@ -379,7 +379,7 @@ export type PublicBookingInput = {
   baseUrl: string;
   /** A coupon code entered at checkout (optional). */
   couponCode?: string | null;
-  /** Whether to apply the family's Yalla Wallet and Play Pass balances (each defaults to yes). Eligibility is enforced on the server. */
+  /** Whether to apply the family's Yalla Wallet and Circle balances (each defaults to yes). Eligibility is enforced on the server. */
   balances?: { wallet?: boolean; playPass?: boolean };
 };
 
@@ -666,7 +666,7 @@ export async function retryCheckout(db: DB, reference: string, baseUrl: string) 
   const [primary] = await db.select().from(guardians).where(and(eq(guardians.familyId, b.familyId), eq(guardians.isPrimary, true)));
   const paymentId = crypto.randomUUID();
   const idem = `checkout:${b.id}:${inv.id}:attempt-${attempts + 1}`;
-  const { heldSplit } = await import("@/lib/playpass/wallet");
+  const { heldSplit } = await import("@/lib/circle/wallet");
   const held = await heldSplit(db, b.id);
   const label = await checkoutLabel(db, b.id, { walletCents: held.wallet, passCents: held.playPass });
   const checkout = await provider.createCheckout({
@@ -991,15 +991,15 @@ export async function familyUpdateCare(db: Executor, g: GuardianContext, childId
 /**
  * A family cancels one booked child-session from the portal, any time before it starts. Cancelling within the
  * credit window returns exactly what was paid for that item (net of its discounts) to their Yalla Wallet as
- * paid credit that doesn't expire: Wallet value back to the grant it came from, Play Pass value and card
- * payments as new Wallet credit. Play Pass value is never restored as spendable Play Pass balance.
+ * paid credit that doesn't expire: Wallet value back to the grant it came from, Circle balance and card
+ * payments as new Wallet credit. Circle balance is never restored as spendable Circle balance.
  */
 /** What was paid for one item: its net price on the booking invoice (never more than its listed value). */
 async function paidForItem(db: Executor, bookingId: string, item: typeof bookingItems.$inferSelect, p: typeof programs.$inferSelect) {
   const listed = itemValue(item, p.kind, p.slug);
   const [inv] = await db.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
   if (!inv) return listed;
-  const { itemNetCents } = await import("@/lib/playpass/wallet");
+  const { itemNetCents } = await import("@/lib/circle/wallet");
   return Math.min(listed, await itemNetCents(db, inv.id, item.id));
 }
 

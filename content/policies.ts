@@ -77,7 +77,7 @@ export const POLICIES: Policy[] = [
       {
         paragraphs: [
           "When you cancel a reservation, the amount you paid for it is returned to your family’s [Yalla Wallet](/policies#yalla-wallet) as a credit. Returned paid credit has no expiration date. Yalla does not provide cash refunds for family-initiated cancellations, except where required by law (for example, a covered balance under $15 can be redeemed for cash; see [the fine print](/policies#stored-value-fine-print)).",
-          "If you paid with your Play Pass balance, that value is also returned to your Yalla Wallet as paid credit; it isn’t added back to your Play Pass balance. Discounts and promotional codes that reduced what you paid aren’t turned into credit.",
+          "If you paid with your Circle balance, that value is also returned to your Yalla Wallet as paid credit; it isn’t added back to your Circle balance. Discounts and promotional codes that reduced what you paid aren’t turned into credit.",
         ],
       },
       {
@@ -96,7 +96,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Memberships",
         paragraphs: [
-          "Club Yalla memberships require 30 days’ notice to cancel. A Play Pass can be cancelled online at any time, and automatic renewal stops right away. See [canceling a membership](/policies#canceling-a-membership).",
+          "Club Yalla memberships require 30 days’ notice to cancel. A Circle membership can be cancelled online at any time, and automatic renewal stops right away. See [canceling a membership](/policies#canceling-a-membership).",
           "Club Yalla tuition reserves your child’s spot in their cohort on your chosen days, so absences and missed days, including sick days, aren’t credited or refunded.",
         ],
       },
@@ -111,7 +111,7 @@ export const POLICIES: Policy[] = [
     sections: [
       {
         paragraphs: [
-          "Every Yalla family has a Yalla Wallet, whether or not you have a Play Pass. It holds credit from reservations you cancelled within the credit window, refunds you chose to take as credit, payment corrections, compensation when something didn’t go right, and, occasionally, a complimentary promotional credit.",
+          "Every Yalla family has a Yalla Wallet, whether or not you have a Circle membership. It holds credit from reservations you cancelled within the credit window, refunds you chose to take as credit, payment corrections, compensation when something didn’t go right, and, occasionally, a complimentary promotional credit.",
           "Your Yalla Wallet is a payment option, not a membership or a discount. At checkout you choose whether to apply it, and you see the exact amount before you confirm.",
         ],
       },
@@ -124,7 +124,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "How long credit lasts",
         paragraphs: [
-          "- **Paid value never expires.** Credit that represents money you paid (returned bookings, value returned from your Play Pass, refunds taken as credit, corrections and compensation) has no expiration date. Ending a membership or not using your Wallet doesn’t start any clock.\n- **Complimentary promotional credit** that Yalla gives for free, where nothing was paid or given up for it, may expire after **24 months without any Yalla Wallet use**. Its expiration date is shown in capital letters when it’s issued, on that credit in your Wallet, and in reminder emails 60 and 30 days ahead. Each time you use your Wallet on a booking, the date moves to 24 months later. It’s never sooner than 24 months after the credit was issued.\n- **No fees.** Yalla never charges a service, dormancy or inactivity fee on a Wallet balance.",
+          "- **Paid value never expires.** Credit that represents money you paid (returned bookings, value returned from your Circle balance, refunds taken as credit, corrections and compensation) has no expiration date. Ending a membership or not using your Wallet doesn’t start any clock.\n- **Complimentary promotional credit** that Yalla gives for free, where nothing was paid or given up for it, may expire after **24 months without any Yalla Wallet use**. Its expiration date is shown in capital letters when it’s issued, on that credit in your Wallet, and in reminder emails 60 and 30 days ahead. Each time you use your Wallet on a booking, the date moves to 24 months later. It’s never sooner than 24 months after the credit was issued.\n- **No fees.** Yalla never charges a service, dormancy or inactivity fee on a Wallet balance.",
           "When you apply your Wallet, any promotional credit with the soonest expiration date is used first, then your oldest non-expiring credit.",
         ],
       },
@@ -147,35 +147,35 @@ export const POLICIES: Policy[] = [
   {
     id: "stored-value-fine-print",
     chapter: "reservations",
-    title: "The fine print: Play Pass balance, Yalla Wallet and your rights",
+    title: "The fine print: Circle balance, Yalla Wallet and your rights",
     approved: true,
     public: true,
     sections: [
       {
         heading: "Two separate balances",
         paragraphs: [
-          "**Play Pass balance** is value you purchase through a Play Pass membership. Each successful monthly payment adds your tier’s balance; it is spent oldest first and never expires, including after your membership ends. **Yalla Wallet** credit is a separate account every family has (described above). Using either one is a way to pay, not a membership discount, and one is never treated as the other: invoices and receipts say “Paid from Play Pass” or “Paid from Yalla Wallet” according to the balance actually used.",
-          "Both can be applied to Camp Yalla and Yalla Happenings (including Immersive Play), and neither to Yalla Flex or Club Yalla. When both are applied to the same booking, your Yalla Wallet is used first and then your Play Pass; checkout shows each amount before you pay.",
+          "**Circle balance** is value you purchase through a Circle membership. Each successful monthly payment adds your tier’s balance; it is spent oldest first and never expires, including after your membership ends. **Yalla Wallet** credit is a separate account every family has (described above). Using either one is a way to pay, not a membership discount, and one is never treated as the other: invoices and receipts say “Paid from Circle balance” or “Paid from Yalla Wallet” according to the balance actually used.",
+          "Both can be applied to Camp Yalla and Yalla Happenings (including Immersive Play), and neither to Yalla Flex or Club Yalla. When both are applied to the same booking, your Yalla Wallet is used first and then your Circle membership; checkout shows each amount before you pay.",
         ],
       },
       {
         heading: "Cancellations, refunds and checkouts that don’t finish",
         paragraphs: [
-          "- If you cancel a completed booking within the credit window, what you paid comes back to your Yalla Wallet once: Wallet credit returns as it was (paid value stays paid; a promotional credit keeps its terms), and Play Pass value comes back as paid Wallet credit with no expiration date. It is never added back to your Play Pass balance, never changes your membership charge, and isn’t also refunded to your card.\n- Where a cash refund is required by law or by the terms you agreed to, we refund through the original payment method rather than substituting credit. When Yalla cancels, you choose between credit (plus a thank-you) or a full refund.\n- Only the amount you actually paid is returned. A discount or promotional code that reduced your price isn’t turned into refundable money.\n- If a checkout doesn’t complete, any balance that was set aside is simply released back to the same balance. Nothing was spent, so no credit is created.",
+          "- If you cancel a completed booking within the credit window, what you paid comes back to your Yalla Wallet once: Wallet credit returns as it was (paid value stays paid; a promotional credit keeps its terms), and Circle balance comes back as paid Wallet credit with no expiration date. It is never added back to your Circle balance, never changes your membership charge, and isn’t also refunded to your card.\n- Where a cash refund is required by law or by the terms you agreed to, we refund through the original payment method rather than substituting credit. When Yalla cancels, you choose between credit (plus a thank-you) or a full refund.\n- Only the amount you actually paid is returned. A discount or promotional code that reduced your price isn’t turned into refundable money.\n- If a checkout doesn’t complete, any balance that was set aside is simply released back to the same balance. Nothing was spent, so no credit is created.",
         ],
       },
       {
         heading: "Expiration, fees and cash redemption",
         paragraphs: [
-          "Purchased Play Pass value, returned paid value, refunds taken as credit, compensation and any credit whose origin we can’t establish do not expire, and we charge no fees on any balance. Only complimentary promotional credit, given without anything of value exchanged for it, may expire as described above, and only with its expiration date disclosed in capital letters when it’s issued, consistent with the treatment of awards, loyalty and promotional certificates in [California Civil Code § 1749.5](https://law.justia.com/codes/california/code-civ/division-3/part-4/title-1-4a/section-1749-5-d-1/).",
-          "California law requires a gift certificate with a cash value under $15 to be redeemable for cash ([Civil Code § 1749.5](https://law.justia.com/codes/california/code-civ/division-3/part-4/title-1-4a/section-1749-5-d-1/)). We apply this to the covered paid value in your Play Pass balance and Yalla Wallet: if it’s under $15, you can ask for it in cash from your Yalla Wallet page or by emailing us. Promotional credit isn’t cash value.",
+          "Purchased Circle balance, returned paid value, refunds taken as credit, compensation and any credit whose origin we can’t establish do not expire, and we charge no fees on any balance. Only complimentary promotional credit, given without anything of value exchanged for it, may expire as described above, and only with its expiration date disclosed in capital letters when it’s issued, consistent with the treatment of awards, loyalty and promotional certificates in [California Civil Code § 1749.5](https://law.justia.com/codes/california/code-civ/division-3/part-4/title-1-4a/section-1749-5-d-1/).",
+          "California law requires a gift certificate with a cash value under $15 to be redeemable for cash ([Civil Code § 1749.5](https://law.justia.com/codes/california/code-civ/division-3/part-4/title-1-4a/section-1749-5-d-1/)). We apply this to the covered paid value in your Circle balance and Yalla Wallet: if it’s under $15, you can ask for it in cash from your Yalla Wallet page or by emailing us. Promotional credit isn’t cash value.",
           "These protections can’t be waived ([Civil Code § 1749.51](https://california.public.law/codes/civil_code_section_1749.51)).",
         ],
       },
       {
         heading: "Automatic renewal",
         paragraphs: [
-          "Before you start a Play Pass we show the price, that it renews automatically each month until you cancel, and how to cancel, and we ask for your express agreement. Afterwards we email you a confirmation you can keep. You can cancel online at any time and renewal stops immediately; we don’t require notice periods or extra charges to cancel online. See [Business and Professions Code § 17602](https://california.public.law/codes/business_and_professions_code_section_17602) and the [California Attorney General’s guidance on automatic renewals](https://oag.ca.gov/news/press-releases/attorney-general-bonta-issues-consumer-alert-california%E2%80%99s-automatic-renewal-law).",
+          "Before you start a Circle membership we show the price, that it renews automatically each month until you cancel, and how to cancel, and we ask for your express agreement. Afterwards we email you a confirmation you can keep. You can cancel online at any time and renewal stops immediately; we don’t require notice periods or extra charges to cancel online. See [Business and Professions Code § 17602](https://california.public.law/codes/business_and_professions_code_section_17602) and the [California Attorney General’s guidance on automatic renewals](https://oag.ca.gov/news/press-releases/attorney-general-bonta-issues-consumer-alert-california%E2%80%99s-automatic-renewal-law).",
         ],
       },
       {
@@ -192,7 +192,7 @@ export const POLICIES: Policy[] = [
     "choosing-a-membership",
     "memberships",
     "Choosing your membership",
-    "[Club Yalla](/club-yalla) and [Play Pass](/play-passes) memberships offer different ways to be part of our community. Your enrollment details explain the services, access, and benefits included with your plan.",
+    "[Club Yalla](/club-yalla) and [Circle](/circle) memberships offer different ways to be part of our community. Your enrollment details explain the services, access, and benefits included with your plan.",
     "A membership does not guarantee availability outside your confirmed schedule or reservations.",
   ),
   p(
@@ -200,7 +200,7 @@ export const POLICIES: Policy[] = [
     "memberships",
     "Monthly billing and renewal",
     "Memberships renew automatically and are billed on the 1st of each month, unless your enrollment agreement says otherwise. Pricing, recurring charges, and cancellation terms are shown to you before you enroll, and you agree to them before you’re charged.",
-    "For a Play Pass, we email you a confirmation of the automatic renewal terms and how to cancel, and we’ll tell you before any change to your price applies. You can cancel online at any time ([Business and Professions Code § 17602](https://california.public.law/codes/business_and_professions_code_section_17602)).",
+    "For a Circle membership, we email you a confirmation of the automatic renewal terms and how to cancel, and we’ll tell you before any change to your price applies. You can cancel online at any time ([Business and Professions Code § 17602](https://california.public.law/codes/business_and_professions_code_section_17602)).",
   ),
   {
     id: "canceling-a-membership",
@@ -216,10 +216,10 @@ export const POLICIES: Policy[] = [
         ],
       },
       {
-        heading: "Play Pass",
+        heading: "Circle",
         paragraphs: [
-          `Cancel your Play Pass online at any time in your [Family Portal](/portal) (My Play Pass → End my Play Pass), or by email to ${MEMBERSHIP}. Automatic renewal stops as soon as you cancel, and there are no further charges. Your Play Pass stays active through the period you’ve already paid for, and we email you a confirmation with the date and time we received your cancellation.`,
-          "Your Play Pass balance stays yours after you cancel. Purchased Play Pass value never expires, and you can keep booking Camp Yalla and Yalla Happenings with it without another paid membership. Membership benefits that apply only while your pass is active end with your membership. Your Yalla Wallet isn’t affected.",
+          `Cancel your Circle membership online at any time in your [Family Portal](/portal) (My Circle → End my Circle membership), or by email to ${MEMBERSHIP}. Automatic renewal stops as soon as you cancel, and there are no further charges. Your Circle membership stays active through the period you’ve already paid for, and we email you a confirmation with the date and time we received your cancellation.`,
+          "Your Circle balance stays yours after you cancel. Purchased Circle balance never expires, and you can keep booking Camp Yalla and Yalla Happenings with it without another paid membership. Membership benefits that apply only while your pass is active end with your membership. Your Yalla Wallet isn’t affected.",
         ],
       },
       {
@@ -232,9 +232,9 @@ export const POLICIES: Policy[] = [
     "memberships",
     "Upgrades, downgrades and pauses",
     "We understand that your family’s needs may change, and memberships can change with them.",
-    "- **Upgrades**: upgrade anytime, without advance notice.\n- **Play Pass downgrades**: your new pass starts at your next renewal on the 1st.\n- **Club Yalla downgrades**: with 30 days’ notice; your new membership takes effect once the notice period ends.\n- **Pauses (Play Pass only)**: pause for up to 60 consecutive days, starting at least 30 days after you ask. Your membership reactivates automatically and regular billing resumes on the 61st day.\n- **Canceling during a pause**: cancel online anytime and your Play Pass won’t reactivate or charge again.",
+    "- **Upgrades**: upgrade anytime, without advance notice.\n- **Circle downgrades**: your new pass starts at your next renewal on the 1st.\n- **Club Yalla downgrades**: with 30 days’ notice; your new membership takes effect once the notice period ends.\n- **Pauses (Circle only)**: pause for up to 60 consecutive days, starting at least 30 days after you ask. Your membership reactivates automatically and regular billing resumes on the 61st day.\n- **Canceling during a pause**: cancel online anytime and your Circle membership won’t reactivate or charge again.",
     "**Club Yalla memberships can’t be paused.** Club Yalla spots are held for each child, so when a membership is canceled, the spot is offered to the next family on our waitlist.",
-    `Play Pass members can upgrade, downgrade, pause or cancel in their [Family Portal](/portal) or by email to ${MEMBERSHIP}. For Club Yalla changes, email ${MEMBERSHIP}.`,
+    `Circle members can upgrade, downgrade, pause or cancel in their [Family Portal](/portal) or by email to ${MEMBERSHIP}. For Club Yalla changes, email ${MEMBERSHIP}.`,
   ),
 
   /* ── Attendance, Arrival & Departure ── */

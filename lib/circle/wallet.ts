@@ -1,20 +1,20 @@
 /**
  * Stored value: two separate financial accounts kept in one append-only ledger.
  *
- * - **Play Pass** (`account = "play_pass"`): purchased membership value. Added only when a membership payment
+ * - **Circle** (`account = "play_pass"`): purchased membership value. Added only when a membership payment
  *   succeeds (lib/playpass/membership.ts), once per paid provider invoice. Spent oldest grant first. Never
  *   expires, and stays usable after the membership ends.
- * - **Yalla Wallet** (`account = "wallet"`): every family has one, Play Pass or not. Holds returned booking value,
- *   refunds taken as credit, Play Pass value returned from a cancelled booking, corrections, compensation and
+ * - **Yalla Wallet** (`account = "wallet"`): every family has one, Circle or not. Holds returned booking value,
+ *   refunds taken as credit, Circle balance returned from a cancelled booking, corrections, compensation and
  *   (only when classified and disclosed) complimentary promotional credit.
  *
  * Rules that keep them apart:
  * - Each grant (allocation) belongs to one account and records its source and paid/promotional provenance.
  * - A balance payment is recorded per account: method `wallet` ("Paid from Yalla Wallet") or `play_pass`
- *   ("Paid from Play Pass"). Labels always come from these postings, never from membership status.
+ *   ("Paid from Circle balance"). Labels always come from these postings, never from membership status.
  * - Debits name the grant and the booking item they paid for, so returns trace back exactly.
- * - Cancelling a booking returns Play Pass-funded value to the **Wallet** as paid credit (it never becomes
- *   spendable Play Pass value again); Wallet-funded value returns to the grant it came from (same provenance).
+ * - Cancelling a booking returns Circle-funded value to the **Wallet** as paid credit (it never becomes
+ *   spendable Circle balance again); Wallet-funded value returns to the grant it came from (same provenance).
  *   A checkout hold that ends unpaid is only released: nothing was spent, so no credit is created.
  * - Both accounts pay only for Camp Yalla and Yalla Happenings (lib/booking/balance-eligibility.ts), per item.
  * - Only `promotional` Wallet grants issued with an approval basis and a disclosure can expire: 24 calendar months
@@ -38,12 +38,12 @@ export const PROMO_POLICY = "promo_inactivity_24m";
 /** Balances below this (in cents) of covered paid value can be redeemed for cash (Cal. Civ. Code § 1749.5(b)(2)). */
 export const CASH_REDEMPTION_LIMIT_CENTS = 1500;
 
-export const ACCOUNT_LABEL: Record<Account, string> = { play_pass: "Play Pass", wallet: "Yalla Wallet" };
-export const PAID_FROM: Record<Account, string> = { play_pass: "Paid from Play Pass", wallet: "Paid from Yalla Wallet" };
+export const ACCOUNT_LABEL: Record<Account, string> = { play_pass: "Circle", wallet: "Yalla Wallet" };
+export const PAID_FROM: Record<Account, string> = { play_pass: "Paid from Circle balance", wallet: "Paid from Yalla Wallet" };
 export const SOURCE_LABEL: Record<string, string> = {
-  membership_payment: "Play Pass membership payment",
+  membership_payment: "Circle membership payment",
   booking_return: "Returned booking payment",
-  play_pass_return: "Play Pass value returned from a cancelled booking",
+  play_pass_return: "Circle balance returned from a cancelled booking",
   refund_credit: "Refund taken as credit",
   paid_correction: "Correction",
   compensation: "Compensation",
@@ -67,9 +67,9 @@ export type WalletSummary = {
   /** Ledger balance of both accounts (before checkout holds). */
   balanceCents: number;
   reservedCents: number;
-  /** Play Pass + Yalla Wallet available now. */
+  /** Circle + Yalla Wallet available now. */
   availableCents: number;
-  /** Play Pass balance available (purchased value). */
+  /** Circle balance available (purchased value). */
   passCents: number;
   /** Yalla Wallet balance available. */
   creditCents: number;
@@ -176,7 +176,7 @@ type AllocateInput = {
 
 /**
  * Add value to one account. Idempotent on `sourceRef`: a second call with the same source returns null.
- * Play Pass value can only be `membership_payment` (or a documented paid correction). Promotional value
+ * Circle balance can only be `membership_payment` (or a documented paid correction). Promotional value
  * must belong to the Wallet and carry an approval basis, an approver and a disclosure time.
  */
 export async function allocate(tx: Executor, input: AllocateInput) {
@@ -266,7 +266,7 @@ export async function issueCredit(
 
 /* ── What a balance may pay for ── */
 
-/** Sessions Play Pass and Wallet may pay for (Camp Yalla and Yalla Happenings). */
+/** Sessions Circle and Wallet may pay for (Camp Yalla and Yalla Happenings). */
 export async function eligibleSessionIds(db: Executor, sessionIds: string[]) {
   if (!sessionIds.length) return new Set<string>();
   const rows = await db.select({ id: sessions.id, kind: programs.kind }).from(sessions).innerJoin(programs, eq(programs.id, sessions.programId)).where(inArray(sessions.id, sessionIds));
@@ -390,7 +390,7 @@ type Piece = { allocationId: string; account: Account; bookingItemId: string | n
 
 /**
  * Decide which grants pay for which eligible pieces. Yalla Wallet first (so promotional credit with a deadline
- * is used before it could lapse), then Play Pass; within each account, the order of `openGrants`. Grants with a
+ * is used before it could lapse), then Circle; within each account, the order of `openGrants`. Grants with a
  * narrower program restriction only pay for those programs. `skip` is value already held by other checkouts,
  * taken from the front of each account's order. Never more than `cap` in total or per-account `max`.
  */
@@ -487,7 +487,7 @@ async function post(tx: Executor, actor: Actor, input: { familyId: string; invoi
       });
     total += amount;
     if (account === "wallet") await extendPromoDeadlines(tx, input.familyId);
-    await audit(tx, actor, { action: account === "wallet" ? "wallet.spent" : "playpass.spent", entityType: "invoice", entityId: input.invoiceId, summary: `${usd(amount)} ${account === "wallet" ? "paid from the Yalla Wallet" : "paid from Play Pass"} (${input.note})` });
+    await audit(tx, actor, { action: account === "wallet" ? "wallet.spent" : "playpass.spent", entityType: "invoice", entityId: input.invoiceId, summary: `${usd(amount)} ${account === "wallet" ? "paid from the Yalla Wallet" : "paid from Circle balance"} (${input.note})` });
   }
   return total;
 }
@@ -563,7 +563,7 @@ export async function heldSplit(db: Executor, bookingId: string) {
 }
 
 /**
- * Spend the held value when the booking is confirmed: a "Paid from Yalla Wallet" and/or "Paid from Play Pass"
+ * Spend the held value when the booking is confirmed: a "Paid from Yalla Wallet" and/or "Paid from Circle balance"
  * payment with matching debits. Idempotent. If the hold had already been released (a card payment landed late),
  * it takes what it can of the same amounts from what's available now; anything uncovered stays owed.
  */
@@ -672,7 +672,7 @@ export async function autoApplyWallet(db: Executor, actor: Actor, invoiceId: str
 /** How much of each debit on a balance payment has already been returned, per debit entry. */
 async function debitsWithReturns(tx: Executor, paymentId: string) {
   const debits = await tx.select().from(walletEntries).where(and(eq(walletEntries.paymentId, paymentId), eq(walletEntries.kind, "booking_debit"))).orderBy(asc(walletEntries.createdAt), asc(walletEntries.idempotencyKey));
-  // Wallet debits come back as booking_refund entries on the same grant; Play Pass debits come back as new
+  // Wallet debits come back as booking_refund entries on the same grant; Circle debits come back as new
   // Wallet grants linked to the payment and grant they came from.
   const walletBack = await tx
     .select({ allocationId: walletEntries.allocationId, item: walletEntries.bookingItemId, n: sql<number>`sum(${walletEntries.amountCents})::int` })
@@ -704,13 +704,13 @@ export async function returnableBalance(tx: Executor, paymentId: string, booking
  * grant that paid it, newest first:
  * - from a Yalla Wallet grant: back to that grant (paid stays paid; promotional keeps its conditions). If that
  *   promotional grant has since lapsed, a new promotional grant with a fresh 24 months is created instead.
- * - from a Play Pass grant: a new Yalla Wallet credit (`play_pass_return`, paid, never expires) linked to the payment
- *   and grant. Play Pass history keeps the original spend; no spendable Play Pass value is restored.
+ * - from a Circle membership grant: a new Yalla Wallet credit (`play_pass_return`, paid, never expires) linked to the payment
+ *   and grant. Circle history keeps the original spend; no spendable Circle balance is restored.
  * Idempotent on `key`. Never returns more than was spent.
  */
 export async function restoreWalletPayment(tx: Executor, input: { paymentId: string; amountCents: number; key: string; note: string; createdBy: string; bookingItemIds?: string[] }) {
   const [p] = await tx.select().from(payments).where(eq(payments.id, input.paymentId));
-  if (!p || (p.method !== "wallet" && p.method !== "play_pass")) throw new OpsError("invalid", "That isn’t a Play Pass or Yalla Wallet payment.");
+  if (!p || (p.method !== "wallet" && p.method !== "play_pass")) throw new OpsError("invalid", "That isn’t a Circle membership or Yalla Wallet payment.");
   await lockFamily(tx, p.familyId);
   const rows = (await debitsWithReturns(tx, p.id)).filter((x) => !input.bookingItemIds || (x.d.bookingItemId && input.bookingItemIds.includes(x.d.bookingItemId)));
   const can = rows.reduce((s, x) => s + x.left, 0);
@@ -737,7 +737,7 @@ export async function restoreWalletPayment(tx: Executor, input: { paymentId: str
         origin: { paymentId: p.id, allocationId: g.id, bookingId: d.bookingId, bookingItemId: d.bookingItemId, invoiceId: p.invoiceId },
       });
       if (!credit) return out; // already returned under this key
-      // The Play Pass history keeps its spend and shows where the value went (no change to the balance).
+      // The Circle membership history keeps its spend and shows where the value went (no change to the balance).
       await tx.insert(walletEntries).values({ familyId: p.familyId, allocationId: g.id, account: "play_pass", kind: "returned_to_wallet", amountCents: 0, bookingId: d.bookingId, bookingItemId: d.bookingItemId, invoiceId: p.invoiceId, paymentId: p.id, note: `${usd(give)} returned to the Yalla Wallet as credit (${input.note})`, createdBy: input.createdBy, idempotencyKey: `${key}:note` }).onConflictDoNothing({ target: walletEntries.idempotencyKey });
       out.fromPlayPass += give;
     } else if (g.expiryPolicy === PROMO_POLICY && g.expiresOn && g.expiresOn < today) {
@@ -776,7 +776,7 @@ export async function restoreWalletPayment(tx: Executor, input: { paymentId: str
 /* ── Staff corrections, cash redemption and expiry ── */
 
 /**
- * A documented correction by an administrator, to one account. Positive adds value (Play Pass: a paid-value
+ * A documented correction by an administrator, to one account. Positive adds value (Circle: a paid-value
  * correction only; Wallet: a classified credit), negative removes available value from that account only.
  */
 export async function adjustWallet(db: DB, actor: Actor, input: { familyId: string; amountCents: number; note: string; idempotencyKey: string; account?: Account; source?: WalletSource }) {
@@ -812,7 +812,7 @@ export async function adjustWallet(db: DB, actor: Actor, input: { familyId: stri
   });
 }
 
-/** Covered value a family could take as cash: Play Pass purchased value plus paid Wallet value (not promotional). */
+/** Covered value a family could take as cash: Circle purchased value plus paid Wallet value (not promotional). */
 export async function cashRedeemable(db: Executor, familyId: string) {
   const w = await walletSummary(db, familyId);
   return w.passCents + w.walletPaidCents;

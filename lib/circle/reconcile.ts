@@ -1,6 +1,6 @@
 /**
- * Read-only reconciliation of the stored-value ledger, for staff (Admin → Play Passes → Reconciliation):
- * Play Pass memberships, balances per account and source, promotional deadlines, integrity checks, and the
+ * Read-only reconciliation of the stored-value ledger, for staff (Admin → Yalla Circle → Reconciliation):
+ * Circle memberships, balances per account and source, promotional deadlines, integrity checks, and the
  * record of every correction made by migration 0088. Nothing here changes any balance.
  */
 import { and, desc, eq, sql } from "drizzle-orm";

@@ -56,7 +56,7 @@ export const POLICIES = {
   "notifications.membershipEmails": {
     group: "Notifications",
     label: "Send membership messages to",
-    help: "Club Yalla applications and Play Pass activity (new members, plan changes, cancellations, pauses and failed payments) are emailed here, and families’ replies to Play Pass and application emails come here too.",
+    help: "Club Yalla applications and Circle activity (new members, plan changes, cancellations, pauses and failed payments) are emailed here, and families’ replies to Circle and application emails come here too.",
     default: "membership@yallaspacesd.com",
     decision: false,
   } as PolicyDef<string>,

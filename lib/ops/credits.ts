@@ -2,8 +2,8 @@
  * Returning money when a reservation is cancelled (Policies & Terms → Canceling a reservation).
  *
  * - Family cancels within the credit window: what they paid comes back to their Yalla Wallet as paid credit that
- *   doesn't expire. Yalla Wallet value returns to the grant it came from; Play Pass value becomes Yalla Wallet
- *   credit (never spendable Play Pass value again); card payments become Yalla Wallet credit.
+ *   doesn't expire. Yalla Wallet value returns to the grant it came from; Circle balance becomes Yalla Wallet
+ *   credit (never spendable Circle balance again); card payments become Yalla Wallet credit.
  * - Yalla cancels: the family chooses Yalla credit plus 5%, or a full refund to the original
  *   payment method (lib/ops/yalla-cancellations.ts).
  */
@@ -13,8 +13,8 @@ import type { DB, Executor } from "@/lib/db";
 import { bookingItems, invoices, payments, refunds } from "@/lib/db/schema";
 import { addonsFor } from "@/lib/booking/addons";
 import { refundPayment } from "./billing";
-import { recordWalletCredit } from "@/lib/playpass/credit-notice";
-import { returnableBalance } from "@/lib/playpass/wallet";
+import { recordWalletCredit } from "@/lib/circle/credit-notice";
+import { returnableBalance } from "@/lib/circle/wallet";
 
 /** Payments made from stored value (returned to the Yalla Wallet, never to a card). */
 const stored = (method: string) => method === "wallet" || method === "play_pass" || method === "credit";
@@ -53,7 +53,7 @@ export async function returnableCents(db: Executor, opts: { bookingId?: string; 
 /**
  * Return up to `amountCents` of what was paid on a booking (or set of invoices).
  * `to: "wallet"` sends card payments to the Yalla Wallet as credit; `to: "original"` refunds them to
- * the card. Play Pass and credit funds always go back to the wallet. Idempotent per `key`.
+ * the card. Circle and credit funds always go back to the wallet. Idempotent per `key`.
  */
 export async function returnPaid(
   db: DB,

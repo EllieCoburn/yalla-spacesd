@@ -1,12 +1,12 @@
 /**
- * Yalla Play Passes: monthly family memberships that fund a prepaid wallet.
+ * Yalla Circle: monthly family memberships that fund a prepaid wallet.
  *
  * - Renewals happen on the 1st of every month (America/Los_Angeles). A family joining partway
  *   through a month pays, and receives, the same share of the month: remaining days ÷ days in the
  *   month, counting the day they join. Both amounts are rounded to the cent the same way.
  * - Wallet funds are allocated only from verified provider events (invoice paid), once per paid
  *   invoice. A success page never changes anything.
- * - Plan changes take effect at the next renewal; cancelling stops future renewals. Purchased Play Pass
+ * - Plan changes take effect at the next renewal; cancelling stops future renewals. Purchased Circle
  *   value never expires and stays usable after the membership ends (it is separate from the Yalla Wallet).
  */
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
@@ -28,7 +28,7 @@ export const MEMBERSHIP_BILLING = "Yalla Circle billing";
 /** The complimentary half of a membership payment's funding: `invoice:<ref>:<BONUS_REF>`. */
 export const BONUS_REF = "circle-credit";
 
-/** A Yalla Circle plan (named after its monthly price), as opposed to a legacy Play Pass version. */
+/** A Yalla Circle plan (named after its monthly price), as opposed to a legacy Circle version. */
 export const isCirclePlan = (plan: { tier: string }) => plan.tier.startsWith("circle-");
 
 /**
@@ -93,7 +93,7 @@ export async function openSubscription(db: Executor, familyId: string) {
   return s ?? null;
 }
 
-/** Everything a family's Play Pass page shows. */
+/** Everything a family's Circle page shows. */
 export async function familyPlayPass(db: Executor, familyId: string) {
   const [sub] = await db
     .select()
@@ -112,18 +112,18 @@ export async function familyPlayPass(db: Executor, familyId: string) {
 /* ── Signup ── */
 
 export async function startSignup(db: DB, g: GuardianContext, input: { tier: string; acceptTerms: boolean; baseUrl: string }) {
-  if (!g.canViewBilling) throw new OpsError("forbidden", "Only a guardian who manages billing can start a Play Pass.");
+  if (!g.canViewBilling) throw new OpsError("forbidden", "Only a guardian who manages billing can start a Circle membership.");
   if (!input.acceptTerms) throw new OpsError("terms", "Please confirm you agree to the monthly billing terms.");
   const [plan] = await db
     .select()
     .from(playPassPlans)
     .where(and(eq(playPassPlans.tier, input.tier), eq(playPassPlans.active, true)));
-  if (!plan) throw new OpsError("not_found", "That Play Pass isn’t offered right now.");
+  if (!plan) throw new OpsError("not_found", "That Circle isn’t offered right now.");
   const billing = activeMembershipBilling();
 
-  // One Play Pass per family. A checkout that was started and left is closed so it can't complete later.
+  // One Circle per family. A checkout that was started and left is closed so it can't complete later.
   const open = await openSubscription(db, g.familyId);
-  if (open && open.status !== "pending") throw new OpsError("exists", "Your family already has a Play Pass. You can change it under My Play Pass.");
+  if (open && open.status !== "pending") throw new OpsError("exists", "Your family already has a Circle membership. You can change it under My Circle.");
   if (open) {
     if (open.checkoutRef) await membershipBillingFor(open.provider).expireCheckout?.(open.checkoutRef);
     await db.update(playPassSubscriptions).set({ status: "abandoned", updatedAt: new Date() }).where(eq(playPassSubscriptions.id, open.id));
@@ -160,7 +160,7 @@ export async function startSignup(db: DB, g: GuardianContext, input: { tier: str
       })
       .returning();
   } catch {
-    throw new OpsError("exists", "A Play Pass is already being set up for your family. Please refresh the page.");
+    throw new OpsError("exists", "A Circle membership is already being set up for your family. Please refresh the page.");
   }
   const checkout = await billing.createCheckout({
     subscriptionId: sub.id,
@@ -171,17 +171,17 @@ export async function startSignup(db: DB, g: GuardianContext, input: { tier: str
     anchor: p.full ? null : Math.floor(zonedDateTime(p.nextRenewalOn, "00:00").getTime() / 1000),
     customerEmail: g.email,
     customerRef: prev?.customerRef ?? null,
-    successUrl: `${input.baseUrl}/play-passes/welcome?ref=${sub.id}&k=${linkKey("playpass", sub.id)}`,
-    cancelUrl: `${input.baseUrl}/play-passes/join?plan=${plan.tier}&cancelled=1`,
+    successUrl: `${input.baseUrl}/circle/welcome?ref=${sub.id}&k=${linkKey("playpass", sub.id)}`,
+    cancelUrl: `${input.baseUrl}/circle/join?plan=${plan.tier}&cancelled=1`,
     idempotencyKey: `playpass-checkout:${sub.id}`,
   });
   await db.update(playPassSubscriptions).set({ checkoutRef: checkout.checkoutRef, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
-  await audit(db, guardianActor(g), { action: "playpass.signup_started", entityType: "family", entityId: g.familyId, summary: `Started a ${plan.name} Play Pass (${usd(p.chargeCents)} today)` });
+  await audit(db, guardianActor(g), { action: "playpass.signup_started", entityType: "family", entityId: g.familyId, summary: `Started ${plan.name} (${usd(p.chargeCents)} today)` });
   return { url: billing.name === "test" ? `${input.baseUrl}${checkout.url}` : checkout.url, subscriptionId: sub.id };
 }
 
 /**
- * A family new to Yalla buying a Play Pass on the website. Their Family Portal opens once the first
+ * A family new to Yalla buying a Circle membership on the website. Their Family Portal opens once the first
  * payment goes through (the purchase is their way in), so until then the family record has no portal
  * access. Someone already in the portal is asked to sign in instead.
  */
@@ -205,7 +205,7 @@ export async function startGuestSignup(
   if (!input.acceptTerms) throw new OpsError("terms", "Please confirm you agree to the monthly billing terms.");
   const existing = await findGuardianByEmail(db, email);
   if (existing && (existing.portalAccess || existing.passwordHash)) throw new OpsError("sign_in", "This email is already part of a Yalla family. Please sign in to continue.");
-  const actor = { type: "system" as const, name: "Play Pass sign-up (website)" };
+  const actor = { type: "system" as const, name: "Circle sign-up (website)" };
   let g: typeof guardians.$inferSelect;
   if (existing) {
     g = existing;
@@ -227,9 +227,9 @@ export async function startGuestSignup(
 /* ── Member changes (all take effect from the next renewal) ── */
 
 async function memberSub(db: Executor, g: GuardianContext) {
-  if (!g.canViewBilling) throw new OpsError("forbidden", "Only a guardian who manages billing can change the Play Pass.");
+  if (!g.canViewBilling) throw new OpsError("forbidden", "Only a guardian who manages billing can change the Circle membership.");
   const sub = await openSubscription(db, g.familyId);
-  if (!sub || sub.status === "pending" || !sub.subscriptionRef) throw new OpsError("not_found", "There’s no active Play Pass to change.");
+  if (!sub || sub.status === "pending" || !sub.subscriptionRef) throw new OpsError("not_found", "There’s no active Circle to change.");
   return sub;
 }
 
@@ -238,14 +238,14 @@ export async function setRenewal(db: DB, g: GuardianContext, renew: boolean) {
   await membershipBillingFor(sub.provider).setCancelAtPeriodEnd(sub.subscriptionRef!, !renew);
   await db.update(playPassSubscriptions).set({ cancelAtPeriodEnd: !renew, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
   const plan = await planById(db, sub.planId);
-  await audit(db, guardianActor(g), { action: renew ? "playpass.renewal_resumed" : "playpass.renewal_cancelled", entityType: "family", entityId: sub.familyId, summary: renew ? "Play Pass will renew again" : `Play Pass set to end after ${fmtDate(sub.nextRenewalOn ?? todayLA(), "d MMMM")}` });
+  await audit(db, guardianActor(g), { action: renew ? "playpass.renewal_resumed" : "playpass.renewal_cancelled", entityType: "family", entityId: sub.familyId, summary: renew ? "Circle will renew again" : `Circle set to end after ${fmtDate(sub.nextRenewalOn ?? todayLA(), "d MMMM")}` });
   await notifyFamily(db, {
     key: "playpass_change",
     familyId: sub.familyId,
     vars: {
       change_summary: renew
-        ? `Your ${plan?.name} Play Pass will keep renewing on the 1st of each month.`
-        : `Your ${plan?.name} Play Pass won’t renew. It stays active until ${fmtDate(addMonthEnd(sub.nextRenewalOn), "EEEE d MMMM")}, and your remaining balance stays in your wallet.`,
+        ? `Your ${plan?.name} membership will keep renewing on the 1st of each month.`
+        : `Your ${plan?.name} membership won’t renew. It stays active until ${fmtDate(addMonthEnd(sub.nextRenewalOn), "EEEE d MMMM")}, and your remaining balance stays in your wallet.`,
     },
     related: { type: "family", id: sub.familyId },
   });
@@ -263,7 +263,7 @@ export async function changePlan(db: DB, g: GuardianContext, tier: string) {
     .select()
     .from(playPassPlans)
     .where(and(eq(playPassPlans.tier, tier), eq(playPassPlans.active, true)));
-  if (!plan) throw new OpsError("not_found", "That Play Pass isn’t offered right now.");
+  if (!plan) throw new OpsError("not_found", "That Circle isn’t offered right now.");
   const current = await planById(db, sub.planId);
   const billing = membershipBillingFor(sub.provider);
   const next = plan.id === sub.planId ? null : plan;
@@ -271,14 +271,14 @@ export async function changePlan(db: DB, g: GuardianContext, tier: string) {
   if (price.save) await db.update(playPassPlans).set(price.save).where(eq(playPassPlans.id, (next ?? current!).id));
   await billing.changePrice(sub.subscriptionRef!, price.priceRef);
   await db.update(playPassSubscriptions).set({ nextPlanId: next?.id ?? null, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
-  await audit(db, guardianActor(g), { action: "playpass.plan_change", entityType: "family", entityId: sub.familyId, summary: next ? `Play Pass changes from ${current?.name} to ${next.name} on ${sub.nextRenewalOn}` : `Kept ${current?.name}` });
+  await audit(db, guardianActor(g), { action: "playpass.plan_change", entityType: "family", entityId: sub.familyId, summary: next ? `Circle changes from ${current?.name} to ${next.name} on ${sub.nextRenewalOn}` : `Kept ${current?.name}` });
   await notifyFamily(db, {
     key: "playpass_change",
     familyId: sub.familyId,
     vars: {
       change_summary: next
-        ? `From ${fmtDate(sub.nextRenewalOn ?? todayLA(), "EEEE d MMMM")}, your Play Pass will be ${next.name}: ${usd(next.priceCents)} a month with ${usd(next.allocationCents)} to spend. Nothing changes before then.`
-        : `Your Play Pass stays ${current?.name}: ${usd(current!.priceCents)} a month with ${usd(current!.allocationCents)} to spend.`,
+        ? `From ${fmtDate(sub.nextRenewalOn ?? todayLA(), "EEEE d MMMM")}, your Circle membership will be ${next.name}: ${usd(next.priceCents)} a month with ${usd(next.allocationCents)} to spend. Nothing changes before then.`
+        : `Your Circle membership stays ${current?.name}: ${usd(current!.priceCents)} a month with ${usd(current!.allocationCents)} to spend.`,
     },
     related: { type: "family", id: sub.familyId },
   });
@@ -314,13 +314,13 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
   switch (evt.type) {
     case "membership.checkout_completed": {
       const sub = await findSub(db, { localId: evt.localId, checkoutRef: evt.checkoutRef });
-      if (!sub) throw new Error(`Unknown Play Pass checkout ${evt.checkoutRef}`);
+      if (!sub) throw new Error(`Unknown Circle checkout ${evt.checkoutRef}`);
       let status = sub.status;
       if (sub.status === "abandoned") {
         // Paid after starting a newer checkout: keep it only if nothing else is open; otherwise staff resolve it.
         const other = await openSubscription(db, sub.familyId);
         if (other) {
-          await audit(db, WEBHOOK, { action: "playpass.duplicate_checkout", entityType: "family", entityId: sub.familyId, summary: "A second Play Pass checkout completed. Cancel and refund one of them in Stripe." });
+          await audit(db, WEBHOOK, { action: "playpass.duplicate_checkout", entityType: "family", entityId: sub.familyId, summary: "A second Circle checkout completed. Cancel and refund one of them in Stripe." });
           return "duplicate checkout flagged";
         }
         status = "pending";
@@ -334,7 +334,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
 
     case "membership.invoice_paid": {
       const sub0 = await findSub(db, { localId: evt.localId, subscriptionRef: evt.subscriptionRef });
-      if (!sub0) throw new Error(`Unknown Play Pass subscription ${evt.subscriptionRef ?? evt.localId}`);
+      if (!sub0) throw new Error(`Unknown Circle subscription ${evt.subscriptionRef ?? evt.localId}`);
       const res = await db.transaction(async (tx) => {
         await lockFamily(tx, sub0.familyId);
         const [sub] = await tx.select().from(playPassSubscriptions).where(eq(playPassSubscriptions.id, sub0.id)).for("update");
@@ -364,7 +364,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
               : 0;
         const expected = initial ? sub.initialChargeCents : special ? special.amountCents : (final?.chargeCents ?? plan.priceCents);
         if (evt.reason !== "other" && evt.amountCents !== expected)
-          await audit(tx, WEBHOOK, { action: "playpass.amount_mismatch", entityType: "family", entityId: sub.familyId, summary: `Provider collected ${usd(evt.amountCents)} for a ${usd(expected)} Play Pass charge` });
+          await audit(tx, WEBHOOK, { action: "playpass.amount_mismatch", entityType: "family", entityId: sub.familyId, summary: `Provider collected ${usd(evt.amountCents)} for a ${usd(expected)} Circle membership charge` });
         if (already) await tx.update(playPassCharges).set({ status: "paid", amountCents: evt.amountCents, failureReason: null, updatedAt: new Date() }).where(eq(playPassCharges.id, already.id));
         else
           await tx.insert(playPassCharges).values({
@@ -417,7 +417,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
             updatedAt: new Date(),
           })
           .where(eq(playPassSubscriptions.id, sub.id));
-        await audit(tx, WEBHOOK, { action: initial ? "playpass.activated" : "playpass.renewed", entityType: "family", entityId: sub.familyId, summary: `${plan.name} Play Pass: ${usd(evt.amountCents)} paid, ${usd(allocation)} added to the wallet` });
+        await audit(tx, WEBHOOK, { action: initial ? "playpass.activated" : "playpass.renewed", entityType: "family", entityId: sub.familyId, summary: `${plan.name}: ${usd(evt.amountCents)} paid, ${usd(allocation)} added to the wallet` });
         return { sub, plan, allocation, initial, upgraded: evt.reason === "upgrade" && planId !== sub.planId };
       });
       if (!res) return "already processed";
@@ -448,7 +448,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
         },
         related: { type: "family", id: res.sub.familyId },
       });
-      // A first Play Pass payment is a new family's way into the Family Portal.
+      // A first Circle payment is a new family's way into the Family Portal.
       if (res.initial) {
         try {
           const { welcomeNewClient } = await import("@/lib/family-auth");
@@ -463,7 +463,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
 
     case "membership.invoice_failed": {
       const sub = await findSub(db, { localId: evt.localId, subscriptionRef: evt.subscriptionRef });
-      if (!sub) throw new Error(`Unknown Play Pass subscription ${evt.subscriptionRef ?? evt.localId}`);
+      if (!sub) throw new Error(`Unknown Circle subscription ${evt.subscriptionRef ?? evt.localId}`);
       const [already] = await db.select().from(playPassCharges).where(eq(playPassCharges.invoiceRef, evt.invoiceRef));
       if (already?.status === "paid") return "already paid";
       if (already) await db.update(playPassCharges).set({ status: "failed", failureReason: evt.reason, updatedAt: new Date() }).where(eq(playPassCharges.id, already.id));
@@ -472,7 +472,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
       // A first payment that fails never activates; a renewal that fails leaves funds already paid untouched.
       if (sub.status === "active") await db.update(playPassSubscriptions).set({ status: "past_due", updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
       await db.update(playPassSubscriptions).set({ lastPaymentFailedAt: new Date(), lastFailureReason: evt.reason }).where(eq(playPassSubscriptions.id, sub.id));
-      await audit(db, WEBHOOK, { action: "playpass.payment_failed", entityType: "family", entityId: sub.familyId, summary: `Play Pass payment of ${usd(evt.amountCents)} failed: ${evt.reason}` });
+      await audit(db, WEBHOOK, { action: "playpass.payment_failed", entityType: "family", entityId: sub.familyId, summary: `Circle payment of ${usd(evt.amountCents)} failed: ${evt.reason}` });
       if (sub.status !== "pending")
         await notifyFamily(db, { key: "playpass_payment_failed", familyId: sub.familyId, vars: { amount: usd(evt.amountCents), reason: evt.reason }, related: { type: "family", id: sub.familyId } });
       return "membership failure recorded";
@@ -501,11 +501,11 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
         .set({ status, cancelAtPeriodEnd: evt.cancelAtPeriodEnd, subscriptionRef: sub.subscriptionRef ?? evt.subscriptionRef, canceledAt: status === "canceled" ? (sub.canceledAt ?? new Date()) : sub.canceledAt, updatedAt: new Date() })
         .where(eq(playPassSubscriptions.id, sub.id));
       if (status === "canceled" && sub.status !== "canceled") {
-        await audit(db, WEBHOOK, { action: "playpass.ended", entityType: "family", entityId: sub.familyId, summary: "Play Pass ended. Remaining wallet funds are kept." });
+        await audit(db, WEBHOOK, { action: "playpass.ended", entityType: "family", entityId: sub.familyId, summary: "Circle ended. Remaining wallet funds are kept." });
         await notifyFamily(db, {
           key: "playpass_change",
           familyId: sub.familyId,
-          vars: { change_summary: "Your Play Pass has ended and won’t renew. Any remaining balance stays in your wallet for Yalla experiences." },
+          vars: { change_summary: "Your Circle membership has ended and won’t renew. Any remaining balance stays in your wallet for Yalla experiences." },
           related: { type: "family", id: sub.familyId },
         });
       }

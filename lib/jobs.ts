@@ -14,8 +14,8 @@ import { availabilityFor } from "@/lib/ops/capacity";
 import { applyDueChanges } from "@/lib/ops/memberships";
 import { autoOffer, closePastEntries, expireOffers } from "@/lib/ops/waitlist";
 import { expireSpaceHolds } from "@/lib/spaces/engine";
-import { expireCredits } from "@/lib/playpass/wallet";
-import { applyPlayPassSchedules } from "@/lib/playpass/changes";
+import { expireCredits } from "@/lib/circle/wallet";
+import { applyPlayPassSchedules } from "@/lib/circle/changes";
 import { ensureFlexDays } from "@/lib/ops/flex";
 import { addDaysISO, fmtDate, todayLA } from "@/lib/time";
 import { ensureCheckinCode, usesCheckinCode } from "@/lib/ops/checkin";
@@ -71,7 +71,7 @@ export async function runHousekeeping(db: DB, opts: { baseUrl: string; now?: Dat
   } catch (e) {
     console.error("[wallet expiry reminders]", (e as Error).message?.slice(0, 160));
   }
-  // Play Pass notice periods, downgrades and pauses.
+  // Circle notice periods, downgrades and pauses.
   await applyPlayPassSchedules(db);
   // Keep Yalla Flex days (full until staff release spots) set up for the coming weeks.
   await ensureFlexDays(db);

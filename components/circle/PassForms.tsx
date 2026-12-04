@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { cancelPassAction, changeTierAction, pausePassAction, startGuestPlayPassAction, startPlayPassAction, undoCancelAction, undoPauseAction, type PassState } from "@/app/(site)/play-passes/actions";
+import { cancelPassAction, changeTierAction, pausePassAction, startGuestPlayPassAction, startPlayPassAction, undoCancelAction, undoPauseAction, type PassState } from "@/app/(site)/circle/actions";
 
 const field = "mt-1.5 w-full border-0 border-b border-ink/20 bg-transparent px-0 py-2.5 text-[1rem] focus:border-blue focus:ring-0 focus:outline-none";
 
@@ -197,7 +197,7 @@ export function ChangePlanForm({ options, current }: { options: TierOption[]; cu
   const chosen = options.find((o) => o.tier === tier);
   return (
     <form action={action}>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Choose your Play Pass">
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Choose your Circle membership">
         {options.map((o) => (
           <label key={o.tier} className={`cursor-pointer rounded-full border px-4 py-2 text-[0.85rem] ${tier === o.tier ? "border-ink bg-ink text-chalk" : "border-ink/20 hover:border-ink"}`}>
             <input type="radio" name="tier" value={o.tier} checked={tier === o.tier} onChange={() => setTier(o.tier)} className="sr-only" />

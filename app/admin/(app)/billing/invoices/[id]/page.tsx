@@ -8,7 +8,7 @@ import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/staff";
 import { getDb } from "@/lib/db";
 import { fmtDate, fmtDateTime, localDateOf } from "@/lib/time";
-import { walletSummary } from "@/lib/playpass/wallet";
+import { walletSummary } from "@/lib/circle/wallet";
 import { payFromWalletAction } from "../../../bookings/actions";
 import { adjustmentAction, applyCreditAction, deleteInvoiceAction, offlinePaymentAction, paymentLinkAction, voidAction } from "../../actions";
 
@@ -16,7 +16,7 @@ export const metadata = { title: "Invoice" };
 
 const kindLabel: Record<string, string> = { charge: "Charge", discount: "Discount", fee: "Fee", tax: "Tax", adjustment: "Adjustment" };
 const methodLabel = (m: string, provider: string) =>
-  m === "card" ? `Card · ${provider === "test" ? "test checkout" : provider}` : m === "wallet" ? "Paid from Yalla Wallet" : m === "play_pass" ? "Paid from Play Pass" : m === "credit" ? "Account credit" : m === "offline_cash" ? "Cash" : m === "offline_check" ? "Check" : "Other offline";
+  m === "card" ? `Card · ${provider === "test" ? "test checkout" : provider}` : m === "wallet" ? "Paid from Yalla Wallet" : m === "play_pass" ? "Paid from Circle balance" : m === "credit" ? "Account credit" : m === "offline_cash" ? "Cash" : m === "offline_check" ? "Check" : "Other offline";
 
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const staff = await requirePermission("billing.view");
@@ -131,7 +131,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                       </div>
                       {refund && p.status === "succeeded" && refundable > 0 ? (
                         <Disclosure label={`Refund this payment (up to $${(refundable / 100).toFixed(2)})`}>
-                          <RefundForm paymentId={p.id} maxCents={refundable} label={p.method === "wallet" ? "Yalla Wallet (returned to the Wallet)" : p.method === "play_pass" ? "Play Pass (returned to the Yalla Wallet as credit)" : methodLabel(p.method, p.provider).toLowerCase()} />
+                          <RefundForm paymentId={p.id} maxCents={refundable} label={p.method === "wallet" ? "Yalla Wallet (returned to the Wallet)" : p.method === "play_pass" ? "Circle (returned to the Yalla Wallet as credit)" : methodLabel(p.method, p.provider).toLowerCase()} />
                         </Disclosure>
                       ) : null}
                     </li>
@@ -212,7 +212,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               </div>
               {t.playPassApplied ? (
                 <div className="flex justify-between">
-                  <dt className="text-ink-soft">Paid from Play Pass</dt>
+                  <dt className="text-ink-soft">Paid from Circle balance</dt>
                   <dd>
                     <Money cents={t.playPassApplied} />
                   </dd>
@@ -253,7 +253,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                       </>
                     ),
                   },
-                  ...(d.wallet.passCents > 0 ? [{ label: "Play Pass available", value: <Money cents={d.wallet.passCents} /> }] : []),
+                  ...(d.wallet.passCents > 0 ? [{ label: "Circle available", value: <Money cents={d.wallet.passCents} /> }] : []),
                   ...(d.credit > 0 ? [{ label: "Account credit available", value: <Money cents={d.credit} /> }] : []),
                   { label: "Billing contacts", value: d.guardians.filter((g) => g.canViewBilling || g.isPrimary).map((g) => `${g.firstName} ${g.lastName} (${g.email})`).join(", ") || "—" },
                 ]}

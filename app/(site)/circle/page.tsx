@@ -4,15 +4,15 @@ import { and, eq } from "drizzle-orm";
 import { Mark } from "@/components/brand/Mark";
 import { Arrow, Eyebrow } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
-import { PLAN_DEFAULTS, PLAN_LOOK, WALLET_EXPLAINER } from "@/content/playpass";
+import { PLAN_DEFAULTS, PLAN_LOOK, WALLET_EXPLAINER } from "@/content/circle";
 import { ContextualFaq } from "@/components/faq/ContextualFaq";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { programs } from "@/lib/db/schema";
-import { offeredPlans } from "@/lib/playpass/membership";
+import { offeredPlans } from "@/lib/circle/membership";
 
 export const metadata: Metadata = {
-  title: "Yalla Play Passes",
-  description: "Monthly Play Passes for Yalla Happenings: a family spending balance for immersive play, weekend play and evenings out.",
+  title: "Yalla Circle",
+  description: "Monthly Yalla Circle for Yalla Happenings: a family spending balance for immersive play, weekend play and evenings out.",
 };
 export const dynamic = "force-dynamic";
 
@@ -22,7 +22,7 @@ export default async function PlayPassesPage() {
   const db = isDbConfigured() ? getDb() : null;
   const plans = db ? await offeredPlans(db) : [];
   const shown = plans.length ? plans : PLAN_DEFAULTS;
-  // What Play Pass funds can be spent on, straight from Admin → Programs.
+  // What Circle balance can be spent on, straight from Admin → Programs.
   const eligible = db
     ? await db
         .select({ name: programs.name })
@@ -42,10 +42,10 @@ export default async function PlayPassesPage() {
               <Mark name="sun" className="h-5 w-auto text-blue" />
               Monthly memberships
             </Eyebrow>
-            <h1 className="display mt-6 text-[clamp(2.8rem,1.6rem+4.4vw,5.6rem)]">Yalla Play Passes</h1>
+            <h1 className="display mt-6 text-[clamp(2.8rem,1.6rem+4.4vw,5.6rem)]">Yalla Circle</h1>
             <p className="display mt-4 text-[clamp(1.4rem,1.1rem+1vw,2rem)] text-blue italic">More room for play. More flexibility for your family.</p>
             <p className="mt-8 max-w-2xl text-[1.1rem] text-ink-soft">
-              Make more of your favorite Yalla experiences with a monthly Play Pass. From immersive weekend play to evenings out and coworking days, choose the experiences
+              Make more of your favorite Yalla experiences with a monthly Circle. From immersive weekend play to evenings out and coworking days, choose the experiences
               that work for your family and enjoy more for less.
             </p>
           </div>
@@ -73,9 +73,9 @@ export default async function PlayPassesPage() {
                   <p className="mt-5 text-[0.85rem] text-blue">{usd(p.allocationCents - p.priceCents)} more to spend than you pay, every month</p>
                   <div className="mt-auto pt-8">
                     <Link
-                      href={`/play-passes/join?plan=${p.tier}`}
+                      href={`/circle/join?plan=${p.tier}`}
                       className="group inline-flex h-12 w-full items-center justify-center gap-3 rounded-full bg-ink text-[0.9rem] text-chalk transition-colors hover:bg-blue"
-                      aria-label={`Choose the ${p.name} Play Pass`}
+                      aria-label={`Choose the ${p.name}`}
                     >
                       Choose Pass <Arrow className="h-3 w-5 transition-transform group-hover:translate-x-1" />
                     </Link>

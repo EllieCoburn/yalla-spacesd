@@ -1,7 +1,7 @@
 import Form from "next/form";
 import Link from "next/link";
 import { balanceCategory, balanceEligible } from "@/lib/booking/balance-eligibility";
-import { invoiceEvidence, reconciliation } from "@/lib/playpass/reconcile";
+import { invoiceEvidence, reconciliation } from "@/lib/circle/reconcile";
 import { asc } from "drizzle-orm";
 import { ActionForm, Checkbox, MoneyField, TextField } from "@/components/admin/forms";
 import { Card, Empty, FilterBar, FilterField, inputCls, Money, Notice, PageHeader, Stat, Table, Tabs } from "@/components/admin/ui";
@@ -11,11 +11,11 @@ import { getDb } from "@/lib/db";
 import { playPassPlans, programs } from "@/lib/db/schema";
 import { getPolicy } from "@/lib/ops/settings";
 import { paymentsStatus } from "@/lib/payments/provider";
-import { financialReport, memberList, outstandingBalances, overview } from "@/lib/playpass/admin";
+import { financialReport, memberList, outstandingBalances, overview } from "@/lib/circle/admin";
 import { fmtDate, todayLA, localDateOf } from "@/lib/time";
 import { eligibilityAction, newPlanAction } from "./actions";
 
-export const metadata = { title: "Play Passes" };
+export const metadata = { title: "Yalla Circle" };
 
 const STATUS: Record<string, string> = { active: "Active", past_due: "Payment failed", pending: "Setting up", canceled: "Ended" };
 
@@ -31,8 +31,8 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader
-        title="Play Passes"
-        subtitle="Monthly family memberships. Each paid renewal adds purchased Play Pass value (never expires), separate from every family’s Yalla Wallet. Both can pay for Camp Yalla and Yalla Happenings."
+        title="Yalla Circle"
+        subtitle="Monthly family memberships. Each paid renewal adds purchased Circle balance (never expires), separate from every family’s Yalla Wallet. Both can pay for Camp Yalla and Yalla Happenings."
       />
       {pay.provider === "test" ? (
         <div className="mb-5">
@@ -44,12 +44,12 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
       <Tabs
         current={tab}
         tabs={[
-          { key: "overview", label: "Overview", href: `/admin/play-passes?tab=overview` },
-          { key: "members", label: "Members", href: `/admin/play-passes?tab=members` },
-          { key: "offerings", label: "Passes & pricing", href: `/admin/play-passes?tab=offerings` },
-          { key: "eligibility", label: "Eligible programs", href: `/admin/play-passes?tab=eligibility` },
-          { key: "balances", label: "Balances", href: `/admin/play-passes?tab=balances` },
-          { key: "reconciliation", label: "Reconciliation", href: `/admin/play-passes?tab=reconciliation` },
+          { key: "overview", label: "Overview", href: `/admin/circle?tab=overview` },
+          { key: "members", label: "Members", href: `/admin/circle?tab=members` },
+          { key: "offerings", label: "Memberships & pricing", href: `/admin/circle?tab=offerings` },
+          { key: "eligibility", label: "Eligible programs", href: `/admin/circle?tab=eligibility` },
+          { key: "balances", label: "Balances", href: `/admin/circle?tab=balances` },
+          { key: "reconciliation", label: "Reconciliation", href: `/admin/circle?tab=reconciliation` },
         ]}
       />
       {tab === "overview" ? (
@@ -79,22 +79,22 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
     return (
       <div className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="Active members" value={o.active} sub={o.tiers.map(([n, c]) => `${n} ${c}`).join(" · ") || "None yet"} href="/admin/play-passes?tab=members" />
+          <Stat label="Active members" value={o.active} sub={o.tiers.map(([n, c]) => `${n} ${c}`).join(" · ") || "None yet"} href="/admin/circle?tab=members" />
           <Stat label="Monthly recurring" value={<Money cents={o.mrrCents} />} sub={`${o.endingN} set to end · ${o.pendingChangesN} changing next month`} />
-          <Stat label="Payment failures" value={o.failedN} tone={o.failedN || o.pastDue ? "warning" : undefined} sub={`${o.pastDue} pass${o.pastDue === 1 ? "" : "es"} past due now`} />
-          <Stat label="Wallet balances owed" value={<Money cents={o.liabilityCents} />} sub="Prepaid value families can still spend" href="/admin/play-passes?tab=balances" />
+          <Stat label="Payment failures" value={o.failedN} tone={o.failedN || o.pastDue ? "warning" : undefined} sub={`${o.pastDue} membership${o.pastDue === 1 ? "" : "s"} past due now`} />
+          <Stat label="Wallet balances owed" value={<Money cents={o.liabilityCents} />} sub="Prepaid value families can still spend" href="/admin/circle?tab=balances" />
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Payments this month" value={o.paymentsN} sub={<Money cents={o.paymentsCents} />} />
           <Stat label="Redeemed this month" value={<Money cents={o.redeemedCents} />} sub="Spent on experiences, net of returns" />
-          <Stat label="Next renewals" value={<Money cents={o.upcomingRenewalCents} />} sub="Due on the 1st (passes still renewing)" />
+          <Stat label="Next renewals" value={<Money cents={o.upcomingRenewalCents} />} sub="Due on the 1st (memberships still renewing)" />
           <Stat label="Ended this month" value={o.cancelledN} sub={`${o.changesThisMonthN} plan change${o.changesThisMonthN === 1 ? "" : "s"} requested`} />
         </div>
 
         <Card
           title={`Financial summary · ${fmtDate(`${month}-01`, "MMMM yyyy")}`}
           actions={
-            <Form action="/admin/play-passes" className="flex items-center gap-2">
+            <Form action="/admin/circle" className="flex items-center gap-2">
               <input type="hidden" name="tab" value="overview" />
               <select name="month" defaultValue={month} className={`${inputCls} h-8 py-0`}>
                 {months.map((m) => (
@@ -116,12 +116,12 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
             head={["", "Amount", "What it is"]}
           >
             {[
-              ["1. Membership cash collected", r.membershipCashCents, `Play Pass payments received, less ${r.membershipRefundsCents ? "refunds" : "any refunds"}`],
+              ["1. Membership cash collected", r.membershipCashCents, `Circle payments received, less ${r.membershipRefundsCents ? "refunds" : "any refunds"}`],
               ["2. Wallet value allocated", r.allocatedCents, "Balances added to wallets (monthly allocations and adjustments)"],
               ["3. Wallet value redeemed", r.redeemedCents, "Spent on experiences, net of cancellations returned to wallets"],
               ["4. Unredeemed balances", r.unredeemedCents, `All wallet balances at the end of ${fmtDate(r.periodEnd, "MMMM d")}`],
-              ["5. Direct booking revenue", r.directBookingCents, "Card payments for bookings with no Play Pass funds"],
-              ["6. Members’ additional card payments", r.memberCardCents, "Card top-ups on bookings partly paid from a Play Pass"],
+              ["5. Direct booking revenue", r.directBookingCents, "Card payments for bookings with no Circle balance"],
+              ["6. Members’ additional card payments", r.memberCardCents, "Card top-ups on bookings partly paid from a Circle membership"],
             ].map(([k, v, note]) => (
               <tr key={k as string}>
                 <td className="font-medium">{k}</td>
@@ -142,7 +142,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
     const rows = await memberList(db, q?.slice(0, 60));
     return (
       <>
-        <FilterBar action="/admin/play-passes">
+        <FilterBar action="/admin/circle">
           <input type="hidden" name="tab" value="members" />
           <FilterField label="Search">
             <input name="q" defaultValue={q ?? ""} placeholder="Family, guardian or email" className={inputCls} />
@@ -150,11 +150,11 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
         </FilterBar>
         <Card padded={false}>
           {rows.length ? (
-            <Table head={["Family", "Pass", "Status", "Balance", "Next renewal"]}>
+            <Table head={["Family", "Membership", "Status", "Balance", "Next renewal"]}>
               {rows.map((r) => (
                 <tr key={r.f.id}>
                   <td>
-                    <Link href={`/admin/play-passes/${r.f.id}`} className="font-medium text-ink hover:text-blue">
+                    <Link href={`/admin/circle/${r.f.id}`} className="font-medium text-ink hover:text-blue">
                       {r.f.name}
                     </Link>
                   </td>
@@ -172,7 +172,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
             </Table>
           ) : (
             <div className="p-5">
-              <Empty title={q ? "No matching members" : "No Play Pass members yet"}>Families join from the Play Passes page on the website.</Empty>
+              <Empty title={q ? "No matching members" : "No Circle members yet"}>Families join from the Circle membershipes page on the website.</Empty>
             </div>
           )}
         </Card>
@@ -216,7 +216,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
         </div>
         {retired.length ? (
           <Card title="Earlier versions (still serving their members)" padded={false}>
-            <Table dense head={["Pass", "Price", "Balance", "Retired"]}>
+            <Table dense head={["Membership", "Price", "Balance", "Retired"]}>
               {retired.map((p) => (
                 <tr key={p.id}>
                   <td>{p.name}</td>
@@ -240,12 +240,12 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
     const rows = await db.select().from(programs).orderBy(asc(programs.name));
     const CATEGORY: Record<string, string> = { camp_yalla: "Camp Yalla", yalla_happenings: "Yalla Happenings", yalla_flex: "Yalla Flex", club_yalla: "Club Yalla", other: "Other" };
     return (
-      <Card title="Where Play Pass and Yalla Wallet can be used" padded={false}>
+      <Card title="Where Circle and Yalla Wallet can be used" padded={false}>
         <p className="px-5 pt-4 text-[0.85rem] text-ink-soft">
           One standard rule for both balances, decided by each program’s type (not its name): Camp Yalla and Yalla Happenings (including Immersive Play, Weekend Play and After Hours) are
           eligible; Yalla Flex and Club Yalla are not. It’s enforced on the server for every item, including mixed carts.
         </p>
-        <Table head={["Program", "Category", "Play Pass", "Yalla Wallet"]}>
+        <Table head={["Program", "Category", "Circle", "Yalla Wallet"]}>
           {rows
             .filter((p) => p.status !== "archived")
             .map((p) => {
@@ -270,13 +270,13 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
   async function Reconciliation() {
     const r = await reconciliation(db);
     const evidence = await invoiceEvidence(db, "INV-1020-NTK");
-    const LABEL: Record<string, string> = { membership_payment: "Membership payments", paid_correction: "Paid-value corrections", booking_return: "Returned booking payments", play_pass_return: "Play Pass returned from cancellations", refund_credit: "Refunds taken as credit", compensation: "Compensation", promotional: "Promotional", legacy_unknown: "Earlier credit (source not established)" };
+    const LABEL: Record<string, string> = { membership_payment: "Membership payments", paid_correction: "Paid-value corrections", booking_return: "Returned booking payments", play_pass_return: "Circle returned from cancellations", refund_credit: "Refunds taken as credit", compensation: "Compensation", promotional: "Promotional", legacy_unknown: "Earlier credit (source not established)" };
     const problems = r.integrity.overdrawn.length + r.integrity.overfull.length + r.integrity.entryAccountMismatches + r.integrity.expiryDateWithoutPolicy;
     return (
       <div className="space-y-5">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Active Play Pass members" value={(r.subscriptions.active ?? 0) + (r.subscriptions.past_due ?? 0)} sub={`${r.subscriptions.pending ?? 0} pending · ${r.subscriptions.canceled ?? 0} canceled`} />
-          <Stat label="Play Pass balances" value={<Money cents={r.totals.playPass} />} sub={`${r.familiesWithPass} famil${r.familiesWithPass === 1 ? "y" : "ies"} · never expires`} />
+          <Stat label="Active Circle members" value={(r.subscriptions.active ?? 0) + (r.subscriptions.past_due ?? 0)} sub={`${r.subscriptions.pending ?? 0} pending · ${r.subscriptions.canceled ?? 0} canceled`} />
+          <Stat label="Circle balances" value={<Money cents={r.totals.playPass} />} sub={`${r.familiesWithPass} famil${r.familiesWithPass === 1 ? "y" : "ies"} · never expires`} />
           <Stat label="Yalla Wallet balances" value={<Money cents={r.totals.wallet} />} sub={`${r.familiesWithWallet} famil${r.familiesWithWallet === 1 ? "y" : "ies"}`} />
           <Stat label="Ledger checks" value={problems ? `${problems} to review` : "All clear"} tone={problems ? "warning" : undefined} sub="Overdrawn or overfull grants, account mismatches, stray expiry dates" />
         </div>
@@ -284,7 +284,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
           <Table head={["Account", "Source", "Grants", "Issued", "Left", "Expires?"]}>
             {r.bySource.map((x) => (
               <tr key={`${x.account}${x.source}${x.promo}`}>
-                <td>{x.account === "play_pass" ? "Play Pass" : "Yalla Wallet"}</td>
+                <td>{x.account === "play_pass" ? "Circle" : "Yalla Wallet"}</td>
                 <td>{LABEL[x.source] ?? x.source}</td>
                 <td className="tabular-nums">{x.grants}</td>
                 <td><Money cents={x.issued} /></td>
@@ -297,13 +297,13 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
         <Card title="Expirations">
           <p className="text-[0.85rem]">
             {r.expirations.entries} expiration entr{r.expirations.entries === 1 ? "y" : "ies"} (<Money cents={r.expirations.cents} />); {r.expirations.reversedEntries} restored by correcting entries (
-            <Money cents={r.expirations.reversedCents} />). No Play Pass expiry rule exists; only classified promotional Wallet credit can expire.
+            <Money cents={r.expirations.reversedCents} />). No Circle expiry rule exists; only classified promotional Wallet credit can expire.
           </p>
           {r.promo.length ? (
             <ul className="mt-3 list-disc pl-5 text-[0.82rem]">
               {r.promo.map((p) => (
                 <li key={p.id}>
-                  <Link href={`/admin/play-passes/${p.familyId}`} className="text-blue">
+                  <Link href={`/admin/circle/${p.familyId}`} className="text-blue">
                     <Money cents={p.left} /> promotional
                   </Link>{" "}
                   · deadline {p.expiresOn ? fmtDate(p.expiresOn) : "none"} · basis: {p.basis ?? "—"} ({p.approvedBy ?? "—"})
@@ -318,8 +318,8 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
           {evidence ? (
             <div className="text-[0.85rem]">
               <p>
-                Balance payments: {evidence.pays.filter((p) => p.method === "wallet" || p.method === "play_pass").map((p) => `${p.method === "wallet" ? "Yalla Wallet" : "Play Pass"} $${(p.amountCents / 100).toFixed(2)}`).join(", ") || "none"}. Ledger debits:{" "}
-                {evidence.debits.map((d) => `${d.account === "play_pass" ? "Play Pass" : "Yalla Wallet"} $${(-d.amountCents / 100).toFixed(2)}`).join(", ") || "none"}.
+                Balance payments: {evidence.pays.filter((p) => p.method === "wallet" || p.method === "play_pass").map((p) => `${p.method === "wallet" ? "Yalla Wallet" : "Circle"} $${(p.amountCents / 100).toFixed(2)}`).join(", ") || "none"}. Ledger debits:{" "}
+                {evidence.debits.map((d) => `${d.account === "play_pass" ? "Circle" : "Yalla Wallet"} $${(-d.amountCents / 100).toFixed(2)}`).join(", ") || "none"}.
               </p>
               <p className="mt-1 text-ink-soft">{evidence.notes.length ? evidence.notes.map((n) => n.detail).join(" ") : "No correction was needed."}</p>
             </div>
@@ -327,7 +327,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
             <p className="text-[0.85rem] text-ink-soft">Not in this database.</p>
           )}
         </Card>
-        <Card title="Corrections made by the Play Pass / Wallet migration" padded={false}>
+        <Card title="Corrections made by the Circle membership / Wallet migration" padded={false}>
           {r.corrections.length ? (
             <Table head={["What", "Record", "Amount", "Detail"]}>
               {r.corrections.map((c) => (
@@ -344,7 +344,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
           )}
         </Card>
         <p className="text-[0.78rem] text-ink-soft">
-          Balance payments: {r.payments.map((p) => `${p.method === "wallet" ? "Yalla Wallet" : "Play Pass"} ${p.n} ($${(p.cents / 100).toFixed(2)})`).join(" · ") || "none"}. Older payments that drew on both accounts:{" "}
+          Balance payments: {r.payments.map((p) => `${p.method === "wallet" ? "Yalla Wallet" : "Circle"} ${p.n} ($${(p.cents / 100).toFixed(2)})`).join(" · ") || "none"}. Older payments that drew on both accounts:{" "}
           {r.mixedLegacyPayments} (shown split on invoices by the ledger).
         </p>
       </div>
@@ -355,8 +355,8 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
     const rows = await outstandingBalances(db);
     return (
       <div className="space-y-5">
-        <Notice tone="info" title="Purchased Play Pass value never expires">
-          Unused Play Pass balance carries over without any deadline, including after a membership ends, and is spent oldest first. There is no rollover limit or forfeiture rule.
+        <Notice tone="info" title="Purchased Circle balance never expires">
+          Unused Circle balance carries over without any deadline, including after a membership ends, and is spent oldest first. There is no rollover limit or forfeiture rule.
         </Notice>
         <Card padded={false}>
           {rows.length ? (
@@ -364,7 +364,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
               {rows.map((r) => (
                 <tr key={r.familyId}>
                   <td>
-                    <Link href={`/admin/play-passes/${r.familyId}`} className="font-medium hover:text-blue">
+                    <Link href={`/admin/circle/${r.familyId}`} className="font-medium hover:text-blue">
                       {r.name}
                     </Link>
                   </td>

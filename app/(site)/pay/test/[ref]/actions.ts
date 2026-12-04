@@ -45,16 +45,16 @@ export async function simulatePayment(form: FormData) {
   );
 }
 
-/** Test stand-in for completing a Play Pass subscription checkout, via signed webhooks. */
+/** Test stand-in for completing a Circle membership subscription checkout, via signed webhooks. */
 export async function simulateMembership(form: FormData) {
   const checkoutRef = String(form.get("checkoutRef") ?? "");
   const outcome = String(form.get("outcome") ?? "");
-  if (paymentsStatus().provider !== "test" || !testPaymentsAllowed()) redirect("/play-passes");
+  if (paymentsStatus().provider !== "test" || !testPaymentsAllowed()) redirect("/circle");
   const db = getDb();
   const [sub] = await db.select().from(playPassSubscriptions).where(eq(playPassSubscriptions.checkoutRef, checkoutRef));
-  if (!sub) redirect("/play-passes");
+  if (!sub) redirect("/circle");
   // Stripe keeps a declined card on its checkout page; nothing is created.
-  if (outcome === "decline") redirect(`/play-passes/join?declined=1`);
+  if (outcome === "decline") redirect(`/circle/join?declined=1`);
   const { baseUrl } = await requestContext();
   const subscriptionRef = sub.subscriptionRef ?? `tsubref_${randomToken(10)}`;
   const send = async (event: Record<string, unknown>) => {
@@ -66,5 +66,5 @@ export async function simulateMembership(form: FormData) {
   await send(completed);
   await send(paid);
   if (outcome === "duplicate" && process.env.NODE_ENV !== "production") await send(paid);
-  redirect(`/play-passes/welcome?ref=${sub.id}&k=${linkKey("playpass", sub.id)}`);
+  redirect(`/circle/welcome?ref=${sub.id}&k=${linkKey("playpass", sub.id)}`);
 }

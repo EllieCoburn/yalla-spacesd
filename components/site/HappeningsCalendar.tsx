@@ -21,7 +21,7 @@ type Happening = {
   ids: string[];
   /** Short name for a calendar square. */
   label: string;
-  /** Play Pass funds can be spent on it. */
+  /** Circle balance can be spent on it. */
   pass: boolean;
 };
 
@@ -230,7 +230,7 @@ export function HappeningsCalendar() {
             <dt className="w-12 shrink-0 text-ink-soft">Price</dt>
             <dd>
               {h.price}
-              {h.pass ? <span className="block text-[0.78rem] text-blue">Play Pass accepted</span> : null}
+              {h.pass ? <span className="block text-[0.78rem] text-blue">Circle accepted</span> : null}
             </dd>
           </div>
         </dl>

@@ -144,7 +144,7 @@ export default async function Confirmation({ params, searchParams }: { params: P
           ) : null}
           {v.walletCents || v.passCents ? (
             <p className="mt-2 text-right text-[0.85rem] text-blue">
-              {[v.walletCents ? `${usd(v.walletCents)} paid from your Yalla Wallet` : "", v.passCents ? `${usd(v.passCents)} paid from your Play Pass` : "", v.cardCents ? `${usd(v.cardCents)} by card` : ""].filter(Boolean).join(" · ")}
+              {[v.walletCents ? `${usd(v.walletCents)} paid from your Yalla Wallet` : "", v.passCents ? `${usd(v.passCents)} paid from your Circle balance` : "", v.cardCents ? `${usd(v.cardCents)} by card` : ""].filter(Boolean).join(" · ")}
             </p>
           ) : null}
         </div>

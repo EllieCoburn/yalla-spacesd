@@ -36,7 +36,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Invoice PDFs read Yalla's fonts and logo from disk at runtime.
-  outputFileTracingIncludes: { "/portal/invoices/[id]/pdf": ["./lib/billing/assets/**"], "/portal/play-pass/receipts/[id]/pdf": ["./lib/billing/assets/**"] },
+  outputFileTracingIncludes: { "/portal/invoices/[id]/pdf": ["./lib/billing/assets/**"], "/portal/circle/receipts/[id]/pdf": ["./lib/billing/assets/**"] },
   images: { formats: ["image/avif", "image/webp"] },
   // Finance → Import reads uploaded budget PDFs on the server with pdf.js (plain Node, not bundled).
   serverExternalPackages: ["pdfjs-dist"],
@@ -50,7 +50,7 @@ const nextConfig: NextConfig = {
       { source: "/admin/reset", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/book/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/pay/:path*", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
-      { source: "/play-passes/welcome", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
+      { source: "/circle/welcome", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       { source: "/portal/join", headers: [{ key: "Referrer-Policy", value: "no-referrer" }] },
       // Yalla at Home is shared by link only: search engines must not list it (or its images).
       { source: "/yalla-at-home", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, noimageindex" }] },
@@ -59,6 +59,16 @@ const nextConfig: NextConfig = {
   // Pricing is now public on the Membership page; old portal links land there.
   async redirects() {
     return [
+      // Play Passes are now Yalla Circle: every old address (emails, bookmarks, search results) lands on its Circle page.
+      { source: "/play-passes", destination: "/circle", permanent: true },
+      { source: "/play-passes/join", destination: "/circle/join", permanent: true },
+      { source: "/play-passes/welcome", destination: "/circle/welcome", permanent: true },
+      { source: "/play-passes/:path*", destination: "/circle", permanent: true },
+      { source: "/play-pass", destination: "/circle", permanent: true },
+      { source: "/portal/play-pass", destination: "/portal/circle", permanent: true },
+      { source: "/portal/play-pass/:path*", destination: "/portal/circle/:path*", permanent: true },
+      { source: "/admin/play-passes", destination: "/admin/circle", permanent: true },
+      { source: "/admin/play-passes/:path*", destination: "/admin/circle/:path*", permanent: true },
       { source: "/prospective", destination: "/membership", permanent: false },
       { source: "/prospective/:path*", destination: "/membership", permanent: false },
       { source: "/programs/club-yalla", destination: "/club-yalla", permanent: true },

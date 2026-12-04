@@ -8,7 +8,7 @@ import { ResourceHub } from "@/components/portal/ResourceHub";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { familyPortalData } from "@/lib/ops/public-booking";
 import { familySignedCopies } from "@/lib/ops/forms";
-import { walletSummary } from "@/lib/playpass/wallet";
+import { walletSummary } from "@/lib/circle/wallet";
 import { PORTAL_OPEN_PREVIEW, previewGuardian, samplePortalData } from "@/lib/portal-preview";
 import { ageLabel, fmtDate, fmtTime, todayLA } from "@/lib/time";
 import { signOutAction } from "../actions";
@@ -39,7 +39,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
   const data = g ? await familyPortalData(getDb(), g) : samplePortalData();
   const outstanding = data.forms.filter((f) => f.state !== "complete");
   const signedCopies = g && tab === "forms" ? await familySignedCopies(getDb(), g) : [];
-  // Yalla Wallet and Play Pass are separate accounts, shown separately.
+  // Yalla Wallet and Circle are separate accounts, shown separately.
   const balances = g ? await walletSummary(getDb(), g.familyId) : null;
   const walletBalance = balances?.creditCents ?? 0;
   const passBalance = balances?.passCents ?? 0;
@@ -119,8 +119,8 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
               </Link>
             ) : null}
             {passBalance > 0 ? (
-              <Link href="/portal/play-pass" className="text-right text-[0.85rem] leading-tight hover:text-blue">
-                <span className="block text-[0.62rem] tracking-[0.12em] text-ink-soft uppercase">Play Pass</span>
+              <Link href="/portal/circle" className="text-right text-[0.85rem] leading-tight hover:text-blue">
+                <span className="block text-[0.62rem] tracking-[0.12em] text-ink-soft uppercase">Circle</span>
                 {usd(passBalance)}
               </Link>
             ) : null}
@@ -154,7 +154,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
           <div className="mt-8 rounded-3xl bg-blue p-6 text-chalk sm:p-8">
             <p className="display text-[1.6rem] leading-tight">{welcome === "confirmed" ? "Thank you, your email is confirmed." : "Welcome to your Family Portal!"}</p>
             <p className="mt-2 max-w-2xl text-[0.95rem] text-chalk/85">
-              {welcome === "booking" ? "Your booking is below. " : welcome === "playpass" ? "Your Play Pass is active and ready to spend. " : ""}
+              {welcome === "booking" ? "Your booking is below. " : welcome === "playpass" ? "Your Circle membership is active and ready to spend. " : ""}
               {outstanding.length
                 ? `There ${outstanding.length === 1 ? "is 1 form" : `are ${outstanding.length} forms`} to finish before your child’s first day, and the Family Handbook and our resources are always here for you.`
                 : "Your bookings, forms, and the Family Handbook and resources are all here for you."}
@@ -352,11 +352,11 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                   </>
                 )}
               </div>
-              <Link href="/portal/play-pass" className="group border border-line bg-paper p-7 transition-colors hover:border-ink/40">
-                <p className="eyebrow text-[0.6rem] text-ink-soft">Play Pass</p>
-                <p className="display mt-3 text-[1.4rem]">My Play Pass</p>
-                <p className="mt-2 text-[0.88rem] text-ink-soft">Your monthly Play Pass: balance, payments, and upgrading, pausing or giving notice to cancel.</p>
-                <span className="mt-4 inline-block text-[0.85rem] text-blue underline-offset-4 group-hover:underline">Open My Play Pass</span>
+              <Link href="/portal/circle" className="group border border-line bg-paper p-7 transition-colors hover:border-ink/40">
+                <p className="eyebrow text-[0.6rem] text-ink-soft">Circle</p>
+                <p className="display mt-3 text-[1.4rem]">My Circle</p>
+                <p className="mt-2 text-[0.88rem] text-ink-soft">Your monthly Circle: balance, payments, and upgrading, pausing or giving notice to cancel.</p>
+                <span className="mt-4 inline-block text-[0.85rem] text-blue underline-offset-4 group-hover:underline">Open My Circle</span>
               </Link>
             </div>
           ) : tab === "children" ? (
@@ -486,7 +486,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                 <div>
                   <p className="eyebrow text-[0.6rem] text-ink-soft">Yalla Wallet</p>
                   <p className="display mt-2 text-[2.2rem]">{usd(walletBalance + data.billing.creditCents)}</p>
-                  {passBalance ? <p className="mt-1 text-[0.82rem] text-ink-soft">Play Pass balance (separate): {usd(passBalance)}</p> : null}
+                  {passBalance ? <p className="mt-1 text-[0.82rem] text-ink-soft">Circle balance (separate): {usd(passBalance)}</p> : null}
                 </div>
               </div>
               <ul className="mt-8 divide-y divide-line border-y border-line">

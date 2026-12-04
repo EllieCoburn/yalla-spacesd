@@ -8,14 +8,14 @@ import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/staff";
 import { getDb } from "@/lib/db";
 import { bookingItems, bookings, families, programs, sessions } from "@/lib/db/schema";
-import { familyEmail } from "@/lib/playpass/admin";
-import { familyPlayPass } from "@/lib/playpass/membership";
-import { allocationsWithUse, cashRedeemable } from "@/lib/playpass/wallet";
+import { familyEmail } from "@/lib/circle/admin";
+import { familyPlayPass } from "@/lib/circle/membership";
+import { allocationsWithUse, cashRedeemable } from "@/lib/circle/wallet";
 import { fmtDate, fmtTime, localDateOf } from "@/lib/time";
 import { adjustWalletAction, courtesyCreditAction, recordOfferChoiceAction, redeemCashAction, simulateRenewalAction } from "../actions";
 import { familyOffers, bonusFor } from "@/lib/ops/yalla-cancellations";
 
-export const metadata = { title: "Play Pass family" };
+export const metadata = { title: "Circle family" };
 
 const KIND: Record<string, string> = {
   allocation: "Monthly allocation",
@@ -54,7 +54,7 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
 
   return (
     <>
-      <PageHeader title={f.name} subtitle={g ? `${g.firstName} ${g.lastName} · ${g.email}` : undefined} back={{ href: "/admin/play-passes?tab=members", label: "Play Pass members" }} />
+      <PageHeader title={f.name} subtitle={g ? `${g.firstName} ${g.lastName} · ${g.email}` : undefined} back={{ href: "/admin/circle?tab=members", label: "Circle members" }} />
       {sub?.status === "past_due" ? (
         <div className="mb-5">
           <Notice tone="warning" title="Payment failed">
@@ -72,7 +72,7 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
       ) : null}
 
       <div className="grid gap-5 lg:grid-cols-3">
-        <Card title="Play Pass" className="lg:col-span-2">
+        <Card title="Circle" className="lg:col-span-2">
           <DL
             cols={3}
             items={[
@@ -111,9 +111,9 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
                 defaultValue="wallet"
                 options={[
                   { value: "wallet", label: "Yalla Wallet" },
-                  { value: "play_pass", label: "Play Pass (paid-value correction only)" },
+                  { value: "play_pass", label: "Circle (paid-value correction only)" },
                 ]}
-                hint="Play Pass and Yalla Wallet are separate accounts. Play Pass value normally comes only from membership payments."
+                hint="Circle and Yalla Wallet are separate accounts. Circle balance normally comes only from membership payments."
               />
               <SelectField
                 name="source"
@@ -137,14 +137,14 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
         <Card title="Yalla Wallet">
           <p className="text-[0.85rem]">
             Yalla Wallet: <Money cents={wallet.creditCents} /> (paid or returned value <Money cents={Math.max(0, wallet.creditCents - wallet.walletPromoCents)} />
-            {wallet.walletPromoCents ? <>, promotional <Money cents={wallet.walletPromoCents} />{wallet.nextCreditExpiry ? `, next deadline ${fmtDate(wallet.nextCreditExpiry)}` : ""}</> : null}). Play Pass balance (separate account):{" "}
+            {wallet.walletPromoCents ? <>, promotional <Money cents={wallet.walletPromoCents} />{wallet.nextCreditExpiry ? `, next deadline ${fmtDate(wallet.nextCreditExpiry)}` : ""}</> : null}). Circle balance (separate account):{" "}
             <Money cents={wallet.passCents} />.
           </p>
           {refunds && cashable > 0 && cashable < 1500 ? (
             <div className="mt-4 rounded-lg border border-ink/10 p-4 text-[0.85rem]">
               <p className="font-medium text-ink">Covered balance under $15: the family may take it as cash.</p>
               <p className="mt-1 text-ink-soft">
-                <Money cents={cashable} /> of Play Pass and paid Wallet value (promotional credit isn’t cash value). Pay it out, then record it here (Cal. Civ. Code § 1749.5(b)(2)).
+                <Money cents={cashable} /> of Circle and paid Wallet value (promotional credit isn’t cash value). Pay it out, then record it here (Cal. Civ. Code § 1749.5(b)(2)).
               </p>
               <ActionForm action={redeemCashAction} submit={{ label: "Record cash payout", variant: "secondary" }} confirm={{ title: "Record this balance as paid out in cash?", confirmLabel: "Record" }}>
                 <input type="hidden" name="familyId" value={familyId} />

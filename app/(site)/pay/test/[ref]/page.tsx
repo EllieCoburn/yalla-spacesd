@@ -86,7 +86,7 @@ export default async function TestCheckout({ params }: { params: Promise<{ ref: 
   );
 }
 
-/** Test stand-in for Stripe's subscription checkout (Yalla Play Passes). */
+/** Test stand-in for Stripe's subscription checkout (Yalla Circle). */
 async function MembershipCheckout({ checkoutRef }: { checkoutRef: string }) {
   const db = getDb();
   const [sub] = await db.select().from(playPassSubscriptions).where(eq(playPassSubscriptions.checkoutRef, checkoutRef));
@@ -102,7 +102,7 @@ async function MembershipCheckout({ checkoutRef }: { checkoutRef: string }) {
           </div>
           <div className="bg-paper p-8 sm:p-10">
             <Mark name="window" className="h-9 w-auto text-blue" />
-            <p className="eyebrow mt-6 text-ink-soft">{plan.name} Play Pass · monthly</p>
+            <p className="eyebrow mt-6 text-ink-soft">{plan.name} · monthly</p>
             <p className="display mt-3 text-[2.6rem]">{usd(sub.initialChargeCents)}</p>
             <p className="mt-2 text-[0.9rem] text-ink-soft">
               Today, then {usd(plan.priceCents)} on the 1st of each month from {sub.nextRenewalOn}.

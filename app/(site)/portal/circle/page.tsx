@@ -2,16 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Mark } from "@/components/brand/Mark";
-import { ChangePlanForm, PassButton, PauseForm, type TierOption } from "@/components/playpass/PassForms";
-import { changeOptions } from "@/lib/playpass/changes";
-import { billingPortalAction } from "@/app/(site)/play-passes/actions";
+import { ChangePlanForm, PassButton, PauseForm, type TierOption } from "@/components/circle/PassForms";
+import { changeOptions } from "@/lib/circle/changes";
+import { billingPortalAction } from "@/app/(site)/circle/actions";
 import { getDb, isDbConfigured } from "@/lib/db";
-import { familyPlayPass, offeredPlans } from "@/lib/playpass/membership";
+import { familyPlayPass, offeredPlans } from "@/lib/circle/membership";
 import { PORTAL_OPEN_PREVIEW } from "@/lib/portal-preview";
 import { addDaysISO, fmtDate, todayLA, localDateOf } from "@/lib/time";
 import { getGuardian } from "../session";
 
-export const metadata: Metadata = { title: "My Play Pass", robots: { index: false } };
+export const metadata: Metadata = { title: "My Circle", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -29,11 +29,11 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const g = isDbConfigured() ? await getGuardian() : null;
   if (!g) {
-    if (!PORTAL_OPEN_PREVIEW) redirect("/portal?signin=1&next=/portal/play-pass");
+    if (!PORTAL_OPEN_PREVIEW) redirect("/portal?signin=1&next=/portal/circle");
     return (
       <Shell>
-        <p className="max-w-xl text-ink-soft">Sign in to see your family’s Play Pass. (The open portal preview uses a sample family without one.)</p>
-        <Link href="/portal?signin=1&next=/portal/play-pass" className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
+        <p className="max-w-xl text-ink-soft">Sign in to see your family’s Circle membership. (The open portal preview uses a sample family without one.)</p>
+        <Link href="/portal?signin=1&next=/portal/circle" className="mt-6 inline-flex h-11 items-center rounded-full bg-ink px-6 text-[0.88rem] text-chalk hover:bg-blue">
           Sign in
         </Link>
       </Shell>
@@ -73,7 +73,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
       ) : null}
       {sub?.status === "past_due" ? (
         <div className="mb-8 border border-oxblood/30 bg-oxblood/[0.04] p-5 text-[0.92rem] text-oxblood">
-          Your last Play Pass payment didn’t go through{sub.lastFailureReason ? ` (${sub.lastFailureReason})` : ""}. We’ll retry automatically. Updating your card now keeps
+          Your last Circle payment didn’t go through{sub.lastFailureReason ? ` (${sub.lastFailureReason})` : ""}. We’ll retry automatically. Updating your card now keeps
           your pass going. Your current balance isn’t affected.
         </div>
       ) : null}
@@ -81,9 +81,9 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Balance */}
         <div className="bg-mist p-8 lg:col-span-2">
-          <p className="eyebrow text-[0.62rem] text-ink-soft">Your Play Pass</p>
+          <p className="eyebrow text-[0.62rem] text-ink-soft">Your Circle membership</p>
           <p className="display mt-3 text-[2rem]">{plan && live ? `${plan.name} Membership` : sub?.status === "pending" ? "Setting up your pass" : "No active pass"}</p>
-          <p className="mt-6 text-[0.8rem] tracking-[0.12em] text-ink-soft uppercase">Play Pass balance</p>
+          <p className="mt-6 text-[0.8rem] tracking-[0.12em] text-ink-soft uppercase">Circle balance</p>
           <p className="display text-[clamp(2.6rem,2rem+2vw,3.6rem)]">{usd(wallet.passCents)}</p>
           <p className="text-[0.85rem] text-ink-soft">Purchased value: it never expires and stays yours if you cancel. For Camp Yalla and Yalla Happenings.</p>
           {wallet.creditCents ? (
@@ -101,8 +101,8 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               Browse experiences
             </Link>
             {!live ? (
-              <Link href="/play-passes" className="inline-flex h-11 items-center rounded-full border border-ink/25 px-6 text-[0.88rem] hover:border-ink">
-                Choose a Play Pass
+              <Link href="/circle" className="inline-flex h-11 items-center rounded-full border border-ink/25 px-6 text-[0.88rem] hover:border-ink">
+                Choose a Circle membership
               </Link>
             ) : null}
           </div>
@@ -141,10 +141,10 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               {sub!.cancelEffectiveOn ? (
                 <div className="flex flex-wrap items-center justify-between gap-4 border border-line bg-paper p-5 text-[0.92rem]">
                   <p className="max-w-xl">
-                    Your Play Pass ends on <strong className="font-medium">{fmtDate(sub!.cancelEffectiveOn, "EEEE, MMMM d")}</strong>. Regular billing continues until then
+                    Your Circle membership ends on <strong className="font-medium">{fmtDate(sub!.cancelEffectiveOn, "EEEE, MMMM d")}</strong>. Regular billing continues until then
                     {sub!.finalChargeCents ? `, with a prorated final payment of ${usd(sub!.finalChargeCents)} on ${fmtDate(sub!.cancelEffectiveOn.slice(0, 8) + "01", "MMMM d")}` : ""}. Your balance stays in your wallet.
                   </p>
-                  {sub!.cancelEffectiveOn >= todayLA() ? <PassButton kind="undoCancel" label="Keep my Play Pass" /> : null}
+                  {sub!.cancelEffectiveOn >= todayLA() ? <PassButton kind="undoCancel" label="Keep my Circle" /> : null}
                 </div>
               ) : null}
               {sub!.pauseStartsOn && sub!.resumeOn ? (
@@ -178,7 +178,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
             <div>
               <p className="display text-[1.4rem]">Cancel</p>
               <p className="mt-1 text-[0.85rem] text-ink-soft">
-                Cancel online anytime. Automatic renewal stops right away, with no further charges; your Play Pass stays active through {fmtDate(opts.cancel.endOn, "MMMM d")}. Your Play Pass balance stays yours and doesn’t expire.
+                Cancel online anytime. Automatic renewal stops right away, with no further charges; your Circle membership stays active through {fmtDate(opts.cancel.endOn, "MMMM d")}. Your Circle balance stays yours and doesn’t expire.
               </p>
               <div className="mt-5">
                 {sub!.cancelEffectiveOn ? (
@@ -186,8 +186,8 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
                 ) : (
                   <PassButton
                     kind="cancel"
-                    label="End my Play Pass"
-                    confirmText={`End your Play Pass? Automatic renewal stops now and you won’t be charged again. It stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}, and your Play Pass balance stays yours.`}
+                    label="End my Circle membership"
+                    confirmText={`End your Circle membership? Automatic renewal stops now and you won’t be charged again. It stays active through ${fmtDate(opts.cancel.endOn, "MMMM d")}, and your Circle balance stays yours.`}
                   />
                 )}
               </div>
@@ -255,7 +255,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
                       {c.status === "paid" ? "Paid" : c.status === "pending" ? "Processing" : c.status === "failed" ? "Didn’t go through" : c.status === "refunded" ? `Refunded ${usd(c.refundedCents)}` : "Disputed"}
                     </span>
                     {["paid", "refunded", "disputed"].includes(c.status) && canViewBilling ? (
-                      <a href={`/portal/play-pass/receipts/${c.id}/pdf`} className="block text-[0.72rem] text-ink underline decoration-blue/40 underline-offset-4 hover:text-blue">
+                      <a href={`/portal/circle/receipts/${c.id}/pdf`} className="block text-[0.72rem] text-ink underline decoration-blue/40 underline-offset-4 hover:text-blue">
                         Download PDF
                       </a>
                     ) : null}
@@ -291,7 +291,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="mt-6 flex items-center gap-3">
           <Mark name="sun" className="h-7 w-auto text-blue" />
           <h1 className="display text-[clamp(2.4rem,1.8rem+2.4vw,4rem)]">
-            My <em>Play Pass.</em>
+            My <em>Circle.</em>
           </h1>
         </div>
         <div className="mt-10">{children}</div>

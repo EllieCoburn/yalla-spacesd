@@ -5,7 +5,7 @@ import { getGuardian } from "../../../../session";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** A paid Play Pass membership payment as an invoice PDF. Signed-in guardians who can see billing, own family only. */
+/** A paid Circle membership payment as an invoice PDF. Signed-in guardians who can see billing, own family only. */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const g = await getGuardian();
   if (!g) return new Response("Please sign in to the Family Portal.", { status: 401 });

@@ -3,15 +3,15 @@
 import { redirect } from "next/navigation";
 import { OpsError } from "@/lib/audit";
 import { getDb } from "@/lib/db";
-import { billingPortalUrl, startGuestSignup, startSignup } from "@/lib/playpass/membership";
-import { changeTier, requestCancel, requestPause, withdrawCancel, withdrawPause } from "@/lib/playpass/changes";
+import { billingPortalUrl, startGuestSignup, startSignup } from "@/lib/circle/membership";
+import { changeTier, requestCancel, requestPause, withdrawCancel, withdrawPause } from "@/lib/circle/changes";
 import { revalidatePath } from "next/cache";
 import { getGuardian, requestContext } from "../portal/session";
 import { throttle } from "@/lib/rate-limit";
 
 export type PassState = { error?: string; message?: string; devLink?: string; at?: number } | undefined;
 
-/** Start the Play Pass checkout for the signed-in family. Prices are worked out on the server. */
+/** Start the Circle checkout for the signed-in family. Prices are worked out on the server. */
 export async function startPlayPassAction(_: PassState, form: FormData): Promise<PassState> {
   const g = await getGuardian();
   if (!g) return { error: "Please sign in to continue.", at: Date.now() };
@@ -27,7 +27,7 @@ export async function startPlayPassAction(_: PassState, form: FormData): Promise
   redirect(url);
 }
 
-/** A family new to Yalla buys a Play Pass; their Family Portal opens once the payment goes through. */
+/** A family new to Yalla buys a Circle membership; their Family Portal opens once the payment goes through. */
 export async function startGuestPlayPassAction(_: PassState, form: FormData): Promise<PassState> {
   if (await getGuardian()) return startPlayPassAction(_, form);
   const { baseUrl, ip } = await requestContext();
@@ -58,11 +58,11 @@ export async function startGuestPlayPassAction(_: PassState, form: FormData): Pr
   redirect(url);
 }
 
-/* ── Managing an existing Play Pass (Family Portal) ── */
+/* ── Managing an existing Circle (Family Portal) ── */
 
 async function guarded(fn: (g: NonNullable<Awaited<ReturnType<typeof getGuardian>>>) => Promise<string | void>): Promise<PassState> {
   const g = await getGuardian();
-  if (!g) return { error: "Please sign in to manage your Play Pass.", at: Date.now() };
+  if (!g) return { error: "Please sign in to manage your Circle membership.", at: Date.now() };
   try {
     const message = await fn(g);
     return { message: message ?? "Saved.", at: Date.now() };
@@ -79,16 +79,16 @@ const longDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("e
 export async function cancelPassAction(_: PassState): Promise<PassState> {
   return guarded(async (g) => {
     const r = await requestCancel(getDb(), g);
-    revalidatePath("/portal/play-pass");
-    return `Done. Automatic renewal is off and you won’t be charged again. Your Play Pass stays active through ${longDate(r.endOn)}, and your Play Pass balance stays yours.${r.final ? ` A prorated final payment of ${money(r.final.chargeCents)} is charged on the 1st of that month.` : ""} We’ve emailed you a confirmation.`;
+    revalidatePath("/portal/circle");
+    return `Done. Automatic renewal is off and you won’t be charged again. Your Circle membership stays active through ${longDate(r.endOn)}, and your Circle balance stays yours.${r.final ? ` A prorated final payment of ${money(r.final.chargeCents)} is charged on the 1st of that month.` : ""} We’ve emailed you a confirmation.`;
   });
 }
 
 export async function undoCancelAction(_: PassState): Promise<PassState> {
   return guarded(async (g) => {
     await withdrawCancel(getDb(), g);
-    revalidatePath("/portal/play-pass");
-    return "Your Play Pass will keep going.";
+    revalidatePath("/portal/circle");
+    return "Your Circle membership will keep going.";
   });
 }
 
@@ -96,35 +96,35 @@ export async function undoCancelAction(_: PassState): Promise<PassState> {
 export async function changeTierAction(_: PassState, form: FormData): Promise<PassState> {
   return guarded(async (g) => {
     const r = await changeTier(getDb(), g, String(form.get("tier") ?? ""));
-    revalidatePath("/portal/play-pass");
+    revalidatePath("/portal/circle");
     return r.kind === "upgrade"
       ? `Upgraded. ${money(r.chargeCents)} for the rest of this month is being charged, and ${money(r.allocationCents)} more is added to your balance once it goes through.`
       : r.kind === "downgrade"
-        ? `Saved. Your new pass starts at your next renewal, ${longDate(r.startsOn)}.`
-        : "Your pass stays as it is.";
+        ? `Saved. Your new membership starts at your next renewal, ${longDate(r.startsOn)}.`
+        : "Your membership stays as it is.";
   });
 }
 
 export async function pausePassAction(_: PassState, form: FormData): Promise<PassState> {
   return guarded(async (g) => {
     const r = await requestPause(getDb(), g, { startOn: String(form.get("startOn") ?? ""), days: Number(form.get("days") ?? 0) });
-    revalidatePath("/portal/play-pass");
-    return `Your pause is scheduled. Your Play Pass reactivates automatically on ${longDate(r.resumeOn)}.`;
+    revalidatePath("/portal/circle");
+    return `Your pause is scheduled. Your Circle membership reactivates automatically on ${longDate(r.resumeOn)}.`;
   });
 }
 
 export async function undoPauseAction(_: PassState): Promise<PassState> {
   return guarded(async (g) => {
     await withdrawPause(getDb(), g);
-    revalidatePath("/portal/play-pass");
+    revalidatePath("/portal/circle");
     return "Your pause has been cancelled.";
   });
 }
 
 export async function billingPortalAction() {
   const g = await getGuardian();
-  if (!g) redirect("/portal?signin=1&next=/portal/play-pass");
+  if (!g) redirect("/portal?signin=1&next=/portal/circle");
   const { baseUrl } = await requestContext();
-  const url = await billingPortalUrl(getDb(), g, `${baseUrl}/portal/play-pass`).catch(() => null);
-  redirect(url ?? "/portal/play-pass?portal=unavailable");
+  const url = await billingPortalUrl(getDb(), g, `${baseUrl}/portal/circle`).catch(() => null);
+  redirect(url ?? "/portal/circle?portal=unavailable");
 }

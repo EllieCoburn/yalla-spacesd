@@ -22,7 +22,7 @@ import {
 import { linkKey } from "@/lib/links";
 import { confirmAdminBooking, createHold } from "@/lib/ops/bookings";
 import { createFamily } from "@/lib/ops/families";
-import { startGuestSignup } from "@/lib/playpass/membership";
+import { startGuestSignup } from "@/lib/circle/membership";
 import { processEvent } from "@/lib/payments/webhooks";
 import { submitPublicBooking, type PublicBookingInput } from "@/lib/ops/public-booking";
 import { setPolicy } from "@/lib/ops/settings";
@@ -309,7 +309,7 @@ describe("Joining with a Play Pass", () => {
     expect((await resolveFamilySession(db(), session!))?.email).toBe("pat@example.com");
     expect(await claimPortal(db(), { playPass: subscriptionId }, k)).toBeNull();
     const [confirm] = await db().select().from(s.messages).where(eq(s.messages.templateKey, "family_confirm_email"));
-    expect(confirm.body).toContain("Your Play Pass is active");
+    expect(confirm.body).toContain("Your Circle membership is active");
     const kids = await db().select().from(s.children);
     expect(kids.map((c) => [c.firstName, c.lastName])).toEqual([["Lu", "Member"]]);
   });

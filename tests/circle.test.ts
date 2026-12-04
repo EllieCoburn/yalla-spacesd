@@ -11,8 +11,8 @@ import { createHold, startCheckout } from "@/lib/ops/bookings";
 import { invoiceTotals } from "@/lib/ops/billing";
 import { setSettingValue } from "@/lib/ops/settings";
 import { processEvent } from "@/lib/payments/webhooks";
-import { reverseMembershipCharge, startSignup } from "@/lib/playpass/membership";
-import { openGrants, walletSummary } from "@/lib/playpass/wallet";
+import { reverseMembershipCharge, startSignup } from "@/lib/circle/membership";
+import { openGrants, walletSummary } from "@/lib/circle/wallet";
 import { db, family, owner, program, reset, session } from "./helpers";
 
 beforeEach(reset);

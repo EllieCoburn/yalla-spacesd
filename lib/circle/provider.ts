@@ -1,5 +1,5 @@
 /**
- * Membership billing for Play Passes, alongside the booking payment providers (lib/payments).
+ * Membership billing for Yalla Circle, alongside the booking payment providers (lib/payments).
  *
  * - "test": the built-in sandbox. Checkout happens on /pay/test/[ref]; results arrive as signed
  *   webhooks through the same verification and idempotency path. No money moves.
@@ -99,7 +99,7 @@ export const stripeMembershipBilling: MembershipBilling = {
     const products = await stripe().products.search({ query: `metadata['yalla_play_pass_tier']:'${plan.tier}'` });
     const product =
       products.data[0] ??
-      (await stripe().products.create({ name: `Yalla Play Pass · ${plan.name}`, metadata: { yalla_play_pass_tier: plan.tier } }, { idempotencyKey: `playpass-product:${plan.tier}` }));
+      (await stripe().products.create({ name: `Yalla Circle · ${plan.name}`, metadata: { yalla_play_pass_tier: plan.tier } }, { idempotencyKey: `playpass-product:${plan.tier}` }));
     const price = await stripe().prices.create(
       { product: product.id, currency: "usd", unit_amount: plan.priceCents, recurring: { interval: "month" }, metadata: { yalla_play_pass_plan: plan.id } },
       { idempotencyKey: `playpass-price:${plan.id}:${isLive() ? "live" : "test"}` },
@@ -111,7 +111,7 @@ export const stripeMembershipBilling: MembershipBilling = {
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{ price: input.priceRef!, quantity: 1 }];
     if (input.anchor && input.firstChargeCents != null) {
       // The partial first month, charged once on the first invoice.
-      lineItems.push({ quantity: 1, price_data: { currency: "usd", unit_amount: input.firstChargeCents, product_data: { name: `${input.plan.name} Play Pass · rest of this month` } } });
+      lineItems.push({ quantity: 1, price_data: { currency: "usd", unit_amount: input.firstChargeCents, product_data: { name: `${input.plan.name} membership · rest of this month` } } });
     }
     const session = await stripe().checkout.sessions.create(
       {
@@ -163,7 +163,7 @@ export const stripeMembershipBilling: MembershipBilling = {
     await stripe().subscriptions.update(ref, { pause_collection: "" as unknown as Stripe.SubscriptionUpdateParams.PauseCollection });
   },
   async chargeNow(input) {
-    if (!input.customerRef) throw new Error("No saved customer for this Play Pass.");
+    if (!input.customerRef) throw new Error("No saved customer for this Circle.");
     const metadata = { playPassSubscriptionId: input.localId, yallaReason: input.reason };
     await stripe().invoiceItems.create({ customer: input.customerRef, subscription: input.subscriptionRef, amount: input.amountCents, currency: "usd", description: input.description, metadata }, { idempotencyKey: `${input.idempotencyKey}:item` });
     const inv = await stripe().invoices.create(

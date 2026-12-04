@@ -15,8 +15,8 @@ import type { Executor } from "@/lib/db";
 import { invoiceLines, invoices, payments } from "@/lib/db/schema";
 import { getPolicy } from "@/lib/ops/settings";
 import { todayLA } from "@/lib/time";
-import { openSubscription } from "@/lib/playpass/membership";
-import { fundableUnits, heldCoverage, usd, walletSummary } from "@/lib/playpass/wallet";
+import { openSubscription } from "@/lib/circle/membership";
+import { fundableUnits, heldCoverage, usd, walletSummary } from "@/lib/circle/wallet";
 import type { CheckoutWallet } from "./checkout-wallet";
 
 /** Balances and member saving for checkout (sent to the browser). */

@@ -117,8 +117,8 @@ export async function invoiceDetail(db: Executor, id: string) {
     invoiceTotals(db, [id]),
     creditBalance(db, row.i.familyId),
   ]);
-  // The Yalla Wallet and Play Pass (what checkout and payment links actually use), separate from legacy credit.
-  const { walletSummary } = await import("@/lib/playpass/wallet");
+  // The Yalla Wallet and Circle (what checkout and payment links actually use), separate from legacy credit.
+  const { walletSummary } = await import("@/lib/circle/wallet");
   const wallet = await walletSummary(db, row.i.familyId);
   const booking = row.i.bookingId ? (await db.select().from(bookings).where(eq(bookings.id, row.i.bookingId)))[0] : null;
   const membership = row.i.membershipId

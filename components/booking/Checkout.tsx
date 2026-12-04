@@ -196,7 +196,7 @@ export function Checkout({
   newChildren?: { firstName: string; lastName: string; birthDate: string }[];
   /** Per-family extras chosen on a program page (e.g. coworking), on until changed here. */
   includeExtras?: string[];
-  /** The signed-in family's Yalla Wallet: Play Pass balance and Yalla credits (null when not signed in). */
+  /** The signed-in family's Yalla Wallet: Circle balance and Yalla credits (null when not signed in). */
   wallet?: CheckoutWallet | null;
   /** The sibling discount (Settings → Billing), mirrored here so the total matches the invoice. */
   sibling?: { percent: number; withPass: boolean };

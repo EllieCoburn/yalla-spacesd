@@ -1,9 +1,9 @@
 /**
- * Which programs Play Pass balance and Yalla Wallet credit can pay for. One rule for both accounts,
+ * Which programs Circle balance and Yalla Wallet credit can pay for. One rule for both accounts,
  * decided by the program's category (its `kind`), never by searching names. Shared by the server (which
  * enforces it) and the checkout (which explains it).
  *
- * | Category            | Program kinds                          | Play Pass | Yalla Wallet |
+ * | Category            | Program kinds                          | Circle | Yalla Wallet |
  * | ------------------- | -------------------------------------- | --------- | ------------ |
  * | Camp Yalla          | camp                                   | yes       | yes          |
  * | Yalla Happenings    | happening, weekend, parents_night      | yes       | yes          |
@@ -48,7 +48,7 @@ export const ELIGIBLE_LABEL = "Camp Yalla and Yalla Happenings (including Immers
 /** Why a balance can't be used, in family-facing words. */
 export function ineligibleReason(kind: string | null | undefined) {
   const c = balanceCategory(kind);
-  if (c === "yalla_flex") return "Yalla Flex can’t be paid with Play Pass balance or Yalla Wallet credit.";
-  if (c === "club_yalla") return "Club Yalla is billed separately, so Play Pass balance and Yalla Wallet credit can’t be used.";
-  return `Play Pass balance and Yalla Wallet credit can be used for ${ELIGIBLE_LABEL}.`;
+  if (c === "yalla_flex") return "Yalla Flex can’t be paid with Circle balance or Yalla Wallet credit.";
+  if (c === "club_yalla") return "Club Yalla is billed separately, so Circle balance and Yalla Wallet credit can’t be used.";
+  return `Circle balance and Yalla Wallet credit can be used for ${ELIGIBLE_LABEL}.`;
 }

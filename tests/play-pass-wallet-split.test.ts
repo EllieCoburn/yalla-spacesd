@@ -14,9 +14,9 @@ import { receiptVars } from "@/lib/ops/receipts";
 import { countdown, sendPromoExpiryReminders } from "@/lib/ops/wallet-credit-email";
 import { POLICIES } from "@/lib/ops/settings";
 import { processEvent } from "@/lib/payments/webhooks";
-import { requestCancel } from "@/lib/playpass/changes";
-import { startSignup } from "@/lib/playpass/membership";
-import { allocate, balanceSources, creditExpiry, expireCredits, issueCredit, payInvoiceFromWallet, reserveForBooking, walletSummary } from "@/lib/playpass/wallet";
+import { requestCancel } from "@/lib/circle/changes";
+import { startSignup } from "@/lib/circle/membership";
+import { allocate, balanceSources, creditExpiry, expireCredits, issueCredit, payInvoiceFromWallet, reserveForBooking, walletSummary } from "@/lib/circle/wallet";
 import { invoicePdf } from "@/lib/billing/invoice-pdf";
 import { addDaysISO, todayLA } from "@/lib/time";
 import { db, family, owner, program, reset, session } from "./helpers";
@@ -160,7 +160,7 @@ describe("Play Pass", () => {
     const before = await walletSummary(db(), f.family.id);
     await requestCancel(db(), ctx(f));
     vi.setSystemTime(new Date("2029-06-01T20:00:00Z")); // years later
-    const { applyPlayPassSchedules } = await import("@/lib/playpass/changes");
+    const { applyPlayPassSchedules } = await import("@/lib/circle/changes");
     await applyPlayPassSchedules(db());
     expect((await db().select().from(s.playPassSubscriptions).where(eq(s.playPassSubscriptions.id, sub.id)))[0].status).toBe("canceled");
     expect(await expireCredits(db())).toBe(0);

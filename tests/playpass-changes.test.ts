@@ -9,9 +9,9 @@ import { eq } from "drizzle-orm";
 import * as s from "@/lib/db/schema";
 import type { GuardianContext } from "@/lib/family-auth";
 import { processEvent } from "@/lib/payments/webhooks";
-import { applyPlayPassSchedules, changeTier, renewalAmount, requestCancel, requestPause } from "@/lib/playpass/changes";
-import { startSignup } from "@/lib/playpass/membership";
-import { walletSummary } from "@/lib/playpass/wallet";
+import { applyPlayPassSchedules, changeTier, renewalAmount, requestCancel, requestPause } from "@/lib/circle/changes";
+import { startSignup } from "@/lib/circle/membership";
+import { walletSummary } from "@/lib/circle/wallet";
 import { db, family, reset } from "./helpers";
 
 beforeEach(async () => {
@@ -87,7 +87,7 @@ describe("Canceling online", () => {
     // Confirmation the family can keep.
     const [m] = await db().select().from(s.messages).where(eq(s.messages.templateKey, "playpass_change"));
     expect(m.body).toContain("Automatic renewal is now off");
-    expect(m.body).toContain("no further Play Pass charges");
+    expect(m.body).toContain("no further Circle membership charges");
     at("2026-11-30");
     await applyPlayPassSchedules(db());
     expect((await subOf(id)).status).toBe("active");

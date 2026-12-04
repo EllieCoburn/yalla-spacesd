@@ -915,7 +915,7 @@ export const payments = pgTable(
       .notNull()
       .references(() => families.id),
     amountCents: integer("amount_cents").notNull(),
-    method: text("method").notNull(), // card | offline_cash | offline_check | offline_other | credit (legacy account credit) | wallet (Yalla Wallet) | play_pass (Play Pass balance)
+    method: text("method").notNull(), // card | offline_cash | offline_check | offline_other | credit (legacy account credit) | wallet (Yalla Wallet) | play_pass (Circle balance)
     status: text("status").notNull(), // pending | succeeded | failed | cancelled
     provider: text("provider").notNull(), // test | stripe | offline | credit
     providerRef: text("provider_ref"),
@@ -1380,7 +1380,7 @@ export const spaceEntitlements = pgTable(
   (t) => [index("space_entitlements_family_idx").on(t.familyId)],
 );
 
-/* ───────────────────────── Yalla Play Passes ───────────────────────── */
+/* ───────────────────────── Yalla Circle ───────────────────────── */
 
 /**
  * Membership offerings. A plan row is never repriced: changing a price or allocation creates a new
@@ -1407,7 +1407,7 @@ export const playPassPlans = pgTable("play_pass_plans", {
   retiredAt: ts("retired_at"),
 });
 
-/** One family's Play Pass subscription. A family has at most one that isn't ended. */
+/** One family's Circle subscription. A family has at most one that isn't ended. */
 export const playPassSubscriptions = pgTable(
   "play_pass_subscriptions",
   {
@@ -1465,8 +1465,8 @@ export const playPassSubscriptions = pgTable(
 /**
  * A grant of stored value. Two separate financial accounts share this table and never mix:
  *
- * - `play_pass`: purchased Play Pass value, added only from a successful membership payment. Never expires.
- * - `wallet`: Yalla Wallet credit (returned booking value, refunds taken as credit, Play Pass value returned
+ * - `play_pass`: purchased Circle balance, added only from a successful membership payment. Never expires.
+ * - `wallet`: Yalla Wallet credit (returned booking value, refunds taken as credit, Circle balance returned
  *   from a cancelled booking, corrections, compensation, and genuinely complimentary promotions).
  *
  * `source` says where the value came from and `paidOrigin` whether it represents paid (or unresolved) value.
@@ -1488,7 +1488,7 @@ export const walletAllocations = pgTable(
     kind: text("kind").notNull(),
     /**
      * play_pass: membership_payment | paid_correction
-     * wallet: booking_return (paid booking value returned) | play_pass_return (Play Pass-funded booking returned)
+     * wallet: booking_return (paid booking value returned) | play_pass_return (Circle-funded booking returned)
      *   | refund_credit (a refund taken as credit) | paid_correction | compensation | promotional | legacy_unknown
      */
     source: text("source").notNull(),
@@ -1601,7 +1601,7 @@ export const walletReservations = pgTable(
       .notNull()
       .references(() => invoices.id),
     amountCents: integer("amount_cents").notNull(),
-    /** The part of `amountCents` held from the Yalla Wallet (the rest is Play Pass balance). */
+    /** The part of `amountCents` held from the Yalla Wallet (the rest is Circle balance). */
     creditCents: integer("credit_cents").notNull().default(0),
     status: text("status").notNull(), // held | captured | released
     expiresAt: ts("expires_at").notNull(),

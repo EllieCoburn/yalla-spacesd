@@ -24,8 +24,8 @@ import { ensureCheckinCode } from "@/lib/ops/checkin";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { flexHoldName } from "@/lib/booking/flex-hold";
 import { validity, VALIDITY_CLASS } from "@/components/admin/agreements/validity";
-import { walletActivity, walletSummary } from "@/lib/playpass/wallet";
-import { courtesyCreditAction, emailForCreditAction } from "../../play-passes/actions";
+import { walletActivity, walletSummary } from "@/lib/circle/wallet";
+import { courtesyCreditAction, emailForCreditAction } from "../../circle/actions";
 import { creditsWithoutEmail } from "@/lib/ops/wallet-credit-email";
 
 export default async function FamilyPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
@@ -380,13 +380,13 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
           ) : null}
 
           {wallet ? (
-            <Card title="Yalla Wallet" actions={can(staff, "playpass.view") ? <Link href={`/admin/play-passes/${d.family.id}`} className="text-blue">Full ledger →</Link> : null}>
+            <Card title="Yalla Wallet" actions={can(staff, "playpass.view") ? <Link href={`/admin/circle/${d.family.id}`} className="text-blue">Full ledger →</Link> : null}>
               <DL
                 cols={2}
                 items={[
                   { label: "Available to spend", value: <span className="text-[1.05rem] font-medium"><Money cents={wallet.availableCents} /></span> },
                   { label: "Yalla Wallet", value: <>{<Money cents={wallet.creditCents} />}{wallet.walletPromoCents ? <span className="block text-[0.74rem] text-ink-soft"><Money cents={wallet.walletPromoCents} /> promotional{wallet.nextCreditExpiry ? `, deadline ${fmtDate(wallet.nextCreditExpiry, "d MMM yyyy")}` : ""}; the rest doesn’t expire</span> : <span className="block text-[0.74rem] text-ink-soft">doesn’t expire</span>}</> },
-                  ...(wallet.passCents ? [{ label: "Play Pass balance (separate)", value: <Money cents={wallet.passCents} /> }] : []),
+                  ...(wallet.passCents ? [{ label: "Circle balance (separate)", value: <Money cents={wallet.passCents} /> }] : []),
                 ]}
               />
               <p className="mt-3 text-[0.78rem] text-ink-soft">Cancellation credit is added here automatically and doesn’t expire. The family sees it in their Family Portal and can apply it at checkout for Camp Yalla and Yalla Happenings.</p>

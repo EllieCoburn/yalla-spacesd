@@ -12,8 +12,8 @@
 import { and, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
-import { autoApplyWallet, issueCredit, restoreWalletPayment } from "@/lib/playpass/wallet";
-import { recordWalletCredit } from "@/lib/playpass/credit-notice";
+import { autoApplyWallet, issueCredit, restoreWalletPayment } from "@/lib/circle/wallet";
+import { recordWalletCredit } from "@/lib/circle/credit-notice";
 import { bookingItems, bookings, credits, discounts, guardians, invoiceLines, invoices, payments, refunds, scheduledCharges, sessions } from "@/lib/db/schema";
 import { fmtDateTime } from "@/lib/time";
 import { notifyFamily } from "@/lib/notify";
@@ -33,11 +33,11 @@ export type InvoiceTotals = {
   adjustments: number;
   total: number;
   paid: number;
-  /** Stored value applied: legacy account credit, Yalla Wallet and Play Pass (each also shown on its own). */
+  /** Stored value applied: legacy account credit, Yalla Wallet and Circle (each also shown on its own). */
   creditApplied: number;
   /** "Paid from Yalla Wallet" (method wallet). Legacy mixed payments are split by the ledger: see balanceSources. */
   walletApplied: number;
-  /** "Paid from Play Pass" (method play_pass). */
+  /** "Paid from Circle balance" (method play_pass). */
   playPassApplied: number;
   refunded: number;
   balance: number;
@@ -304,8 +304,8 @@ export async function refundPayment(
   }
 
   if (p.method === "wallet" || p.method === "play_pass") {
-    // Balance payments always come back as Yalla Wallet credit: Wallet value to the grant it came from, Play Pass
-    // value as new paid Wallet credit (never as spendable Play Pass value). Traced grant by grant.
+    // Balance payments always come back as Yalla Wallet credit: Wallet value to the grant it came from, Circle
+    // value as new paid Wallet credit (never as spendable Circle balance). Traced grant by grant.
     await restoreWalletPayment(db, { paymentId: p.id, amountCents: input.amountCents, key: `restore:${input.idempotencyKey}`, note: `Returned: ${input.reason}`, createdBy: actor.name, bookingItemIds: input.bookingItemIds });
     [refund] = await db.update(refunds).set({ status: "succeeded", completedAt: new Date(), providerRef: "yalla_wallet" }).where(eq(refunds.id, refund.id)).returning();
     await walletNotice(`restore:${input.idempotencyKey}`, p.familyId, p.invoiceId);

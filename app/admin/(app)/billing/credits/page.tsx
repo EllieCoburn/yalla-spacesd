@@ -7,7 +7,7 @@ import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/staff";
 import { getDb } from "@/lib/db";
 import { fmtDateTime } from "@/lib/time";
-import { courtesyCreditAction } from "../../play-passes/actions";
+import { courtesyCreditAction } from "../../circle/actions";
 
 export const metadata = { title: "Account credit" };
 

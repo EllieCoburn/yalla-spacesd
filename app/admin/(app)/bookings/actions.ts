@@ -143,7 +143,7 @@ export const extendCareAction = adminAction(["bookings.manage", "billing.manage"
 
 /** Pay what's owed on an invoice from the family's Yalla Wallet. */
 export const payFromWalletAction = adminAction("billing.manage", async ({ db, actor, str }) => {
-  const { payInvoiceFromWallet } = await import("@/lib/playpass/wallet");
+  const { payInvoiceFromWallet } = await import("@/lib/circle/wallet");
   const paid = await payInvoiceFromWallet(db, actor, { invoiceId: str("invoiceId"), idempotencyKey: str("idempotencyKey") || crypto.randomUUID() });
   if (!paid) throw new OpsError("invalid", "There’s nothing in their Yalla Wallet to use on this invoice.");
   return `$${(paid / 100).toFixed(2)} paid from their Yalla Wallet. No card was charged.`;

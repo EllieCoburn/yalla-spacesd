@@ -6,15 +6,15 @@ import { OpsError } from "@/lib/audit";
 import { randomToken } from "@/lib/auth/crypto";
 import { playPassPlans, playPassSubscriptions } from "@/lib/db/schema";
 import { processEvent } from "@/lib/payments/webhooks";
-import { newPlanVersion, setProgramEligibility } from "@/lib/playpass/admin";
-import { renewalAmount } from "@/lib/playpass/changes";
-import { adjustWallet, issueCredit, redeemForCash, type WalletSource } from "@/lib/playpass/wallet";
+import { newPlanVersion, setProgramEligibility } from "@/lib/circle/admin";
+import { renewalAmount } from "@/lib/circle/changes";
+import { adjustWallet, issueCredit, redeemForCash, type WalletSource } from "@/lib/circle/wallet";
 import { giveWalletCredit } from "@/lib/ops/wallet-credit-email";
 import { resolveOffer } from "@/lib/ops/yalla-cancellations";
 import { audit } from "@/lib/audit";
 
 /**
- * A documented correction to one account: Play Pass (paid-value corrections only) or the Yalla Wallet. Positive adds,
+ * A documented correction to one account: Circle (paid-value corrections only) or the Yalla Wallet. Positive adds,
  * negative removes from that account only. Nothing here can create expiring value.
  */
 export const adjustWalletAction = adminAction("playpass.manage", async ({ db, actor, str, cents, form }) => {
@@ -24,7 +24,7 @@ export const adjustWalletAction = adminAction("playpass.manage", async ({ db, ac
   const source = str("source") === "compensation" ? "compensation" : str("source") === "refund_credit" ? "refund_credit" : "paid_correction";
   // A positive Wallet adjustment emails the family this reason exactly as written.
   await adjustWallet(db, actor, { familyId: str("familyId"), amountCents: amount, note: String(form.get("note") ?? "").replace(/\r/g, "").trim(), idempotencyKey: str("idempotencyKey") || randomToken(8), account, source });
-  return `${account === "play_pass" ? "Play Pass balance" : "Yalla Wallet"} ${amount > 0 ? "increased" : "reduced"} by $${(Math.abs(amount) / 100).toFixed(2)}.`;
+  return `${account === "play_pass" ? "Circle balance" : "Yalla Wallet"} ${amount > 0 ? "increased" : "reduced"} by $${(Math.abs(amount) / 100).toFixed(2)}.`;
 });
 
 /** Pay out a covered balance under $15 in cash (Cal. Civ. Code § 1749.5(b)(2)), recorded against the paid grants. */
@@ -36,7 +36,7 @@ export const redeemCashAction = adminAction("billing.refund", async ({ db, actor
 /** New price or allocation for future members of a tier. */
 export const newPlanAction = adminAction("playpass.manage", async ({ db, actor, str, cents, num }) => {
   const [current] = await db.select().from(playPassPlans).where(eq(playPassPlans.tier, str("tier")));
-  if (!current) throw new OpsError("not_found", "Unknown Play Pass.");
+  if (!current) throw new OpsError("not_found", "Unknown Circle.");
   const p = await newPlanVersion(db, actor, {
     tier: str("tier"),
     name: str("name") || current.name,
@@ -59,9 +59,9 @@ export const eligibilityAction = adminAction("playpass.manage", async ({ db, act
 export const simulateRenewalAction = adminAction("playpass.manage", async ({ db, str }) => {
   if (process.env.STRIPE_SECRET_KEY) throw new OpsError("invalid", "Renewals come from Stripe when it’s connected.");
   const [sub] = await db.select().from(playPassSubscriptions).where(eq(playPassSubscriptions.id, str("subscriptionId")));
-  if (!sub || sub.provider !== "test") throw new OpsError("invalid", "Only test-mode passes can be renewed by hand.");
+  if (!sub || sub.provider !== "test") throw new OpsError("invalid", "Only test-mode memberships can be renewed by hand.");
   const amount = await renewalAmount(db, sub);
-  if (amount == null) throw new OpsError("invalid", "This Play Pass is paused, so there’s no renewal to run.");
+  if (amount == null) throw new OpsError("invalid", "This Circle is paused, so there’s no renewal to run.");
   const plan = { priceCents: amount };
   const invoiceRef = `tin_${randomToken(10)}`;
   const failed = str("outcome") === "fail";
