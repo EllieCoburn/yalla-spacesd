@@ -42,8 +42,8 @@ export const billingTerms = (p: { name: string; price: string; allocation: strin
   `Today you’ll pay ${p.today}, and once the payment succeeds ${p.firstBalance} is added to your Circle balance.`,
   `AUTOMATIC RENEWAL: from ${p.renewal}, your ${p.name} membership renews automatically on the 1st of every month until you cancel. ${p.price} is charged to your saved card each month, and ${p.allocation} (your contribution plus Yalla’s complimentary Circle credit) is added to your Circle balance after each successful payment.`,
   "Cancel anytime, online, in your Family Portal (My Circle → End my Circle membership). Automatic renewal stops right away and there are no further charges; your membership stays active through the period you’ve already paid for.",
-  `Your Circle balance can be used for ${p.eligible ?? "the services Yalla marks as Circle-eligible"}, for any of your children, subject to availability. Complimentary Circle credit is used first. The balance you’ve paid for never expires, carries over month to month, and stays yours after you cancel. It’s separate from your Yalla Wallet. It isn’t used for Club Yalla tuition.`,
-  "While your membership is active, eligible care beyond your balance is 5% less, and you get priority booking. Reservations are always subject to availability.",
+  `Your Circle balance can be used for ${p.eligible ?? "anything you book on our website"}, for any of your children, subject to availability. Complimentary Circle credit is used first. The balance you’ve paid for never expires, carries over month to month, and stays yours after you cancel. It’s separate from your Yalla Wallet.`,
+  "While your membership is active, everything you book beyond your balance is 5% less, and you get priority booking. Reservations are always subject to availability.",
   "Upgrade anytime, right away; a downgrade starts at your next renewal. You can pause for up to 60 days, starting at least 30 days after you ask.",
   "We’ll email you a confirmation of these terms and how to cancel. If we ever change the price of your membership, we’ll tell you in advance, before it applies.",
 ];
@@ -52,7 +52,7 @@ export const billingTerms = (p: { name: string; price: string; allocation: strin
 
 /**
  * A service in an example month. `flex` uses the chosen age group's live Flex rate; the others use the live price of
- * the program with that slug. An example whose service isn't Circle-eligible right now is left out automatically.
+ * the program with that slug. An example whose service isn't offered right now is left out automatically.
  */
 export type ScenarioItem = { service: "flex-full" | "flex-half" | "weekend" | "evening" | "immersive" | "camp"; qty: number; child?: 0 | 1; week?: number[] };
 

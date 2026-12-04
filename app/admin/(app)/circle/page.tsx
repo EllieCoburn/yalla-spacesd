@@ -1,6 +1,5 @@
 import Form from "next/form";
 import Link from "next/link";
-import { balanceCategory, balanceEligible } from "@/lib/booking/balance-eligibility";
 import { invoiceEvidence, reconciliation } from "@/lib/circle/reconcile";
 import { asc, desc } from "drizzle-orm";
 import { ActionForm, Checkbox, MoneyField, SelectField, TextField, WeekdayPicker } from "@/components/admin/forms";
@@ -18,7 +17,7 @@ import { upcomingReleases } from "@/lib/circle/release";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { listPolicies } from "@/lib/ops/settings";
 import { addDaysISO, fmtDate, fmtDateTime, todayLA, localDateOf } from "@/lib/time";
-import { circleSpotsAction, eligibilityAction, newPlanAction, weeklyReleaseAction } from "./actions";
+import { circleSpotsAction, newPlanAction, weeklyReleaseAction } from "./actions";
 
 export const metadata = { title: "Yalla Circle" };
 
@@ -38,7 +37,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
     <>
       <PageHeader
         title="Yalla Circle"
-        subtitle="The flexible household membership. Each paid month adds the family’s contribution plus Yalla’s complimentary Circle credit to one family wallet, used for the programs switched on under Eligible services. Separate from every family’s Yalla Wallet."
+        subtitle="The flexible household membership. Each paid month adds the family’s contribution plus Yalla’s complimentary Circle credit to one family wallet that pays for anything booked on the website (programs and space reservations), with 5% off the rest. Separate from every family’s Yalla Wallet."
       />
       {pay.provider === "test" ? (
         <div className="mb-5">
@@ -53,7 +52,6 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
           { key: "overview", label: "Overview", href: `/admin/circle?tab=overview` },
           { key: "members", label: "Members", href: `/admin/circle?tab=members` },
           { key: "offerings", label: "Memberships & pricing", href: `/admin/circle?tab=offerings` },
-          { key: "eligibility", label: "Eligible services", href: `/admin/circle?tab=eligibility` },
           { key: "priority", label: "Priority booking", href: `/admin/circle?tab=priority` },
           { key: "reports", label: "Reports", href: `/admin/circle?tab=reports` },
           { key: "balances", label: "Balances", href: `/admin/circle?tab=balances` },
@@ -66,8 +64,6 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
         <Members q={sp.q} />
       ) : tab === "offerings" ? (
         <Offerings manage={manage} />
-      ) : tab === "eligibility" ? (
-        <Eligibility manage={manage} />
       ) : tab === "priority" ? (
         <Priority manage={manage} />
       ) : tab === "reports" ? (
@@ -245,52 +241,6 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
             </Table>
           </Card>
         ) : null}
-      </div>
-    );
-  }
-
-  async function Eligibility({ manage }: { manage: boolean }) {
-    const rows = (await db.select().from(programs).orderBy(asc(programs.name))).filter((p) => p.status !== "archived");
-    const CATEGORY: Record<string, string> = { camp_yalla: "Camp Yalla", yalla_happenings: "Yalla Happenings", yalla_flex: "Yalla Flex", club_yalla: "Club Yalla", other: "Other" };
-    return (
-      <div className="space-y-5">
-        <Notice tone="info" title="One setting for every page">
-          What you switch on here is what the Circle page lists, what checkout lets members pay with their balance (and gives the {await getPolicy(db, "circle.memberDiscountPercent")}% member saving on), and what emails
-          name. Single sessions (for example one Yalla Happening) can be switched on from the session’s page. Club Yalla tuition, private events, coworking and in-home services stay off
-          unless you switch them on.
-        </Notice>
-        <Card title="Eligible services" padded={false}>
-          <Table head={["Program", "Category", "Yalla Circle balance", "Yalla Wallet credit"]}>
-            {rows.map((p) => {
-              const on = p.playPassEligible && p.walletRedemptionAllowed;
-              return (
-                <tr key={p.id}>
-                  <td>
-                    {p.name}
-                    <span className="block text-[0.75rem] text-ink-soft">{p.status === "published" ? "Published" : p.status}</span>
-                  </td>
-                  <td>{CATEGORY[balanceCategory(p.kind)]}</td>
-                  <td>
-                    {manage && p.kind !== "membership" ? (
-                      <ActionForm action={eligibilityAction} className="flex items-center gap-3" submit={{ label: on ? "Switch off" : "Switch on", variant: on ? "secondary" : "primary" }}>
-                        <input type="hidden" name="programId" value={p.id} />
-                        {on ? null : <input type="hidden" name="eligible" value="on" />}
-                        <span className={on ? "text-[#1d6b45]" : "text-ink-soft"}>{on ? "Eligible" : "Not eligible"}</span>
-                      </ActionForm>
-                    ) : (
-                      <span className={on ? "text-[#1d6b45]" : "text-ink-soft"}>{p.kind === "membership" ? "Never (billed as tuition)" : on ? "Eligible" : "Not eligible"}</span>
-                    )}
-                  </td>
-                  <td className="text-ink-soft">{balanceEligible(p.kind) ? "Eligible" : "Not eligible"}</td>
-                </tr>
-              );
-            })}
-          </Table>
-          <p className="px-5 py-4 text-[0.8rem] text-ink-soft">
-            Yalla Wallet credit follows each program’s type (Camp Yalla and Yalla Happenings). Circle value returned to the Wallet from a cancelled booking can be used wherever Circle balance
-            can.
-          </p>
-        </Card>
       </div>
     );
   }

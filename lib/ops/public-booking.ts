@@ -93,7 +93,7 @@ export type PublicSession = {
   approvalRequired: boolean;
   /** Yalla Circle priority: "Circle priority booking" (a member inside the Circle-only window), or why a non-member can't book a spot kept for Circle families. */
   circleNote: string | null;
-  /** Yalla Circle balance (and the member saving) can pay for it: Admin → Yalla Circle → Eligible services, or the session's override. */
+  /** Yalla Circle balance (and the member saving) can pay for it: everything booked on the website. */
   circleEligible: boolean;
   /** Yalla Wallet credit can pay for it (Camp Yalla and Yalla Happenings, by program category). */
   walletEligible: boolean;
@@ -215,7 +215,7 @@ export async function listPublicSessions(
       bookAsSeries: !!series?.bookAsSeries || p.seriesMode === "full_series",
       bookingUnit: p.bookingUnit,
       approvalRequired: p.bookingMode === "request",
-      circleEligible: circleEligible({ own: s.playPassEligible, program: p.playPassEligible, redeem: p.walletRedemptionAllowed }),
+      circleEligible: circleEligible(p.kind),
       walletEligible: balanceEligible(p.kind),
     };
   });

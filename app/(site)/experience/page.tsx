@@ -6,7 +6,6 @@ import type { MarkName } from "@/components/brand/marks";
 import { CtaBand, PageHero, Section, SectionTitle } from "@/components/site/PageParts";
 import { Arrow, Index } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
-import { getProgram, programHref } from "@/content/programs";
 import { LoopDivider } from "@/components/brand/LoopDivider";
 import { OfferingCompare } from "@/components/site/OfferingCompare";
 
@@ -20,33 +19,6 @@ const principles: { mark: MarkName; title: string; body: string }[] = [
   { mark: "waves", title: "Relationships first", body: "Children thrive with adults they trust. Our caregivers take the time to know each child, and each family, by name." },
   { mark: "sprig", title: "Guided with intention", body: "Every material, invitation and transition is chosen on purpose. The environment does a great deal of quiet teaching." },
   { mark: "balcony", title: "Raised in community", body: "Raising children is personal and communal. Yalla is a place for children and their grown-ups to share in it together." },
-];
-
-/** Ways to take part, each with a plain line on how it works. */
-const ways: { mark: MarkName; title: string; intro: string; items: { slug: string; how: string }[] }[] = [
-  {
-    mark: "window",
-    title: "Care when you need it",
-    intro: "Book online, one session at a time.",
-    items: [
-      { slug: "yalla-flex", how: "Childcare and coworking by the day, Monday to Friday, when a spot opens in your child’s age group." },
-      { slug: "camp-yalla", how: "We offer seasonal, play-based camps grounded in our approach to care. Camp days bring art, storytelling, and outdoor discovery together, with time for children to make something of their own and share it with other campers." },
-    ],
-  },
-  {
-    mark: "sun",
-    title: "Moments together",
-    intro: "Play, gatherings and occasions for the whole family.",
-    items: [
-      { slug: "yalla-happenings", how: "Immersive Play, weekend play, After Hours evenings, pop-ups, workshops and community gatherings, all in one calendar." },
-    ],
-  },
-  {
-    mark: "sprig",
-    title: "A weekly rhythm",
-    intro: "A weekly home for a small community of families.",
-    items: [{ slug: "club-yalla", how: "Consistent weekdays in a small cohort, with parents working onsite in our coworking space." }],
-  },
 ];
 
 export default function ExperiencePage() {
@@ -64,11 +36,33 @@ export default function ExperiencePage() {
         image={{ src: "/photos/paint-hands.jpg", alt: "A toddler dipping a paint-covered hand into a jar of orange paint" }}
       />
 
+      {/* Which offering fits: the at-a-glance comparison */}
+      <section id="find-your-fit" className="scroll-mt-24 pt-20 pb-6 lg:pt-32 lg:pb-10">
+        <div className="shell">
+          <div className="grid gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <Index n="01">Finding your fit</Index>
+              <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.3rem)]">
+                Which Yalla offering is <em>right for your family?</em>
+              </h2>
+            </div>
+            <p className="text-[1.05rem] text-ink-soft lg:col-span-4 lg:col-start-9 lg:pt-14">
+              Club Yalla suits families who need the same days every week. Yalla Circle is for families whose needs change from week to week. Flex and Happenings can always be booked on their own, without a membership.
+            </p>
+          </div>
+          <div className="mt-12">
+            <OfferingCompare />
+          </div>
+        </div>
+      </section>
+
+      <LoopDivider />
+
       {/* What every experience shares */}
       <Section tone="paper">
         <div className="shell grid items-center gap-14 lg:grid-cols-12">
           <div className="lg:col-span-6">
-            <Index n="01">What every visit shares</Index>
+            <Index n="02">What every visit shares</Index>
             <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.3rem)]">
               Childhood, given <em>room to unfold.</em>
             </h2>
@@ -102,85 +96,13 @@ export default function ExperiencePage() {
         </div>
       </Section>
 
-      <LoopDivider />
-
-      {/* Which offering fits: the at-a-glance comparison */}
-      <section id="find-your-fit" className="scroll-mt-24 pt-20 pb-6 lg:pt-32 lg:pb-10">
-        <div className="shell">
-          <div className="grid gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-7">
-              <Index n="02">Finding your fit</Index>
-              <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.3rem)]">
-                Which Yalla offering is <em>right for your family?</em>
-              </h2>
-            </div>
-            <p className="text-[1.05rem] text-ink-soft lg:col-span-4 lg:col-start-9 lg:pt-14">
-              Club Yalla suits families who need the same days every week. Yalla Circle is for families whose needs change from week to week. Flex and Happenings can always be booked on their own, without a membership.
-            </p>
-          </div>
-          <div className="mt-12">
-            <OfferingCompare />
-          </div>
-        </div>
-      </section>
-
-      {/* Ways to take part */}
-      <Section>
-        <div className="shell">
-          <div className="grid gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <Index n="03">Ways to take part</Index>
-              <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.3rem)]">
-                We’re here <em>when you need us.</em>
-              </h2>
-            </div>
-            <p className="text-[1.05rem] text-ink-soft lg:col-span-6 lg:col-start-7 lg:pt-14">
-              Each program has its own shape: some let you head out for a while, some keep you close by, some are for the whole family. Every program page
-              explains how it works.
-            </p>
-          </div>
-
-          <div className="mt-16 space-y-16 lg:space-y-20">
-            {ways.map((w) => (
-              <div key={w.title} className="grid gap-8 border-t border-line pt-10 lg:grid-cols-12">
-                <div className="lg:col-span-4">
-                  <Mark name={w.mark} className="h-12 w-auto text-blue" />
-                  <h3 className="display mt-6 text-[1.9rem]">{w.title}</h3>
-                  <p className="mt-2 text-ink-soft">{w.intro}</p>
-                </div>
-                <ul className="grid gap-px overflow-hidden bg-line sm:grid-cols-2 lg:col-span-8">
-                  {w.items.map((it, i) => {
-                    const p = getProgram(it.slug)!;
-                    return (
-                      <Reveal as="li" key={it.slug} delay={i * 80} className={`bg-chalk ${w.items.length === 1 ? "sm:col-span-2" : ""}`}>
-                        <Link href={programHref(p)} className="group flex h-full flex-col p-7 lg:p-8">
-                          <p className="eyebrow flex items-center gap-2 text-[0.58rem] text-ink-soft">
-                            {p.motif ? <Mark name={p.motif} className="h-3.5 w-auto text-blue" /> : null}
-                            {p.short}
-                          </p>
-                          <p className="display mt-2 text-[1.55rem] transition-colors group-hover:text-blue">{p.name}</p>
-                          <p className="mt-3 flex-1 text-[0.95rem] text-ink-soft">{it.how}</p>
-                          <span className="mt-6 inline-flex items-center gap-3 text-[0.82rem]">
-                            <span className="link-underline">Learn more</span>
-                            <Arrow className="h-3 w-5" />
-                          </span>
-                        </Link>
-                      </Reveal>
-                    );
-                  })}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Section>
 
       {/* Community */}
       <Section tone="paper">
         <div className="shell grid items-center gap-14 lg:grid-cols-12">
           <SectionTitle
             className="lg:col-span-5"
-            eyebrow="04 · Community"
+            eyebrow="03 · Community"
             title={
               <>
                 There’s a place <em>for you here.</em>

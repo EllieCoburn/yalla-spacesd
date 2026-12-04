@@ -289,15 +289,11 @@ export async function eligibleSessionIds(db: Executor, sessionIds: string[]) {
   return new Set(rows.filter((r) => balanceEligible(r.kind)).map((r) => r.id));
 }
 
-/** Sessions Circle balance can pay for: the session's own setting, else its program's (Admin → Yalla Circle). */
+/** Sessions Circle balance can pay for: every bookable session. */
 export async function circleSessionIds(db: Executor, sessionIds: string[]) {
   if (!sessionIds.length) return new Set<string>();
-  const rows = await db
-    .select({ id: sessions.id, own: sessions.playPassEligible, program: programs.playPassEligible, redeem: programs.walletRedemptionAllowed })
-    .from(sessions)
-    .innerJoin(programs, eq(programs.id, sessions.programId))
-    .where(inArray(sessions.id, sessionIds));
-  return new Set(rows.filter((r) => circleEligible(r)).map((r) => r.id));
+  const rows = await db.select({ id: sessions.id, kind: programs.kind }).from(sessions).innerJoin(programs, eq(programs.id, sessions.programId)).where(inArray(sessions.id, sessionIds));
+  return new Set(rows.filter((r) => circleEligible(r.kind)).map((r) => r.id));
 }
 
 /** One fundable piece of an invoice: a booking item (net of its discounts), or a standalone program line. */
@@ -307,7 +303,7 @@ export type Unit = {
   programId: string | null;
   /** Yalla Wallet credit may pay for it (by program category). */
   eligible: boolean;
-  /** Circle balance may pay for it (Admin → Yalla Circle → Eligible services, or the session's override). */
+  /** Circle balance may pay for it: any booked session or space reservation. */
   circleEligible: boolean;
   cents: number;
 };
@@ -324,18 +320,20 @@ export async function fundableUnits(db: Executor, invoiceId: string, opts: { gro
   const itemKinds = new Map<string, { programId: string; kind: string; circle: boolean }>();
   if (itemIds.length) {
     const rows = await db
-      .select({ id: bookingItems.id, programId: programs.id, kind: programs.kind, own: sessions.playPassEligible, program: programs.playPassEligible, redeem: programs.walletRedemptionAllowed })
+      .select({ id: bookingItems.id, programId: programs.id, kind: programs.kind })
       .from(bookingItems)
       .innerJoin(sessions, eq(sessions.id, bookingItems.sessionId))
       .innerJoin(programs, eq(programs.id, sessions.programId))
       .where(inArray(bookingItems.id, itemIds));
-    for (const r of rows) itemKinds.set(r.id, { programId: r.programId, kind: r.kind, circle: circleEligible(r) });
+    for (const r of rows) itemKinds.set(r.id, { programId: r.programId, kind: r.kind, circle: circleEligible(r.kind) });
   }
   const lineProgramIds = [...new Set(lines.map((l) => l.programId).filter(Boolean) as string[])];
   const programKinds = new Map<string, { kind: string; circle: boolean }>();
   if (lineProgramIds.length)
-    for (const p of await db.select({ id: programs.id, kind: programs.kind, program: programs.playPassEligible, redeem: programs.walletRedemptionAllowed }).from(programs).where(inArray(programs.id, lineProgramIds)))
-      programKinds.set(p.id, { kind: p.kind, circle: circleEligible({ own: null, ...p }) });
+    for (const p of await db.select({ id: programs.id, kind: programs.kind }).from(programs).where(inArray(programs.id, lineProgramIds))) programKinds.set(p.id, { kind: p.kind, circle: false });
+  // A space reservation's invoice (desks, offices, rooms booked online) is a booking too: Circle balance pays for it.
+  const [invRow] = await db.select({ spaceGroupId: invoices.spaceGroupId, membershipId: invoices.membershipId }).from(invoices).where(eq(invoices.id, invoiceId));
+  const spaceInvoice = !!invRow?.spaceGroupId && !invRow.membershipId;
 
   const units = new Map<string, Unit & { charge: number }>();
   let shared = 0;
@@ -354,7 +352,7 @@ export async function fundableUnits(db: Executor, invoiceId: string, opts: { gro
       key = `line:${l.id}`;
       programId = l.programId;
       kind = l.programId ? (programKinds.get(l.programId)?.kind ?? null) : null;
-      circle = l.programId ? (programKinds.get(l.programId)?.circle ?? false) : false;
+      circle = spaceInvoice;
     }
     if (!key) {
       shared += l.amountCents;

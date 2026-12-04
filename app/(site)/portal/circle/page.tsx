@@ -234,7 +234,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
             {[
               plan && live ? `${usd(plan.allocationCents - plan.priceCents)} complimentary credit every month` : "Complimentary credit every month",
               "One wallet for all your children",
-              `${memberPercent}% off eligible care beyond your balance`,
+              `${memberPercent}% off everything beyond your balance`,
               "Priority booking and Circle spots",
             ].map((b) => (
               <li key={b} className="flex gap-2">

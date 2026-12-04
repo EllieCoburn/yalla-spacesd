@@ -540,9 +540,9 @@ export function Checkout({
   const walletOnCircle = Math.min(walletUse, bothTotal);
   const passUse = usePass ? Math.max(0, Math.min(wallet?.passCents ?? 0, circleNet - walletOnCircle)) : 0;
   const fromPass = walletUse + passUse;
-  // Circle members: 5% (Settings) off the eligible part the balances don't cover, unless another discount applies to it.
+  // Circle members: 5% (Settings) off whatever the balances don't cover, as well as any other discount.
   const memberPercent = wallet?.memberPercent ?? 0;
-  const memberBase = memberPercent && !couponSaving && !siblingSavingEligible && !familySaving ? Math.max(0, circleNet - passUse - walletOnCircle) : 0;
+  const memberBase = memberPercent ? Math.max(0, total - fromPass) : 0;
   const memberSaving = memberBase > 0 ? Math.floor((memberBase * memberPercent * 100 + 5000) / 10000) : 0;
   const walletCents = wallet ? wallet.passCents + wallet.creditCents : null;
   const hasBalance = (wallet?.creditCents ?? 0) > 0 || (wallet?.passCents ?? 0) > 0;
@@ -1514,7 +1514,7 @@ export function Checkout({
                     </label>
                   ) : null}
                   {eligibleNet <= 0 ? (
-                    <p className="text-[0.82rem] text-ink-soft">{ineligibleReason(ineligibleInCart[0]?.kind)} Your balance stays in your account for an eligible booking.</p>
+                    <p className="text-[0.82rem] text-ink-soft">{ineligibleReason(ineligibleInCart[0]?.kind)} Your balance stays in your account for your next booking.</p>
                   ) : ineligibleInCart.length ? (
                     <p className="text-[0.82rem] text-ink-soft">Balances apply to the eligible items only; {ineligibleInCart.length === 1 ? ineligibleInCart[0].programName : "the other items"} {ineligibleInCart.length === 1 ? "is" : "are"} paid by card.</p>
                   ) : null}

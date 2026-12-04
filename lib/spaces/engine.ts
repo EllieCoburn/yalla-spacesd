@@ -522,9 +522,11 @@ export async function startSpaceCheckout(db: DB, actor: Actor, groupId: string, 
   if (!g.holdExpiresAt || g.holdExpiresAt <= new Date()) throw new OpsError("expired", "Your hold has expired. Please choose your time again.");
   const [inv] = await db.select().from(invoices).where(and(eq(invoices.spaceGroupId, g.id), ne(invoices.status, "void")));
   if (!inv) throw new OpsError("invalid", "No payment is due for this reservation.");
+  // A retried checkout works the Circle member saving out afresh (only while nothing has been paid).
+  const { applyCircleSavings, resetCircleSavings } = await import("@/lib/circle/savings");
+  await resetCircleSavings(db, inv.id);
   let t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
-  // Their Yalla Wallet pays when it covers the whole reservation (then no card at all).
-  // Coworking isn't eligible for Circle or Yalla Wallet, so this only pays where a balance legitimately covers it all.
+  // Balances first: a Circle balance (and any Yalla Wallet credit that applies) that covers it all means no card at all.
   const cover = t.balance > 0 ? await balancePreview(db, g.familyId, inv.id, t.balance) : null;
   if (cover && cover.wallet + cover.playPass >= t.balance) {
     await payInvoiceFromWallet(db, actor, { invoiceId: inv.id, idempotencyKey: `space:${g.id}:${t.total}` });
@@ -534,9 +536,14 @@ export async function startSpaceCheckout(db: DB, actor: Actor, groupId: string, 
     await confirmSpaceGroup(db, actor, g.id, { reason: "No payment due" });
     return { url: confirmUrl, free: true };
   }
+  // Otherwise the card pays only what the balance doesn't cover, 5% less for Circle members; the balance part is
+  // spent when the card payment is confirmed (confirmSpaceGroup), so an abandoned checkout leaves the balance untouched.
+  const fromBalance = cover ? cover.wallet + cover.playPass : 0;
+  if (await applyCircleSavings(db, actor, inv.id, { coveredCents: fromBalance })) t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
+  const due = t.balance - fromBalance;
   const [primary] = await db.select().from(guardians).where(and(eq(guardians.familyId, g.familyId), eq(guardians.isPrimary, true)));
   const provider = activeProvider();
-  let idem = `space-checkout:${g.id}:${inv.id}:${t.balance}:${g.holdExpiresAt.getTime()}`;
+  let idem = `space-checkout:${g.id}:${inv.id}:${due}:${g.holdExpiresAt.getTime()}`;
   const [existing] = await db.select().from(payments).where(eq(payments.idempotencyKey, idem));
   if (existing?.checkoutRef && existing.status === "pending")
     return { url: provider.name === "test" ? `${urls.base}/pay/test/${existing.checkoutRef}` : (existing.providerRef ?? confirmUrl), free: false };
@@ -546,7 +553,7 @@ export async function startSpaceCheckout(db: DB, actor: Actor, groupId: string, 
   const rows = await db.select().from(spaceReservations).where(and(eq(spaceReservations.groupId, g.id), inArray(spaceReservations.status, ["held", "confirmed"]))).orderBy(asc(spaceReservations.startsAt));
   const checkout = await provider.createCheckout({
     paymentId,
-    amountCents: t.balance,
+    amountCents: due,
     description: `${ws.name} · ${CATEGORY_LABEL[ws.category as Category]} · ${BOOKING_TYPE_LABEL[g.bookingType as BookingType]}`,
     details: `${describeWhen(rows)}. Reference ${g.reference}`,
     customerEmail: primary?.email,
@@ -559,7 +566,7 @@ export async function startSpaceCheckout(db: DB, actor: Actor, groupId: string, 
     id: paymentId,
     invoiceId: inv.id,
     familyId: g.familyId,
-    amountCents: t.balance,
+    amountCents: due,
     method: "card",
     status: "pending",
     provider: provider.name,
@@ -606,6 +613,10 @@ export async function confirmSpaceGroup(db: DB, actor: Actor, groupId: string, o
     return { status: "confirmed", changed: true };
   });
   if (result.changed && result.status === "confirmed") {
+    // The part the family's balance was covering is spent now that the card payment has gone through.
+    const [inv] = await db.select().from(invoices).where(and(eq(invoices.spaceGroupId, groupId), ne(invoices.status, "void")));
+    if (inv && (await invoiceTotals(db, [inv.id])).get(inv.id)!.balance > 0)
+      await payInvoiceFromWallet(db, actor, { invoiceId: inv.id, idempotencyKey: `space-capture:${groupId}` }).catch((e) => console.error("[space balance capture]", (e as Error).message?.slice(0, 160)));
     await sendConfirmation(db, groupId);
     await tellTeam(db, groupId);
   }

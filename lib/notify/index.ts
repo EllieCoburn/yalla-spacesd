@@ -86,7 +86,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     body:
       "Hi {{guardian_first_name}},\n\nWelcome to Yalla Circle. Your {{plan}} membership is active, and your family wallet is ready to use.\n\n" +
       "Paid today: {{amount}}\nAdded to your Circle balance: {{added}}\nAvailable to spend now: {{balance}}\n\n" +
-      "**How your membership works**\nOn the 1st of each month you contribute {{monthly_price}} and Yalla adds a little extra, so {{monthly_allocation}} is ready to spend. Use it for {{eligible_services}}, for any of your children, on the days that suit you. Anything beyond your balance is 5% less for members.\n\n" +
+      "**How your membership works**\nOn the 1st of each month you contribute {{monthly_price}} and Yalla adds a little extra, so {{monthly_allocation}} is ready to spend. Use it for {{eligible_services}}, for any of your children, on the days that suit you. Everything beyond your balance is 5% less for members.\n\n" +
       "**Priority booking**\nEach week's calendar opens to Circle families first (Friday evening), and many cohorts keep spots set aside for Circle families. Dates and times are always subject to availability.\n\n" +
       "**Your automatic renewal terms**\nYour {{plan}} membership renews automatically on the 1st of each month at {{monthly_price}}, starting {{next_renewal}}, until you cancel. Cancel anytime online under My Circle in the Family Portal: renewal stops right away, with no further charges, and your membership stays active through the period you've paid for. The balance you've paid for doesn't expire, and stays yours if you cancel. Please keep this email for your records.\n\n" +
       "Plan your first week: {{portal_link}}\n\nWe're so glad you're here,\nTeam Yalla",
@@ -740,7 +740,7 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   added: "$550",
   monthly_price: "$500",
   monthly_allocation: "$550",
-  eligible_services: "Yalla Flex full and half days, Camp Yalla, Weekend Play, After Hours evenings and Immersive Play",
+  eligible_services: "anything you book on our website (Yalla Flex, Camp Yalla, Yalla Happenings and the spaces you reserve)",
   month: "January",
   week: "Monday, January 11 – Sunday, January 17",
   public_opens: "Saturday, January 9 at 6:00pm",

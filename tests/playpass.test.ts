@@ -327,14 +327,14 @@ describe("Play Pass in booking checkout", () => {
     expect(log).toHaveLength(2);
   });
 
-  it("16 · an ineligible program (Yalla Flex) can't use Play Pass funds", async () => {
+  it("16 · Circle balance pays for anything booked online, Yalla Flex included", async () => {
     const p = await program({ kind: "drop_in", priceCents: 16000 });
     const sess = await session(p.id, { capacity: 4 });
     const f = await family("Camp");
     await fund(f.family.id, 27000);
     const r = await book(f.family.id, [{ sessionId: sess.id, childId: f.children[0].id }]);
-    expect(r.card?.amountCents).toBe(16000);
-    expect((await walletSummary(db(), f.family.id)).reservedCents).toBe(0);
+    expect(r.free).toBe(true);
+    expect((await walletSummary(db(), f.family.id)).passCents).toBe(11000);
   });
 
   it("17 · a failed card payment doesn't confirm the booking or spend the wallet", async () => {

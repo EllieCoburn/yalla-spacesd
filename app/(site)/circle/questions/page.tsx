@@ -7,7 +7,7 @@ import { Arrow, Button, Eyebrow } from "@/components/ui/primitives";
 
 export const metadata: Metadata = {
   title: "Yalla Circle · Questions",
-  description: "Answers about Yalla Circle: how the family wallet works, siblings, priority booking, credits and payments, eligible care, and changing or cancelling your membership.",
+  description: "Answers about Yalla Circle: how the family wallet works, siblings, priority booking, credits and payments, what you can book, and changing or cancelling your membership.",
 };
 export const dynamic = "force-dynamic";
 

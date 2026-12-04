@@ -1,11 +1,10 @@
 /**
- * Yalla Circle member savings: once a family's Circle balance has been applied, what's left of each eligible
- * booking costs a little less (5% by default, Settings → Policies → Yalla Circle).
+ * Yalla Circle member savings: once a family's Circle balance has been applied, what's left of every booking costs
+ * a little less (5% by default, Settings → Policies → Yalla Circle).
  *
  * - Only for families with an active Circle membership (not paused, not awaiting a failed payment).
- * - Only on the part of an eligible item the family pays with a card; never on what balances cover.
- * - It doesn't stack with other discounts unless Settings allows it: an item with its own discount (sibling,
- *   family rate) gets none, and an invoice-wide discount (a coupon) means no member saving on that invoice.
+ * - Only on the part the family pays with a card; never on what balances cover.
+ * - On top of other discounts by default (Settings can switch that off).
  * - One discount line per item, so cancellations and refunds treat it like any other discount on the item.
  * - Recalculated while nothing has been paid on the invoice (a retried checkout); fixed once anything is paid.
  */
@@ -59,7 +58,7 @@ export async function resetCircleSavings(db: Executor, invoiceId: string) {
  * Add (or refresh) the member saving on a booking invoice. Call after the family's balances are held or applied.
  * Returns the total saving now on the invoice (positive cents).
  */
-export async function applyCircleSavings(db: Executor, actor: Actor, invoiceId: string, opts: { bookingId?: string | null } = {}) {
+export async function applyCircleSavings(db: Executor, actor: Actor, invoiceId: string, opts: { bookingId?: string | null; /** Balance that will pay part of an invoice with no booking hold (space reservations). */ coveredCents?: number } = {}) {
   const [inv] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!inv || inv.status === "void" || inv.membershipId) return 0;
   const existing = await db
@@ -83,14 +82,24 @@ export async function applyCircleSavings(db: Executor, actor: Actor, invoiceId: 
   const discounted = new Set(otherDiscounts.map((l) => l.bookingItemId).filter(Boolean) as string[]);
   const covered = opts.bookingId ? await heldCoverage(db, opts.bookingId) : new Map<string, number>();
   const units = await fundableUnits(db, invoiceId);
+  // Without a booking hold, the balance that will be applied is taken from the first pieces in order (as it's spent).
+  if (opts.coveredCents) {
+    let left = opts.coveredCents;
+    for (const u of units) {
+      if (!u.circleEligible || left <= 0) continue;
+      const take = Math.min(left, u.cents);
+      covered.set(u.bookingItemId ?? "", (covered.get(u.bookingItemId ?? "") ?? 0) + take);
+      left -= take;
+    }
+  }
   const add: (typeof invoiceLines.$inferInsert)[] = [];
   for (const u of units) {
-    if (!u.circleEligible || !u.bookingItemId) continue;
-    if (!stacks && discounted.has(u.bookingItemId)) continue;
-    const rest = u.cents - (covered.get(u.bookingItemId) ?? 0);
+    if (!u.circleEligible) continue;
+    if (!stacks && u.bookingItemId && discounted.has(u.bookingItemId)) continue;
+    const rest = u.cents - (covered.get(u.bookingItemId ?? "") ?? 0);
     const off = rest > 0 ? percentOf(rest, percent) : 0;
     if (off <= 0) continue;
-    add.push({ invoiceId, kind: "discount", description: `${SAVINGS_PREFIX} (${percent}%)`, quantity: 1, unitCents: -off, amountCents: -off, bookingItemId: u.bookingItemId, createdBy: actor.name });
+    add.push({ invoiceId, kind: "discount", description: `${SAVINGS_PREFIX} (${percent}%)`, quantity: 1, unitCents: -off, amountCents: -off, bookingItemId: u.bookingItemId ?? null, createdBy: actor.name });
   }
   if (!add.length) return 0;
   await db.insert(invoiceLines).values(add);

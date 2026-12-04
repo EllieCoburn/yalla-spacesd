@@ -261,25 +261,25 @@ describe("Cancellations and refunds", () => {
 });
 
 describe("Program eligibility, on the server", () => {
-  it("9 · neither balance pays for Yalla Flex or Club Yalla, even when a request asks for it", async () => {
+  it("9 · Circle balance pays for Yalla Flex, Yalla Wallet credit doesn't, and neither pays Club Yalla dues or a stray line", async () => {
     const f = await family("NoFlex");
     await wallet(f.family.id, 50000);
     await pass(f.family.id, 50000);
     const fl = await flex();
     const sess = await session(fl.id, {}, 10);
     const r = await book(f.family.id, [{ sessionId: sess.id, childId: f.children[0].id }], { wallet: true, playPass: true });
-    expect(r.card?.amountCents).toBe(15000);
-    expect((await pays(r.invoice.id)).filter((p) => p.method === "wallet" || p.method === "play_pass")).toHaveLength(0);
+    expect(r.card).toBeNull();
+    expect((await pays(r.invoice.id)).map((p) => [p.method, p.amountCents])).toEqual([["play_pass", 15000]]);
     // Direct calls are refused the same way.
     const inv = await createInvoice(db(), owner, { familyId: f.family.id, description: "Flex", lines: [{ kind: "charge", description: "Flex day", unitCents: 15000, programId: fl.id }], applyWallet: false });
     expect(await payInvoiceFromWallet(db(), owner, { invoiceId: inv.id, idempotencyKey: "manip" })).toBe(0);
     const club = await program({ kind: "membership", name: "Club Yalla" });
     const clubInv = await createInvoice(db(), owner, { familyId: f.family.id, description: "Club", lines: [{ kind: "charge", description: "Club dues", unitCents: 90000, programId: club.id }], applyWallet: false });
     expect(await payInvoiceFromWallet(db(), owner, { invoiceId: clubInv.id, idempotencyKey: "club" })).toBe(0);
-    expect(await walletSummary(db(), f.family.id)).toMatchObject({ creditCents: 50000, passCents: 50000 });
+    expect(await walletSummary(db(), f.family.id)).toMatchObject({ creditCents: 50000, passCents: 35000 });
   });
 
-  it("10 · a mixed cart uses balances only on eligible items, Wallet first then Play Pass, and reconciles", async () => {
+  it("10 · a mixed cart: Wallet credit on what it may pay for first, then Circle balance on everything, and reconciles", async () => {
     const f = await family("Mixed");
     await wallet(f.family.id, 3000);
     await pass(f.family.id, 5000);
@@ -294,14 +294,15 @@ describe("Program eligibility, on the server", () => {
     const campItem = r.items.find((i) => i.sessionId === cs.id)!;
     const ps = await pays(r.invoice.id);
     expect(ps.map((p) => [p.method, p.amountCents]).sort()).toEqual([
-      ["card", 15000],
-      ["play_pass", 3000],
+      ["card", 13000],
+      ["play_pass", 5000],
       ["wallet", 3000],
     ]);
     const debits = await db().select().from(s.walletEntries).where(and(eq(s.walletEntries.invoiceId, r.invoice.id), eq(s.walletEntries.kind, "booking_debit")));
-    expect(debits.every((d) => d.bookingItemId === campItem.id)).toBe(true);
-    expect((await invoiceTotals(db(), [r.invoice.id])).get(r.invoice.id)).toMatchObject({ total: 21000, walletApplied: 3000, playPassApplied: 3000, paid: 15000, balance: 0 });
-    expect(await walletSummary(db(), f.family.id)).toMatchObject({ creditCents: 0, passCents: 2000 });
+    // Yalla Wallet credit only on the camp day; Circle balance on the rest of camp, then Flex.
+    expect(debits.filter((d) => d.account === "wallet").every((d) => d.bookingItemId === campItem.id)).toBe(true);
+    expect((await invoiceTotals(db(), [r.invoice.id])).get(r.invoice.id)).toMatchObject({ total: 21000, walletApplied: 3000, playPassApplied: 5000, paid: 13000, balance: 0 });
+    expect(await walletSummary(db(), f.family.id)).toMatchObject({ creditCents: 0, passCents: 0 });
   });
 
   it("13 · two checkouts at once can't spend the same Wallet credit", async () => {

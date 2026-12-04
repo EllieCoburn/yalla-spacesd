@@ -1,6 +1,6 @@
 # Yalla Circle
 
-A flexible, household-based monthly membership. Each paid month adds the family's contribution **plus Yalla's complimentary Circle credit** to one family wallet (in US dollars), shared by every child on the account and spent on the services an administrator marks eligible. Members also get 5% off eligible care beyond their balance and priority booking. Yalla Circle replaces Play Passes. **Status: built and tested in test mode. Live charging is not switched on.**
+A flexible, household-based monthly membership. Each paid month adds the family's contribution **plus Yalla's complimentary Circle credit** to one family wallet (in US dollars), shared by every child on the account and spent on anything the family books on the website (every program's sessions and space reservations). Members get 5% off everything beyond their balance (on top of other discounts by default) and priority booking. Yalla Circle replaces Play Passes. **Status: built and tested in test mode. Live charging is not switched on.**
 
 | Membership | Monthly contribution | Credit to spend | Complimentary | Spending power | Over a year |
 | --- | --- | --- | --- | --- | --- |
@@ -14,10 +14,12 @@ Prices and credit live in the database (Admin → Yalla Circle → Memberships &
 
 | Area | Path |
 | --- | --- |
-| Landing page (hero, graphics, month explorer, calculator, priority booking, eligible services, comparison, FAQ) | `/circle` · `app/(site)/circle/page.tsx`, `components/circle/*` |
+| Landing page (hero, graphics, month explorer, calculator, priority booking, what it's for, five key questions) | `/circle` · `app/(site)/circle/page.tsx`, `components/circle/*` |
+| Help centre | `/circle/questions` (search and topics) |
+| Offering comparison | `/experience#find-your-fit` · `components/site/OfferingCompare.tsx` |
 | Join and welcome | `/circle/join?plan=circle-500`, `/circle/welcome` |
 | Family Portal | `/portal/circle` (My Circle) |
-| Admin | `/admin/circle` (Overview, Members, Memberships & pricing, Eligible services, Priority booking, Reports, Balances, Reconciliation) |
+| Admin | `/admin/circle` (Overview, Members, Memberships & pricing, Priority booking, Reports, Balances, Reconciliation) |
 | Policies (decisions) | Admin → Settings → Policies → Yalla Circle |
 | Copy and example months | `content/circle.ts`; FAQ `content/circle-faq.ts` |
 | Logic | `lib/circle/*` (membership billing, wallet ledger, savings, priority, release, catalog, calculator, reports) |
@@ -29,8 +31,8 @@ Internal names kept on purpose: database tables (`play_pass_*`), the ledger acco
 
 - **Funding** (`lib/circle/membership.ts`): only from a verified paid provider invoice, once per invoice. A Circle payment funds two grants: the contribution (`membership_payment`, paid value) and the complimentary credit (`membership_bonus`, `paidOrigin = false`). First month prorated by the days left (charge and credit alike). Legacy Play Pass plans keep their single grant.
 - **Spending order**: Yalla Wallet credit first (as before), then Circle balance: complimentary credit first, then contribution, oldest first.
-- **Eligibility** (`lib/booking/balance-eligibility.ts` `circleEligible`): the program's switch in Admin → Eligible services, or a session override. Defaults on: Yalla Flex, Camp Yalla, Weekend Play, After Hours, Immersive Play. Yalla Wallet credit keeps its category rule (Camp + Happenings), except Circle value returned to the Wallet, which follows Circle's rule.
-- **Member saving** (`lib/circle/savings.ts`): at checkout, after balances are held, each eligible item gets a "Circle member savings (5%)" discount line on the part balances don't cover. Never on what balances pay. Doesn't stack with sibling, family-rate or code discounts unless Settings allows. Recomputed on a retried checkout while nothing is paid. Example: $320 of Flex, $270 balance, $2.50 saving, $47.50 by card.
+- **What it pays for** (`lib/booking/balance-eligibility.ts` `circleEligible`): every booking made on the website — any program's sessions and space reservations (paid in part at checkout; the balance part is spent when the card payment confirms). Club Yalla tuition is a separate membership, billed outside bookings. Yalla Wallet credit keeps its category rule (Camp + Happenings), except Circle value returned to the Wallet, which follows Circle's rule.
+- **Member saving** (`lib/circle/savings.ts`): at checkout, after balances are held, each item gets a "Circle member savings (5%)" discount line on the part balances don't cover. Never on what balances pay. On top of sibling, family-rate and code discounts by default (Settings can switch that off). Recomputed on a retried checkout while nothing is paid. Example: $320 of Flex, $270 balance, $2.50 saving, $47.50 by card.
 - **Refunds/disputes** of a membership payment reverse the same share of both grants, once.
 
 ## Priority booking
@@ -49,7 +51,7 @@ Welcome & enrollment confirmation (with the automatic renewal terms), monthly wa
 2. Which programs release weekly, and how many Circle spots per cohort/day (Admin → Priority booking). Nothing releases weekly until you turn it on.
 3. Complimentary credit: today it never expires and stays after cancellation (nothing was introduced). If you want expiry or forfeiture, get California advice first (gift-certificate / prepaid-value rules) and disclose it before purchase.
 4. Billing terms wording (`content/circle.ts` `billingTerms`; `TERMS_VERSION` bumped to `2026-12-04-yalla-circle`). Have it reviewed for California's Automatic Renewal Law (clear terms before purchase, affirmative consent, acknowledgment email, online cancellation — all present).
-5. Sibling discount for members (Settings → `playpass.siblingDiscountWithWallet`, off) and whether the member saving stacks (off).
+5. Sibling discount for members (Settings → `playpass.siblingDiscountWithWallet`, off). The member saving stacks with other discounts (on; Settings).
 6. Mid-month proration, cancellation notice, pause rules and upgrade/downgrade timing keep the existing approved Play Pass rules (prorated first month; cancel online, renewal stops at once; downgrade at next renewal; pause up to 60 days with 30 days' notice).
 7. 8 FAQ answers are drafts awaiting the above (Admin → FAQs).
 8. Existing Play Pass members (if any in production) stay on their plans and terms — nobody is moved or rebilled. They can switch to a Circle membership themselves under My Circle.

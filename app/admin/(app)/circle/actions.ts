@@ -6,7 +6,7 @@ import { OpsError } from "@/lib/audit";
 import { randomToken } from "@/lib/auth/crypto";
 import { playPassPlans, playPassSubscriptions } from "@/lib/db/schema";
 import { processEvent } from "@/lib/payments/webhooks";
-import { newPlanVersion, setCircleSpots, setProgramEligibility, setWeeklyRelease } from "@/lib/circle/admin";
+import { newPlanVersion, setCircleSpots, setWeeklyRelease } from "@/lib/circle/admin";
 import { renewalAmount } from "@/lib/circle/changes";
 import { adjustWallet, issueCredit, redeemForCash, type WalletSource } from "@/lib/circle/wallet";
 import { giveWalletCredit } from "@/lib/ops/wallet-credit-email";
@@ -46,13 +46,6 @@ export const newPlanAction = adminAction("playpass.manage", async ({ db, actor, 
     badge: str("badge"),
   });
   return `${p.name} updated for new members. Existing members keep their current price and balance.`;
-});
-
-export const eligibilityAction = adminAction("playpass.manage", async ({ db, actor, str, bool }) => {
-  // One switch: a program either accepts Circle balance (and the member saving) or doesn't.
-  const on = bool("eligible");
-  await setProgramEligibility(db, actor, str("programId"), { eligible: on, redemption: on });
-  return on ? "Circle balance can now be used for it." : "Circle balance can no longer be used for it.";
 });
 
 export const weeklyReleaseAction = adminAction("playpass.manage", async ({ db, actor, str, bool }) => {

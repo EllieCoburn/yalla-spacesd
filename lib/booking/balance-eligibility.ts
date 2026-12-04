@@ -4,8 +4,8 @@
  * - Yalla Wallet credit: decided by the program's category (its `kind`), never by searching names:
  *   Camp Yalla (camp) and Yalla Happenings (happening, weekend, parents_night) yes; Yalla Flex, Club Yalla and
  *   anything else no. Value returned to the Wallet from a Circle-funded booking follows Circle's rule instead.
- * - Yalla Circle balance: set per program in Admin → Yalla Circle → Eligible services, with per-session overrides
- *   (`circleEligible` below). Yalla Flex, Camp Yalla, Weekend Play, After Hours and Immersive Play start on.
+ * - Yalla Circle balance (and the member saving): everything a family can book on the website (every program's
+ *   sessions and space reservations). Club Yalla tuition is billed separately and isn't a booking.
  *
  * Shared by the server (which enforces it) and the checkout (which explains it).
  */
@@ -28,11 +28,8 @@ export function balanceCategory(kind: string | null | undefined): BalanceCategor
   }
 }
 
-/**
- * Yalla Circle balance is configured per program in Admin → Yalla Circle → Eligible services (both switches on),
- * with an optional per-session override (e.g. one Yalla Happening). Nothing is eligible unless an administrator turned it on.
- */
-export const circleEligible = (r: { own: boolean | null; program: boolean; redeem: boolean }) => r.own ?? (r.program && r.redeem);
+/** Yalla Circle balance pays for any booking (Club Yalla tuition is billed separately, never as a booking). */
+export const circleEligible = (kind: string | null | undefined) => !!kind && kind !== "membership";
 
 /** Yalla Wallet credit's eligibility, by program category. */
 export const balanceEligible = (kind: string | null | undefined) => {

@@ -195,15 +195,15 @@ export const POLICIES = {
   "circle.memberDiscountPercent": {
     group: "Yalla Circle",
     label: "Member saving on bookings beyond the balance (%)",
-    help: "Circle members pay this much less on the part of an eligible booking their Circle balance doesn’t cover. It never applies to what the balance pays for. 0 turns it off.",
+    help: "Circle members pay this much less on whatever their Circle balance doesn’t cover, on anything booked on the website. It never applies to what the balance pays for. 0 turns it off.",
     default: 5,
     decision: false,
   } as PolicyDef<number>,
   "circle.memberDiscountStacks": {
     group: "Yalla Circle",
     label: "Combine the member saving with other discounts",
-    help: "Off: an item that already has a discount (sibling discount, family rate or a code) doesn’t also get the Circle member saving. On: both apply.",
-    default: false,
+    help: "On (the default): Circle members always get the member saving on what their balance doesn’t cover, as well as any sibling discount, family rate or code. Off: an item with another discount doesn’t also get it.",
+    default: true,
     decision: false,
   } as PolicyDef<boolean>,
   "circle.releaseWeekday": {

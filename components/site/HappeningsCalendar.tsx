@@ -230,7 +230,6 @@ export function HappeningsCalendar() {
             <dt className="w-12 shrink-0 text-ink-soft">Price</dt>
             <dd>
               {h.price}
-              {h.pass ? <span className="block text-[0.78rem] text-blue">Circle accepted</span> : null}
             </dd>
           </div>
         </dl>

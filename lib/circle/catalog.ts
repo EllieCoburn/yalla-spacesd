@@ -1,9 +1,9 @@
 /**
  * What Yalla Circle can be spent on, and what those services cost today: one source for the landing page, the
- * calculator, emails and the portal. Eligibility is Admin → Yalla Circle → Eligible services; prices come from the
+ * calculator, emails and the portal. Circle balance pays for anything booked on the website; prices come from the
  * booking system's own pricing (Flex age-group rates, program prices), never typed into marketing copy.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Executor } from "@/lib/db";
 import { programs } from "@/lib/db/schema";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
@@ -33,12 +33,9 @@ const HREF: Record<string, string> = {
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
-/** Published programs a Circle balance can pay for (program-level switches; single sessions can also be turned on). */
+/** Published programs families book online (Circle balance pays for all of them). */
 export async function circleServices(db: Executor): Promise<CircleService[]> {
-  const rows = await db
-    .select()
-    .from(programs)
-    .where(and(eq(programs.playPassEligible, true), eq(programs.walletRedemptionAllowed, true), eq(programs.status, "published")));
+  const rows = await db.select().from(programs).where(and(eq(programs.status, "published"), inArray(programs.bookingMode, ["instant", "request"])));
   return rows
     .filter((p) => p.kind !== "membership" && p.kind !== "private_event")
     .map((p) => ({
@@ -53,11 +50,9 @@ export async function circleServices(db: Executor): Promise<CircleService[]> {
     }));
 }
 
-/** "Yalla Flex full and half days, Camp Yalla and Weekend Play Sessions" for emails and copy. */
-export async function eligibleServicesLabel(db: Executor) {
-  const names = (await circleServices(db)).map((s) => (s.kind === "drop_in" ? `${s.name} full and half days` : s.name));
-  if (!names.length) return "eligible Yalla programs";
-  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+/** What Circle balance pays for, in family-facing words (emails, terms, portal). */
+export async function eligibleServicesLabel(_db?: Executor) {
+  return "anything you book on our website (Yalla Flex, Camp Yalla, Yalla Happenings and the spaces you reserve)";
 }
 
 /**

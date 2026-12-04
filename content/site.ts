@@ -40,8 +40,8 @@ export const secondaryNav = [
  * disappears by itself after `until` (a San Diego date).
  */
 export const announcement: { text: string; short: string; linkLabel: string; href: string; until: string } | null = {
-  text: "Camp Yalla is now booking for November & December",
-  short: "Camp Yalla is now booking",
+  text: "Now booking camps for December",
+  short: "Now booking December camps",
   linkLabel: "Book camp days",
   href: "/book?offering=camp",
   until: "2026-12-30",

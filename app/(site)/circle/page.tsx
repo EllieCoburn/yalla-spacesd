@@ -31,6 +31,8 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+/** "What it's for": Flex first, then camp, weekends, evenings and the rest. */
+const ORDER = ["yalla-flex", "camp-yalla", "yalla-weekends", "yalla-after-hours", "immersive-play", "yalla-happenings"];
 const WEEKDAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** Without a database (previews), the page still explains itself with the standard Flex rates and the default memberships. */
@@ -195,7 +197,7 @@ export default async function CirclePage() {
             {[
               { n: "01", title: "Choose your Circle", body: "Select the monthly contribution that makes sense for your family’s needs. Change it whenever life does." },
               { n: "02", title: "Receive a little extra", body: "On the 1st of each month, your family wallet is replenished with your contribution and complimentary credit from Yalla." },
-              { n: "03", title: "Book care your way", body: "Use your balance across eligible programs, children and days throughout the month. Anything beyond it is 5% less." },
+              { n: "03", title: "Book care your way", body: "Use your balance on anything you book with us, for any child, any day of the month. Everything beyond it is 5% less." },
             ].map((s, i) => (
               <Reveal as="li" key={s.n} delay={i * 120}>
                 <p className="font-serif text-[2.4rem] text-blue italic">{s.n}</p>
@@ -255,7 +257,7 @@ export default async function CirclePage() {
                     </div>
                   </dl>
                   <ul className={`mt-6 space-y-2.5 border-t pt-5 text-[0.92rem] ${featured ? "border-chalk/20" : "border-line"}`}>
-                    {["Shared household wallet", "Priority booking every week", "Spots set aside for Circle families", `${memberPercent}% off eligible bookings beyond your balance`, "Change, pause or cancel online"].map((b) => (
+                    {["Shared household wallet", "Priority booking every week", "Spots set aside for Circle families", `${memberPercent}% off everything beyond your balance`, "Change, pause or cancel online"].map((b) => (
                       <li key={b} className="flex items-start gap-3">
                         <svg aria-hidden viewBox="0 0 16 12" className={`mt-1.5 h-2.5 w-3.5 shrink-0 ${featured ? "text-[#b7b9ff]" : "text-blue"}`} fill="none" stroke="currentColor" strokeWidth="1.8">
                           <path d="M1 6l4.5 4L15 1" />
@@ -392,7 +394,9 @@ export default async function CirclePage() {
               <p className="font-serif text-[1.2rem] text-ink italic">With Yalla Circle, your childcare can look different every week.</p>
             </div>
           </div>
-          <Reveal className="mt-16 border-t border-line pt-12">
+          {/* The hand-drawn loop line, here as a rule inside the section rather than between two. */}
+          <div aria-hidden className="loop-divider" style={{ marginBlock: "3.5rem 3rem" }} />
+          <Reveal>
             <ReleaseTimeline releaseLabel={releaseLabel} publicLabel={publicLabel} windowHours={cfg.windowHours} unusedHours={cfg.unusedReleaseHours} />
           </Reveal>
           <div className="mt-16 grid gap-10 bg-paper px-6 py-10 sm:px-10 lg:grid-cols-12">
@@ -422,11 +426,11 @@ export default async function CirclePage() {
             <h2 className="display mt-6 text-[clamp(2.1rem,1.5rem+2vw,3.2rem)]">
               Use it across <em>Yalla.</em>
             </h2>
-            <p className="mt-6 text-ink-soft">Checkout always shows what your balance covers. Everything here can also be booked without a membership, at standard pricing.</p>
+            <p className="mt-6 text-ink-soft">Anything you book on our website, for any of your children. And everything beyond your balance is {memberPercent}% less.</p>
           </div>
           <div className="min-w-0 lg:col-span-8">
             <ul className="divide-y divide-line border-y border-line">
-              {(services.length ? services : []).map((s) => {
+              {[...services].sort((a, b) => ORDER.indexOf(a.slug) - ORDER.indexOf(b.slug)).map((s) => {
                 const flex = s.kind === "drop_in";
                 const price = flex
                   ? book.flex
@@ -456,11 +460,19 @@ export default async function CirclePage() {
                   </li>
                 );
               })}
+              <li>
+                <Link href="/coworking" className="group grid gap-1 py-5 sm:grid-cols-[1fr_auto] sm:items-center sm:gap-6">
+                  <span>
+                    <span className="eyebrow block text-[0.58rem] text-blue">Coworking</span>
+                    <span className="display mt-1 block text-[1.5rem] group-hover:text-blue">Desks, offices &amp; spaces</span>
+                  </span>
+                  <span className="flex items-center gap-4 text-[0.9rem] text-ink-soft">
+                    By the hour, half day, day or week
+                    <Arrow className="h-3 w-5 shrink-0 transition-transform group-hover:translate-x-1" />
+                  </span>
+                </Link>
+              </li>
             </ul>
-            <p className="mt-6 text-[0.88rem] text-ink-soft">
-              Select Yalla Happenings are marked “Circle accepted” when you book. Circle balance isn’t used for Club Yalla tuition, private offices, desks and space reservations, private events
-              or in-home services. Every program’s age range, enrollment paperwork and parent-presence rules still apply.
-            </p>
             <Link href="/experience#find-your-fit" className="mt-8 inline-flex items-center gap-3 text-[0.92rem] hover:text-blue">
               <span className="link-underline">Not sure Circle is right for you? Compare every way to join Yalla</span>
               <Arrow className="h-3 w-5" />

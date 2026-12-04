@@ -67,7 +67,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
               </div>
             </div>
             <ul className="mt-6 space-y-2 text-[0.9rem] text-ink-soft">
-              {["One wallet for all your children", `Use it for ${eligible}`, "Priority booking every week, and spots set aside for Circle families", "5% off eligible care beyond your balance", "Change, pause or cancel online, anytime"].map((b) => (
+              {["One wallet for all your children", `Use it for ${eligible}`, "Priority booking every week, and spots set aside for Circle families", "5% off everything beyond your balance", "Change, pause or cancel online, anytime"].map((b) => (
                 <li key={b} className="flex gap-3">
                   <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue" />
                   {b}

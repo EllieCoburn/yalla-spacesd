@@ -219,7 +219,7 @@ export const POLICIES: Policy[] = [
         heading: "Circle",
         paragraphs: [
           `Cancel your Circle membership online at any time in your [Family Portal](/portal) (My Circle → End my Circle membership), or by email to ${MEMBERSHIP}. Automatic renewal stops as soon as you cancel, and there are no further charges. Your Circle membership stays active through the period you’ve already paid for, and we email you a confirmation with the date and time we received your cancellation.`,
-          "Your Circle balance stays yours after you cancel. Purchased Circle balance never expires, and you can keep booking Circle-eligible care with it without another paid membership. Membership benefits that apply only while your membership is active (the member saving and priority booking) end with your membership. Your Yalla Wallet isn’t affected.",
+          "Your Circle balance stays yours after you cancel. Purchased Circle balance never expires, and you can keep booking with it without another paid membership. Membership benefits that apply only while your membership is active (the member saving and priority booking) end with your membership. Your Yalla Wallet isn’t affected.",
         ],
       },
       {

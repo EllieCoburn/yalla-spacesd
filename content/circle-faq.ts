@@ -15,7 +15,7 @@ export const CIRCLE_FAQ_GROUPS = [
   { key: "family", label: "Family and siblings" },
   { key: "reservations", label: "Reservations and availability" },
   { key: "credits", label: "Credits and payments" },
-  { key: "services", label: "Eligible services" },
+  { key: "services", label: "What you can book" },
   { key: "managing", label: "Managing your membership" },
   { key: "changes", label: "Cancellations and changes" },
 ] as const;
@@ -35,7 +35,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What is Yalla Circle?",
     answer:
-      "Yalla Circle is a flexible monthly membership for your whole household. Each month, your payment becomes a Circle balance your family spends on eligible Yalla care, such as Yalla Flex days, Camp Yalla, Weekend Play, After Hours evenings and Immersive Play, with a little extra from Yalla on top.\n\nMembers also save 5% on eligible bookings beyond their balance and get first access to the booking calendar. There are no fixed days: you book what fits your family’s week, subject to availability. [Explore Yalla Circle](/circle).",
+      "Yalla Circle is a flexible monthly membership for your whole household. Each month, your payment becomes a Circle balance your family spends on anything you book at Yalla, such as Yalla Flex days, Camp Yalla, Weekend Play, After Hours evenings and Immersive Play, with a little extra from Yalla on top.\n\nMembers also save 5% on everything beyond their balance and get first access to the booking calendar. There are no fixed days: you book what fits your family’s week, subject to availability. [Explore Yalla Circle](/circle).",
   },
   {
     id: "circle-how-it-works",
@@ -46,7 +46,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "How does membership work?",
     answer:
-      "- **Choose a membership.** Each one is named after its monthly price.\n- **Your balance arrives.** Once each monthly payment goes through, your family’s contribution and Yalla’s complimentary Circle credit are added to your Circle balance.\n- **Book as usual.** When you’re signed in, your balance is applied automatically at checkout to eligible bookings, for any of your children. Anything beyond it is paid by card, 5% less.\n\nMemberships are billed on the 1st of each month and renew automatically until you cancel, which you can do online anytime.",
+      "- **Choose a membership.** Each one is named after its monthly price.\n- **Your balance arrives.** Once each monthly payment goes through, your family’s contribution and Yalla’s complimentary Circle credit are added to your Circle balance.\n- **Book as usual.** When you’re signed in, your balance is applied automatically at checkout, for any of your children. Anything beyond it is paid by card, 5% less.\n\nMemberships are billed on the 1st of each month and renew automatically until you cancel, which you can do online anytime.",
   },
   {
     id: "circle-designed-for",
@@ -106,7 +106,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "How is Yalla Circle different from Club Yalla?",
     answer:
-      "[Club Yalla](/club-yalla) is consistent weekday childcare and coworking: you apply, choose the same days each week, and pay monthly tuition that holds your child’s spot in their cohort on those days.\n\nYalla Circle has no application and no fixed days. It’s a household balance you spend on the care you choose, when you need it, with every reservation subject to availability. Circle balance can’t be used for Club Yalla tuition, but a Club Yalla family can also have a Circle for Flex days, camps and Happenings.",
+      "[Club Yalla](/club-yalla) is consistent weekday childcare and coworking: you apply, choose the same days each week, and pay monthly tuition that holds your child’s spot in their cohort on those days.\n\nYalla Circle has no application and no fixed days. It’s a household balance you spend on the care you choose, when you need it, with every reservation subject to availability. A Club Yalla family can also have a Circle for the days and experiences beyond their weekly rhythm.",
   },
   {
     id: "circle-vs-flex",
@@ -116,7 +116,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "How is Yalla Circle different from Yalla Flex?",
     answer:
-      "[Yalla Flex](/programs/yalla-flex) is childcare: individual weekday reservations, full or half days, that anyone can book and pay for as they go.\n\nYalla Circle is a membership, not a program. It’s a way to pay for Flex days and other eligible care from a monthly balance, with Yalla’s complimentary Circle credit on top, a 5% saving on anything beyond your balance, and priority booking.",
+      "[Yalla Flex](/programs/yalla-flex) is childcare: individual weekday reservations, full or half days, that anyone can book and pay for as they go.\n\nYalla Circle is a membership, not a program. It’s a way to pay for Flex days and anything else you book with us from a monthly balance, with Yalla’s complimentary Circle credit on top, a 5% saving on anything beyond your balance, and priority booking.",
   },
   {
     id: "circle-guarantee",
@@ -147,7 +147,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can all of my children use the same membership?",
     answer:
-      "Yes. Your Circle balance works for any child registered to your family, for any eligible program that fits their age. Each booking is charged at its published price per child, and your balance pays for it.",
+      "Yes. Your Circle balance works for any child registered to your family, for any program that fits their age. Each booking is charged at its published price per child, and your balance pays for it.",
   },
   {
     id: "circle-different-programs",
@@ -175,10 +175,10 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 150,
     status: "draft",
-    needs: "Yalla’s decision on whether the sibling discount also applies to Circle-eligible sessions for families with Circle balance (the setting is off by default and flagged as needing a decision).",
+    needs: "Yalla’s decision on whether the sibling discount also applies for families with Circle balance (the setting is off by default and flagged as needing a decision).",
     question: "Do siblings receive an additional discount?",
     answer:
-      "On Circle-eligible sessions, members pay the published price for each child, and instead of the sibling discount, they save 5% on anything beyond their Circle balance. The After Hours family rate, which caps the price for siblings on the same evening, always applies.",
+      "Members pay the published price for each child, and instead of the sibling discount, they save 5% on anything beyond their Circle balance. The After Hours family rate, which caps the price for siblings on the same evening, always applies.",
   },
   {
     id: "circle-both-parents",
@@ -293,7 +293,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I reserve multiple days in one week?",
     answer:
-      "Yes, as many as you like, subject to availability. Your balance pays for as much as it covers, and the rest is paid by card at 5% less on eligible bookings.",
+      "Yes, as many as you like, subject to availability. Your balance pays for as much as it covers, and the rest is paid by card at 5% less.",
   },
   {
     id: "circle-day-unavailable",
@@ -303,7 +303,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What if my preferred day is unavailable?",
     answer:
-      "Join the waitlist from the booking calendar, and we’ll let you know if a spot opens. You can also book another day, or another eligible program that day: your balance works the same way for each.",
+      "Join the waitlist from the booking calendar, and we’ll let you know if a spot opens. You can also book another day, or another program that day: your balance works the same way for each.",
   },
   {
     id: "circle-waitlist",
@@ -376,7 +376,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Is one dollar of credit worth one dollar?",
     answer:
-      "Yes. Your Circle balance is in US dollars, and every dollar of it is worth one dollar toward an eligible booking’s published price.",
+      "Yes. Your Circle balance is in US dollars, and every dollar of it is worth one dollar toward a booking’s published price.",
   },
   {
     id: "circle-spend-all",
@@ -395,7 +395,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What happens if I need more care than my balance covers?",
     answer:
-      "Book as usual. Your balance pays for what it can, and you pay the rest by card, with your 5% member saving on eligible bookings. If your balance is getting low, we’ll send a gentle reminder. If you regularly need more, you can upgrade anytime.",
+      "Book as usual. Your balance pays for what it can, and you pay the rest by card, with your 5% member saving. If your balance is getting low, we’ll send a gentle reminder. If you regularly need more, you can upgrade anytime.",
   },
   {
     id: "circle-member-saving",
@@ -406,7 +406,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "How does the 5% member saving work?",
     answer:
-      "On eligible bookings, once your balance has been applied, whatever is left costs 5% less. The saving is never applied to the part your balance covers, and it still applies when your balance has run out.\n\nFor example, two full Flex days at $160 each come to $320. A $270 balance covers $270, leaving $50; the 5% saving takes off $2.50, so you pay $47.50 by card.\n\nThe saving applies while your membership is active and in good standing, not while it’s paused or a payment is outstanding.",
+      "Once your balance has been applied, whatever is left costs 5% less. The saving is never applied to the part your balance covers, and it still applies when your balance has run out.\n\nFor example, two full Flex days at $160 each come to $320. A $270 balance covers $270, leaving $50; the 5% saving takes off $2.50, so you pay $47.50 by card.\n\nThe saving applies while your membership is active and in good standing, not while it’s paused or a payment is outstanding.",
   },
   {
     id: "circle-split-payment",
@@ -416,7 +416,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I pay for a reservation using both wallet credit and a card?",
     answer:
-      "Yes. When you’re signed in, your balance is applied automatically to eligible items at checkout (you can untick it if you’d rather not use it), and your card pays the rest. Your confirmation shows the amount paid from your Circle balance and the amount paid by card.",
+      "Yes. When you’re signed in, your balance is applied automatically at checkout (you can untick it if you’d rather not use it), and your card pays the rest. Your confirmation shows the amount paid from your Circle balance and the amount paid by card.",
   },
   {
     id: "circle-unused-balance",
@@ -457,7 +457,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I add more money to my wallet?",
     answer:
-      "Not separately: your Circle balance comes only from your membership. If you’d like more each month, you can upgrade anytime, right away. Or simply pay by card for anything beyond your balance, with your 5% member saving on eligible bookings.",
+      "Not separately: your Circle balance comes only from your membership. If you’d like more each month, you can upgrade anytime, right away. Or simply pay by card for anything beyond your balance, with your 5% member saving.",
   },
   {
     id: "circle-other-discounts",
@@ -500,7 +500,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
       "Yes. Every booking has an itemized confirmation and invoice showing what was paid from your Circle balance and what was paid by card, in your Family Portal’s Payments tab. Each monthly membership payment has its own PDF receipt under My Circle in the [Family Portal](/portal/circle).",
   },
 
-  /* ── Eligible services ── */
+  /* ── What you can book ── */
   {
     id: "circle-flex-days",
     group: "services",
@@ -509,7 +509,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for full-day and half-day care?",
     answer:
-      "Yes. [Yalla Flex](/programs/yalla-flex) full days and half days are eligible, at the current price for your child’s age group. Extras on the same booking, such as Early Bird or coworking for a second grown-up, are part of that booking and can be paid from your balance too.",
+      "Yes. [Yalla Flex](/programs/yalla-flex) full days and half days, at the current price for your child’s age group. Extras on the same booking, such as Early Bird or coworking for a second grown-up, are part of that booking and can be paid from your balance too.",
   },
   {
     id: "circle-weekend",
@@ -518,7 +518,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     order: 480,
     status: "published",
     question: "Can I use my membership for weekend care?",
-    answer: "Yes. [Weekend Play Sessions](/programs/yalla-happenings#weekend-play) on Saturdays are eligible, at the current price per child.",
+    answer: "Yes. [Weekend Play Sessions](/programs/yalla-happenings#weekend-play) on Saturdays, at the current price per child.",
   },
   {
     id: "circle-evening",
@@ -528,7 +528,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for evening care?",
     answer:
-      "Yes. [After Hours Evenings](/programs/yalla-happenings#after-hours) are eligible, at the current price per child, with the family rate for siblings on the same evening.",
+      "Yes. [After Hours Evenings](/programs/yalla-happenings#after-hours), at the current price per child, with the family rate for siblings on the same evening.",
   },
   {
     id: "circle-parents-night-out",
@@ -538,7 +538,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for Parents’ Night Out?",
     answer:
-      "Yes. [After Hours Evenings](/programs/yalla-happenings#after-hours) are Yalla’s Parents’ Night Out: an evening of play for your children while you head out. They’re eligible for your Circle balance.",
+      "Yes. [After Hours Evenings](/programs/yalla-happenings#after-hours) are Yalla’s Parents’ Night Out: an evening of play for your children while you head out. Your Circle balance pays for them like anything else.",
   },
   {
     id: "circle-camps",
@@ -548,7 +548,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for seasonal camps?",
     answer:
-      "Yes. [Camp Yalla](/programs/camp-yalla) days are eligible, including Early Bird and late-stay extras added to the same booking.",
+      "Yes. [Camp Yalla](/programs/camp-yalla) days, including Early Bird and late-stay extras.",
   },
   {
     id: "circle-immersive",
@@ -558,7 +558,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for Immersive Play Sessions?",
     answer:
-      "Yes. [Immersive Play Sessions](/programs/yalla-happenings#immersive-play) are eligible, along with the optional coworking for the grown-up who stays, when it’s added to the same booking.",
+      "Yes. [Immersive Play Sessions](/programs/yalla-happenings#immersive-play), along with the optional coworking for the grown-up who stays.",
   },
   {
     id: "circle-coworking",
@@ -568,28 +568,18 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for coworking?",
     answer:
-      "Coworking in our common areas is already included for one grown-up per family with every Yalla Flex session, so there’s nothing extra to pay. Coworking extras added to an eligible booking, such as a second grown-up on a Flex day or coworking at Immersive Play, can be paid from your balance.\n\nCoworking memberships, private offices, desks and other space reservations aren’t eligible. [Learn about coworking at Yalla](/coworking).",
+      "Yes. Coworking in our common areas is already included for one grown-up per family with every Yalla Flex session, and coworking extras (a second grown-up, or coworking during Immersive Play) can be paid from your balance. Desks, offices and other spaces you reserve online can be paid from your balance too, with your 5% member saving on anything beyond it. [Learn about coworking at Yalla](/coworking).",
   },
   {
-    id: "circle-club-tuition",
-    group: "services",
-    category: "play-pass",
-    order: 540,
-    status: "published",
-    question: "Can I use my membership for Club Yalla tuition?",
-    answer:
-      "No. [Club Yalla](/club-yalla) tuition is billed separately and can’t be paid with Circle balance. A Club Yalla family can still use a Circle for Flex days, camps and Happenings.",
-  },
-  {
-    id: "circle-excluded",
+    id: "circle-what-for",
     group: "services",
     category: "play-pass",
     pages: { "play-pass": 5 },
     order: 550,
     status: "published",
-    question: "Are any services excluded?",
+    question: "What can I use my Circle balance for?",
     answer:
-      "Your Circle balance can be used for Yalla Flex full and half days, Camp Yalla, Weekend Play Sessions, After Hours Evenings and Immersive Play Sessions. Other Yalla Happenings are eligible only when we mark them so.\n\nIt can’t be used for:\n\n- Club Yalla tuition\n- Coworking memberships, private offices, desks and space reservations\n- Private events and celebrations\n- In-home services\n- Fees that aren’t part of a booking\n\nWhat’s eligible can change, and checkout always shows what your balance applies to before you pay.",
+      "Anything you book on our website: [Yalla Flex](/programs/yalla-flex) full and half days, [Camp Yalla](/programs/camp-yalla), [Yalla Happenings](/programs/yalla-happenings) (Weekend Play, Immersive Play, After Hours evenings and more), extras like Early Bird, and spaces you reserve. Use it for any of your children, on whichever days suit you, and everything beyond your balance is 5% less.",
   },
 
   /* ── Managing your membership ── */
@@ -652,7 +642,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     needs: "Yalla’s decision on what happens to unused complimentary Circle credit after a family cancels. Today it stays usable, like purchased value.",
     question: "What happens to my balance if I cancel?",
     answer:
-      "It stays yours. The value you paid for never expires, and you can keep booking eligible care with your remaining balance after your membership ends, without another paid membership. Unused complimentary Circle credit stays in your balance too. Your Yalla Wallet isn’t affected.\n\nMembership benefits, such as the 5% member saving and priority booking, end with your membership.",
+      "It stays yours. The value you paid for never expires, and you can keep booking with your remaining balance after your membership ends, without another paid membership. Unused complimentary Circle credit stays in your balance too. Your Yalla Wallet isn’t affected.\n\nMembership benefits, such as the 5% member saving and priority booking, end with your membership.",
   },
   {
     id: "circle-mid-month",
@@ -693,7 +683,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     order: 650,
     status: "published",
     question: "What happens if I cancel a reservation?",
-    answer: `Cancel at least 24 hours before your reservation begins and what you paid comes back to your Yalla Wallet as credit that doesn’t expire. The part you paid from your Circle balance comes back as Yalla Wallet credit you can use for the same Circle-eligible care; it isn’t added back to your Circle balance. Discounts, including the member saving, aren’t turned into credit.\n\nCancellations less than 24 hours ahead and no-shows aren’t eligible for credit. Cancel in your [Family Portal](/portal), by phone at 619.775.4008 or by email at [hello@yallaspacesd.com](mailto:hello@yallaspacesd.com). Read our full ${POLICY_LINK}.`,
+    answer: `Cancel at least 24 hours before your reservation begins and what you paid comes back to your Yalla Wallet as credit that doesn’t expire. The part you paid from your Circle balance comes back as Yalla Wallet credit you can use for anything you book with us; it isn’t added back to your Circle balance. Discounts, including the member saving, aren’t turned into credit.\n\nCancellations less than 24 hours ahead and no-shows don’t receive credit. Cancel in your [Family Portal](/portal), by phone at 619.775.4008 or by email at [hello@yallaspacesd.com](mailto:hello@yallaspacesd.com). Read our full ${POLICY_LINK}.`,
   },
   {
     id: "circle-reschedule",
@@ -731,7 +721,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     order: 690,
     status: "published",
     question: "What happens if I miss a reservation?",
-    answer: `A missed reservation without notice is a no-show, and no-shows aren’t eligible for credit. If something unexpected came up, such as illness, please contact us as soon as you can. Read our full ${POLICY_LINK}.`,
+    answer: `A missed reservation without notice is a no-show, and no-shows don’t receive credit. If something unexpected came up, such as illness, please contact us as soon as you can. Read our full ${POLICY_LINK}.`,
   },
   {
     id: "circle-returned-credit",

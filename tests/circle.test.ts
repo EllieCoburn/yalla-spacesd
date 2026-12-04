@@ -159,21 +159,16 @@ describe("Circle checkout", () => {
     expect((await walletSummary(db(), f.family.id)).passCents).toBe(55000 - 16000);
   });
 
-  it("Circle balance can't pay for a program an administrator hasn't made eligible, and gives no saving there", async () => {
+  it("covers anything booked online, whatever kind of program it is", async () => {
     const f = await member("circle-500");
-    const p = await flex(16000, false);
-    const a = await session(p.id, { capacity: 4 });
-    const r = await checkout(f.family.id, [{ sessionId: a.id, childId: f.children[0].id }]);
-    expect(r.card?.amountCents).toBe(16000);
-    expect(r.savings).toBe(0);
-  });
-
-  it("a session override makes one otherwise-ineligible session eligible", async () => {
-    const f = await member("circle-500");
-    const p = await flex(16000, false);
-    const a = await session(p.id, { capacity: 4, playPassEligible: true });
-    const r = await checkout(f.family.id, [{ sessionId: a.id, childId: f.children[0].id }]);
-    expect(r.free).toBe(true);
+    const kinds = ["drop_in", "camp", "happening", "parents_night", "nature", "private_event"];
+    for (const [i, kind] of kinds.entries()) {
+      const p = await program({ kind, priceCents: 5000, playPassEligible: false, walletRedemptionAllowed: false });
+      const a = await session(p.id, { capacity: 4 }, 7 + i);
+      const r = await checkout(f.family.id, [{ sessionId: a.id, childId: f.children[0].id }]);
+      expect(r.free, kind).toBe(true);
+    }
+    expect((await walletSummary(db(), f.family.id)).passCents).toBe(55000 - 6 * 5000);
   });
 
   it("families without an active membership never get the member saving", async () => {
@@ -197,22 +192,25 @@ describe("Circle checkout", () => {
     expect((await walletSummary(db(), f.family.id)).passCents).toBe(27000 - 16000);
   });
 
-  it("doesn't stack with a sibling discount unless Settings allows it", async () => {
+  it("comes on top of a sibling discount by default, and Settings can switch that off", async () => {
     const f = await member("circle-250");
     await setSettingValue(db(), "billing.siblingDiscountPercent", 10, owner);
     await setSettingValue(db(), "playpass.siblingDiscountWithWallet", true, owner);
     const p = await flex(20000);
-    const a = await session(p.id, { capacity: 4 });
-    const r = await checkout(f.family.id, [
-      { sessionId: a.id, childId: f.children[0].id },
-      { sessionId: a.id, childId: f.children[1].id },
-    ]);
-    // $400 less a $20 sibling discount on the second child = $380; $270 from the balance. The first child's item
-    // has no other discount, so only the uncovered part of it gets the saving.
-    const lines = await db().select().from(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, r.invoice.id));
-    const savingItems = lines.filter((l) => l.description.startsWith("Circle member savings")).map((l) => l.bookingItemId);
-    const siblingItems = lines.filter((l) => l.description.startsWith("Sibling discount")).map((l) => l.bookingItemId);
-    expect(savingItems.some((id) => siblingItems.includes(id))).toBe(false);
+    const savingOnSiblingItem = async (day: number) => {
+      const a = await session(p.id, { capacity: 4 }, day);
+      const r = await checkout(f.family.id, [
+        { sessionId: a.id, childId: f.children[0].id },
+        { sessionId: a.id, childId: f.children[1].id },
+      ]);
+      const lines = await db().select().from(s.invoiceLines).where(eq(s.invoiceLines.invoiceId, r.invoice.id));
+      const savingItems = lines.filter((l) => l.description.startsWith("Circle member savings")).map((l) => l.bookingItemId);
+      const siblingItems = lines.filter((l) => l.description.startsWith("Sibling discount")).map((l) => l.bookingItemId);
+      return savingItems.some((id) => siblingItems.includes(id));
+    };
+    expect(await savingOnSiblingItem(7)).toBe(true);
+    await setSettingValue(db(), "circle.memberDiscountStacks", false, owner);
+    expect(await savingOnSiblingItem(8)).toBe(false);
   });
 
   it("a retried checkout works the saving out again rather than adding it twice", async () => {
