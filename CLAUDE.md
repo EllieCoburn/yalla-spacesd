@@ -16,6 +16,7 @@ This distinction applies to every page, email, FAQ, example, calculator, booking
 
 ### Drop-Off Sessions
 - The designated drop-off programs: Immersive Play Sessions (parents may optionally stay and add coworking), Weekend Play Sessions, After Hours Evenings (Parents' Night Out), and Camp Yalla, per the Family Handbook ("Do I stay onsite?").
+- Drop-off sessions are generally under four hours. **Camp Yalla is an exception to the four-hour rule**: it runs full days and is still a Drop-Off Session. Don't extend that exception to anything else (a Flex full day is never drop-off).
 - Parents may leave and spend the time however they like: appointments and errands, exercise, date nights, friends, working offsite, personal time, rest.
 - An authorized adult stays reachable by phone (existing handbook rule).
 - Pop-up Yalla Happenings have no fixed type: each listing says whether parents stay. Don't label or market them either way.

@@ -4,7 +4,8 @@
  * - Coworking + Onsite Childcare: a parent or designated caregiver stays onsite, in our coworking space, for the
  *   whole of their child's care. Yalla Flex (full and half days) and Club Yalla. A half day of Flex is still Flex.
  * - Drop-Off Session: parents may leave and spend the time however they like, staying reachable by phone.
- *   Immersive Play, Weekend Play, After Hours Evenings (Parents' Night Out) and Camp Yalla.
+ *   Immersive Play, Weekend Play and After Hours Evenings (Parents' Night Out), all under four hours, and Camp Yalla,
+ *   which is an exception to the four-hour rule.
  *
  * These follow the program rules in the Family Handbook ("Do I stay onsite?"). Yalla Circle doesn't change them.
  * Pop-up Yalla Happenings and anything not listed have no label: each listing says whether parents stay.
