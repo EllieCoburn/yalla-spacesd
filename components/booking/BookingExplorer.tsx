@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleMark } from "@/components/circle/graphics";
 import type { CheckoutWallet } from "@/lib/circle/checkout-wallet";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -692,7 +693,7 @@ function SessionRow({
           </span>
           {s.circleNote ? (
             <span className="mt-1.5 inline-flex items-center gap-1.5 text-[0.76rem] text-blue">
-              <svg viewBox="0 0 16 10" aria-hidden="true" className="h-2.5 w-4"><circle cx="5" cy="5" r="4" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="11" cy="5" r="4" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
+              <CircleMark className="h-3.5 w-3.5" />
               {s.circleNote}
             </span>
           ) : null}

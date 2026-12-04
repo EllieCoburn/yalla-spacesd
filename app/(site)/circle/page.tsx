@@ -2,16 +2,15 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { LoopDivider } from "@/components/brand/LoopDivider";
-import { Mark } from "@/components/brand/Mark";
 import { CircleCalculator } from "@/components/circle/CircleCalculator";
 import { circleFaqData } from "@/components/circle/faq-data";
 import { FaqAccordion } from "@/components/faq/FaqAccordion";
-import { CircleMotif, CohortSpots, ContributionBar, ContributionMerge, FamilyWallet, FlexibleMonth, ReleaseTimeline, SiblingWeek } from "@/components/circle/graphics";
+import { CircleMark, CohortSpots, ContributionBar, ContributionMerge, FamilyWallet, FlexibleMonth, ReleaseTimeline, SiblingWeek } from "@/components/circle/graphics";
 import { MonthExplorer } from "@/components/circle/MonthExplorer";
 import { CtaBand } from "@/components/site/PageParts";
 import { Arrow, Button, Eyebrow, Index } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
-import { CIRCLE_FOR, PLAN_DEFAULTS, PLAN_LOOK, WALLET_EXPLAINER } from "@/content/circle";
+import { CIRCLE_FOR, PLAN_DEFAULTS, WALLET_EXPLAINER } from "@/content/circle";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { FAMILY_RATE } from "@/lib/booking/family-rate";
 import { bonusOf, extraPower, type Tier } from "@/lib/circle/calculator";
@@ -87,7 +86,7 @@ export default async function CirclePage() {
           <div className="min-w-0 lg:col-span-6">
             <Reveal>
               <Eyebrow className="flex items-center gap-3">
-                <CircleMotif className="h-4 w-8 text-blue" />
+                <CircleMark className="h-5 w-5" />
                 Yalla Circle · Household membership
               </Eyebrow>
             </Reveal>
@@ -143,7 +142,7 @@ export default async function CirclePage() {
             <div className="relative mx-auto aspect-[4/5] w-[86%] overflow-hidden rounded-t-[999px] bg-sand lg:w-full">
               <Image src="/photos/sunlit-cohort-space.jpg" alt="A toddler in a sun hat exploring a light table in Yalla’s sunlit cohort room" fill priority sizes="(min-width:1024px) 38vw, 86vw" className="object-cover" />
             </div>
-            <CircleMotif className="pointer-events-none absolute -top-6 -right-2 h-16 w-32 text-blue/50 sm:-right-6" />
+            <CircleMark className="pointer-events-none absolute -top-8 -right-2 h-24 w-24 sm:-right-8" />
             {/* The wallet at a glance */}
             <div className="absolute -bottom-6 left-0 w-[min(18rem,80%)] bg-paper p-5 shadow-[0_20px_50px_-24px_rgba(41,44,69,0.45)] sm:left-[-1.5rem]">
               <p className="eyebrow text-[0.56rem] text-ink-soft">Your family wallet · {mid.name}</p>
@@ -223,14 +222,13 @@ export default async function CirclePage() {
           </div>
           <div className="mt-14 grid gap-6 lg:grid-cols-3">
             {tiers.map((t, i) => {
-              const look = PLAN_LOOK[t.tier] ?? PLAN_LOOK["circle-500"];
               const featured = !!t.badge;
               return (
                 <Reveal key={t.tier} delay={i * 120} className={`relative flex flex-col ${featured ? "bg-ink text-chalk" : "bg-paper"} px-7 pt-9 pb-8 sm:px-9`}>
                   {t.badge ? <span className="eyebrow absolute top-0 right-7 -translate-y-1/2 bg-blue px-3 py-1.5 text-[0.58rem] text-chalk">{t.badge}</span> : null}
                   <div className="flex items-center justify-between">
                     <h3 className="display text-[2rem]">{t.name}</h3>
-                    <Mark name={look.mark} className={`h-8 w-auto ${featured ? "text-chalk/60" : "text-blue"}`} />
+                    <CircleMark className={`h-9 w-9 ${featured ? "text-chalk/70" : ""}`} tone={featured ? "mono" : "brand"} />
                   </div>
                   <p className="mt-6">
                     <span className="font-serif text-[2.8rem] leading-none">{usd(t.priceCents)}</span>

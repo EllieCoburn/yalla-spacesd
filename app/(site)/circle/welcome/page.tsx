@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
-import { Mark } from "@/components/brand/Mark";
+import { CircleMark } from "@/components/circle/graphics";
 import { AutoRefresh } from "@/components/booking/AutoRefresh";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { playPassPlans, playPassSubscriptions } from "@/lib/db/schema";
@@ -37,7 +37,7 @@ export default async function WelcomePage({ searchParams }: { searchParams: Prom
     <section className="pt-32 pb-28 lg:pt-44">
       <div className="shell">
         <div className="mx-auto max-w-xl text-center">
-          <Mark name="sun" className="mx-auto h-12 w-auto text-blue" />
+          <CircleMark className="mx-auto h-14 w-14" title="Yalla Circle" />
           {active && plan && wallet ? (
             <>
               <h1 className="display mt-8 text-[clamp(2.4rem,1.6rem+3vw,4rem)]">

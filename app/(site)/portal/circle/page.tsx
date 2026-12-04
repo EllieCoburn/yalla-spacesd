@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Mark } from "@/components/brand/Mark";
 import { ChangePlanForm, PassButton, PauseForm, type TierOption } from "@/components/circle/PassForms";
 import { changeOptions } from "@/lib/circle/changes";
 import { billingPortalAction } from "@/app/(site)/circle/actions";
@@ -14,7 +13,7 @@ import { eligibleServicesLabel } from "@/lib/circle/catalog";
 import { memberDiscountPercent } from "@/lib/circle/savings";
 import { whenLabel } from "@/lib/circle/priority";
 import { familyPortalData } from "@/lib/ops/public-booking";
-import { CircleMotif } from "@/components/circle/graphics";
+import { CircleMark } from "@/components/circle/graphics";
 import { familyPlayPass, offeredPlans } from "@/lib/circle/membership";
 import { PORTAL_OPEN_PREVIEW } from "@/lib/portal-preview";
 import { addDaysISO, fmtDate, todayLA, localDateOf } from "@/lib/time";
@@ -210,7 +209,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
         </section>
         <section>
           <p className="display flex items-center gap-2 text-[1.4rem]">
-            <CircleMotif className="h-3.5 w-7 text-blue" /> Priority booking
+            <CircleMark className="h-5 w-5" /> Priority booking
           </p>
           {weeklyPrograms.length ? (
             <ul className="mt-4 space-y-3 text-[0.88rem]">
@@ -407,7 +406,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           ← Family Portal
         </Link>
         <div className="mt-6 flex items-center gap-3">
-          <Mark name="sun" className="h-7 w-auto text-blue" />
+          <CircleMark className="h-9 w-9" />
           <h1 className="display text-[clamp(2.4rem,1.8rem+2.4vw,4rem)]">
             My <em>Circle.</em>
           </h1>

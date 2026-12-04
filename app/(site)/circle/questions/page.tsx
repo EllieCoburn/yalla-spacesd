@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CircleFaq } from "@/components/circle/CircleFaq";
 import { circleFaqData } from "@/components/circle/faq-data";
-import { CircleMotif } from "@/components/circle/graphics";
+import { CircleMark } from "@/components/circle/graphics";
 import { Arrow, Button, Eyebrow } from "@/components/ui/primitives";
 
 export const metadata: Metadata = {
@@ -23,7 +23,7 @@ export default async function CircleQuestions({ searchParams }: { searchParams: 
             <Arrow className="h-3 w-4 rotate-180" /> Yalla Circle
           </Link>
           <Eyebrow className="mt-10 flex items-center gap-3">
-            <CircleMotif className="h-4 w-8 text-blue" />
+            <CircleMark className="h-5 w-5" />
             Questions
           </Eyebrow>
           <h1 className="display mt-5 text-[clamp(2.6rem,1.6rem+3.4vw,4.4rem)]">

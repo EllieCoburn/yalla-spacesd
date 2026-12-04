@@ -7,16 +7,40 @@ import type { ReactNode } from "react";
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
-/** The Circle motif: three overlapping rings (a household). Decorative. */
-export function CircleMotif({ className = "", strokeWidth = 1.4 }: { className?: string; strokeWidth?: number }) {
+/**
+ * The Yalla Circle mark: eight dots of different sizes gathered in a ring (one household, many days and children).
+ * `brand` uses Yalla's palette; `mono` takes the text colour (dark grounds, tiny sizes). Decorative unless `title`.
+ */
+const CIRCLE_DOTS = [
+  { cx: 278, cy: 76, r: 31, tone: "ink" },
+  { cx: 392, cy: 102, r: 54.5, tone: "blue" },
+  { cx: 416, cy: 221, r: 48, tone: "tint" },
+  { cx: 371, cy: 313, r: 36, tone: "stone" },
+  { cx: 276, cy: 364, r: 50, tone: "ink" },
+  { cx: 164, cy: 305, r: 52.5, tone: "oxblood" },
+  { cx: 134, cy: 208, r: 32.5, tone: "tint" },
+  { cx: 185, cy: 121, r: 42.5, tone: "stone" },
+] as const;
+const DOT_FILL: Record<(typeof CIRCLE_DOTS)[number]["tone"], string> = {
+  ink: "var(--color-ink)",
+  blue: "var(--color-blue)",
+  tint: "#a9acf7",
+  stone: "var(--color-stone)",
+  oxblood: "var(--color-oxblood)",
+};
+
+export function CircleMark({ className = "", tone = "brand", title }: { className?: string; tone?: "brand" | "mono"; title?: string }) {
   return (
-    <svg viewBox="0 0 120 60" className={className} fill="none" stroke="currentColor" strokeWidth={strokeWidth} aria-hidden>
-      <circle cx="34" cy="30" r="24" />
-      <circle cx="60" cy="30" r="24" />
-      <circle cx="86" cy="30" r="24" />
+    <svg viewBox="98 38 384 384" className={className} role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
+      {CIRCLE_DOTS.map((d) => (
+        <circle key={`${d.cx}-${d.cy}`} cx={d.cx} cy={d.cy} r={d.r} fill={tone === "mono" ? "currentColor" : DOT_FILL[d.tone]} />
+      ))}
     </svg>
   );
 }
+
+/** Older name for the mark, kept so every Circle surface uses the same drawing. */
+export const CircleMotif = CircleMark;
 
 /** A soft hatch for Yalla's complimentary credit, so it reads as different from the family's own money without color alone. */
 function GiftFill({ id }: { id: string }) {
@@ -247,7 +271,7 @@ export function SiblingWeek({ a, b, startCents }: { a: { name: string; what: str
       </div>
       <figcaption aria-hidden className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-[0.88rem]">
         <span className="flex items-center gap-2">
-          <CircleMotif className="h-4 w-8 text-blue" />
+          <CircleMark className="h-5 w-5" />
           One balance: {usd(startCents)}
         </span>
         <span className="tabular-nums text-ink-soft">
@@ -296,7 +320,7 @@ export function CohortSpots({ total = 10, circle = 3 }: { total?: number; circle
             className={`circle-pop grid h-9 w-9 place-items-center rounded-full sm:h-11 sm:w-11 ${i < circle ? "border-2 border-blue bg-mist" : "border border-ink/25 bg-paper"}`}
             style={{ ["--d" as string]: `${150 + i * 60}ms` }}
           >
-            {i < circle ? <CircleMotif className="h-2.5 w-5 text-blue" strokeWidth={6} /> : null}
+            {i < circle ? <CircleMark className="h-4 w-4 sm:h-5 sm:w-5" /> : null}
           </span>
         ))}
       </div>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
-import { Mark } from "@/components/brand/Mark";
+import { CircleMark } from "@/components/circle/graphics";
 import { ConfirmPass, GuestPass } from "@/components/circle/PassForms";
 import { Arrow } from "@/components/ui/primitives";
 import { billingTerms, PLAN_LOOK } from "@/content/circle";
@@ -54,7 +54,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
           {/* What you're choosing */}
           <div className="lg:col-span-5">
             <div className={`rounded-t-[12rem] ${look.bg} px-8 pt-14 pb-10 text-center`}>
-              <Mark name={look.mark} className="mx-auto h-12 w-auto text-blue" />
+              <CircleMark className="mx-auto h-14 w-14" />
               <h1 className="display mt-6 text-[2.6rem]">{plan.name}</h1>
               <p className="mt-2 text-ink-soft">Yalla Circle{plan.badge ? ` · ${plan.badge}` : ""}</p>
               <p className="mt-6 font-serif text-[1.5rem]">

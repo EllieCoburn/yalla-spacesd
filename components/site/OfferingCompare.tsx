@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Mark } from "@/components/brand/Mark";
-import { CircleMotif } from "@/components/circle/graphics";
+import { CircleMark } from "@/components/circle/graphics";
 import { Arrow } from "@/components/ui/primitives";
 import { Reveal } from "@/components/ui/Reveal";
 import { OFFERINGS } from "@/content/offerings";
@@ -16,7 +16,7 @@ export function OfferingCompare() {
         <Reveal key={o.key} delay={i * 90} className="bg-chalk lg:row-span-5 lg:grid lg:grid-rows-subgrid">
           <Link href={o.href} className="group flex h-full flex-col p-7 lg:row-span-5 lg:grid lg:grid-rows-subgrid lg:p-8">
             <p className="flex items-start gap-3">
-              {o.mark === "circle" ? <CircleMotif className="mt-0.5 h-4 w-8 shrink-0 text-blue" /> : <Mark name={o.mark} className="h-6 w-auto shrink-0 text-blue" />}
+              {o.mark === "circle" ? <CircleMark className="h-6 w-6 shrink-0" /> : <Mark name={o.mark} className="h-6 w-auto shrink-0 text-blue" />}
             </p>
             <div className="mt-5 lg:mt-6">
               <p className="display text-[1.75rem] transition-colors group-hover:text-blue">{o.name}</p>
