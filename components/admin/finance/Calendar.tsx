@@ -61,7 +61,30 @@ export function CalendarView({ initialDate }: { initialDate?: string }) {
     if (!it || it.date === date) return;
     await edit({ op: "item.update", id, date, description: it.description });
   };
-  const entriesFor = (date: string) => (date < data.today ? (pastByDate.get(date) ?? []) : (byDate.get(date)?.entries ?? []));
+  // Today and later: payments already marked received or paid before the latest bank balance was entered aren't in
+  // the ledger (the balance already includes them), but they still happened on that day, so show them for the record.
+  const inBalanceByDate = useMemo(() => {
+    const m = new Map<string, Entry[]>();
+    const seen = new Set<string>();
+    for (const x of fc.excluded) {
+      if (x.reason !== "before_balance") continue;
+      const i = x.item;
+      const date = i.actualDate ?? i.date;
+      if (!date || date < data.today || seen.has(`${date}:${i.id}`)) continue;
+      seen.add(`${date}:${i.id}`);
+      const cents = i.actualCents ?? i.amountCents;
+      const incoming = i.direction === "in" || (i.direction === "transfer" && x.accountId === i.toAccountId);
+      const e: Entry = { itemId: i.id, virtual: !!i.virtual, description: i.description, cents: incoming ? cents : -cents, direction: incoming ? "in" : "out", transfer: i.direction === "transfer", counterAccountId: i.direction === "transfer" ? (incoming ? i.accountId : i.toAccountId) : null, status: "actual", certainty: i.certainty, categoryId: i.categoryId, entityId: i.entityId, inBalance: true };
+      m.set(date, [...(m.get(date) ?? []), e]);
+    }
+    return m;
+  }, [fc.excluded, data.today]);
+  const entriesFor = (date: string): Entry[] => {
+    if (date < data.today) return pastByDate.get(date) ?? [];
+    const live = byDate.get(date)?.entries ?? [];
+    const ids = new Set(live.map((e) => e.itemId));
+    return [...live, ...(inBalanceByDate.get(date) ?? []).filter((e) => !ids.has(e.itemId))];
+  };
 
   const dayInfo = open ? byDate.get(open) : null;
 
@@ -219,11 +242,14 @@ function EntryChip({ e, color, onOpen, draggable }: { e: Entry; color?: string; 
           ev.dataTransfer.effectAllowed = "move";
         }}
         onClick={onOpen}
-        title={`${e.description}: ${money(e.cents)}${e.certainty === "uncertain" ? " (uncertain)" : ""}${e.status === "actual" ? " (actual)" : ""}${e.overdue ? (e.cents > 0 ? " (late: not marked received)" : " (past due: not marked paid)") : ""}`}
+        title={`${e.description}: ${money(e.cents)}${e.certainty === "uncertain" ? " (uncertain)" : ""}${e.status === "actual" ? " (actual)" : ""}${e.inBalance ? " (already in the bank balance)" : ""}${e.overdue ? (e.cents > 0 ? " (late: not marked received)" : " (past due: not marked paid)") : ""}`}
         className={`flex w-full items-center gap-1 rounded border px-1 py-px text-left text-[0.68rem] ${tone} ${e.overdue ? "!border-[#8a5212]/60 ring-1 ring-[#8a5212]/30" : ""} ${e.status === "planned" ? "" : "border-solid font-medium"} ${e.certainty === "uncertain" && e.status === "planned" ? "border-dashed" : ""} ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}
       >
         <EntityDot color={color} className="!h-1.5 !w-1.5" />
-        <span className="min-w-0 flex-1 truncate">{e.description}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {e.inBalance ? "✓ " : ""}
+          {e.description}
+        </span>
         <span className={`tabular-nums ${amountClass(e.cents, e.transfer)}`}>{money(Math.abs(e.cents), true)}</span>
       </button>
     </li>
@@ -269,6 +295,11 @@ function DayPanel({ date, day, entries, onOpen, today, onClose }: { date: string
         </dl>
       ) : date < today ? (
         <p className="px-5 pt-3 text-[0.8rem] text-ink-soft">Past day: showing what was recorded as received or paid.</p>
+      ) : null}
+      {day && entries.some((e) => e.inBalance) ? (
+        <p className="px-5 pt-3 text-[0.8rem] text-ink-soft">
+          Items tagged <span className="font-medium text-ink">In balance</span> were paid or received before the latest bank balance was entered. They&apos;re already inside the opening balance, so they aren&apos;t added to money in or out again.
+        </p>
       ) : null}
       {entries.length ? (
         <GroupedEntries entries={entries} onOpen={onOpen} />
@@ -416,6 +447,11 @@ function CategoryGroup({ group, dir, onOpen }: { group: Group; dir: "in" | "out"
                   <span className="min-w-0 flex-1 truncate">
                     {e.description}
                     {e.status === "actual" ? <Tag tone="ok">Actual</Tag> : null}
+                    {e.inBalance ? (
+                      <Tag tone="neutral" title="Paid or received before the bank balance was entered, so it's already in that balance and isn't subtracted again.">
+                        In balance
+                      </Tag>
+                    ) : null}
                     {e.overdue ? <Tag tone="warn">{e.cents > 0 ? "Late: not marked received" : "Past due: not marked paid"}</Tag> : null}
                     {e.certainty === "uncertain" && e.status === "planned" ? <Tag tone="warn">Uncertain</Tag> : null}
                   </span>

@@ -118,6 +118,8 @@ export type Entry = {
   certainty: FinItem["certainty"];
   /** A past-due planned payment counted on the anchor date. */
   overdue?: boolean;
+  /** Received or paid before the account's balance was entered: already inside that balance, shown for the record only. */
+  inBalance?: boolean;
   categoryId: string | null;
   entityId: string;
 };
