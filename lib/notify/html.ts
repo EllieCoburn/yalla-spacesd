@@ -9,7 +9,7 @@
  */
 import { site } from "@/content/site";
 
-const C = {
+export const C = {
   page: "#f7f5ef",
   card: "#fffdf9",
   ink: "#292c45",
@@ -33,8 +33,8 @@ const STATUS: Record<string, { label: string; color: string; tint: string }> = {
   booking_welcome_team: { label: "Confirmed", color: "#6065f2", tint: "#eeedf6" },
   booking_cancellation: { label: "Cancelled", color: "#673e46", tint: "#f3e6e8" },
 };
-const SERIF = `Lora, 'Iowan Old Style', Georgia, 'Times New Roman', serif`;
-const SANS = `'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`;
+export const SERIF = `Lora, 'Iowan Old Style', Georgia, 'Times New Roman', serif`;
+export const SANS = `'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif`;
 
 /** Where the email images live. Always the public site, so they load in every inbox. */
 export function assetBase() {
@@ -98,7 +98,7 @@ const BUTTON: Record<string, string> = {
   flex_thank_you: "Book your next Flex day",
 };
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const URL_ONLY = /^https?:\/\/\S+$/;
 const LABEL_LINE = /^([^:•\n]{1,48}):\s+(.+)$/;
 const SIGN_OFF = /^(yalla|warmly,?|thank you,?|with love,?|we can.t wait to play,?|see you soon,?)$/i;

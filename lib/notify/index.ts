@@ -8,6 +8,7 @@
  * Marketing preferences never block essential service messages, and marketing is never sent here.
  */
 import { firstVisitDetails, welcomeLetter, type WelcomeChild } from "@/lib/ops/flex-welcome";
+import { circleWelcomeHtml, type CircleWelcomeVars } from "./circle-welcome";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { campDayDetails, campWelcomeLetter, type CampChild } from "@/lib/ops/camp-welcome";
 import { CAMP_GROUPS } from "@/content/camp-what-to-bring";
@@ -81,15 +82,15 @@ export type TemplateKey =
 
 export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: string; body: string; essential: boolean; audience: "family" | "billing" | "staff" }> = {
   playpass_welcome: {
-    name: "Yalla Circle welcome and enrollment confirmation",
-    subject: "Welcome to the Circle: your {{plan}} membership is active",
+    name: "Yalla Circle welcome (first payment)",
+    subject: "Welcome to the Circle, {{guardian_first_name}}",
     body:
-      "Hi {{guardian_first_name}},\n\nWelcome to Yalla Circle. Your {{plan}} membership is active, and your Circle balance is ready to use.\n\n" +
-      "Paid today: {{amount}}\nYalla credit added: {{added}}\nAvailable credit now: {{balance}}\n\n" +
-      "**How your membership works**\nOn the 1st of each month, your {{monthly_price}} membership adds {{monthly_allocation}} in monthly Yalla credit, including Yalla’s complimentary credit, which is available through the end of the month it’s added. Use it for {{eligible_services}}, for any of your children, on the days that suit you. Everything beyond your balance is 5% less for members.\n\n" +
-      "**Priority Flex booking**\nEach week of Yalla Flex opens to Circle families first on Friday evening, and we'll email you the moment it does. Our other programs don't need a priority window, so you can book them anytime.\n\n" +
-      "**Your automatic renewal terms**\nYour {{plan}} membership renews automatically on the 1st of each month at {{monthly_price}}, starting {{next_renewal}}, until you cancel. There's no minimum term. You may cancel at any time with 14 days' notice, online under My Circle in the Family Portal. Your membership stays active through the end of your notice or the period you've paid for, whichever is later. If your notice runs past the 1st, that month's charge covers only the remaining notice days. Credit from your membership payments doesn't expire, and stays yours if you cancel. UNUSED COMPLIMENTARY CREDIT EXPIRES AT THE END OF EACH MONTH. Please keep this email for your records.\n\n" +
-      "Plan your first week: {{portal_link}}\n\nWe're so glad you're here,\nTeam Yalla",
+      "Hi {{guardian_first_name}},\n\nWelcome to Yalla Circle. Your {{plan}} membership is active, and your whole family has a place at Yalla, on the days that suit you.\n\n" +
+      "Available Yalla credit: {{balance}}\nEach month: {{monthly_allocation}}\nRenews: {{next_renewal}}\n\n" +
+      "{{portal_line}}\n\n" +
+      "Your membership includes priority Yalla Flex booking ({{release_when}}), one balance for every child, and 5% off anything beyond your balance while you’re a member.\n\n" +
+      "Membership details\nPaid today: {{amount}}. Monthly Yalla credit added: {{added}}.\nAUTOMATIC RENEWAL: your {{plan}} membership renews automatically on the 1st of each month at {{monthly_price}}, starting {{next_renewal}}, until you cancel. There is no minimum term. {{monthly_allocation}} in monthly Yalla credit is added with each payment.\nYou may cancel at any time with 14 days’ notice, online under My Circle in your Family Portal. Your membership stays active through the end of your notice or the period you’ve paid for, whichever is later. If your notice runs past the 1st, that month’s charge covers only the remaining notice days.\nCredit from your membership payments never expires and stays yours if you cancel. UNUSED COMPLIMENTARY CREDIT EXPIRES AT THE END OF EACH MONTH. Please keep this email for your records.\n\n" +
+      "We’re so glad you’re here,\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
@@ -612,7 +613,8 @@ export async function notifyFamily(
     ids.push(m.id);
     firstBody ??= body;
     if (mode === "live") {
-      const r = await deliver(g.email, subject, plainText(body), emailHtml({ key: input.key, subject, body, audience: t.audience }), replyTo);
+      const html = input.key === "playpass_welcome" ? circleWelcomeHtml(vars as unknown as CircleWelcomeVars, subject) : emailHtml({ key: input.key, subject, body, audience: t.audience });
+      const r = await deliver(g.email, subject, plainText(body), html, replyTo);
       await db
         .update(messages)
         .set({ status: r.ok ? "sent" : "failed", providerRef: r.ref, error: r.error, sentAt: r.ok ? new Date() : null })
@@ -678,7 +680,7 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   booking_welcome_team: ["guardian_first_name", "reference", "program", "date", "booking_summary", "booking_details", "location", "arrival_instructions", "link"],
   booking_confirmed_team: ["guardian_first_name", "reference", "program", "date", "booking_summary", "booking_details", "location", "arrival_instructions", "portal_link"],
   space_confirmation: ["guardian_first_name", "reference", "workspace", "when", "amount"],
-  playpass_welcome: ["guardian_first_name", "plan", "amount", "added", "balance", "monthly_price", "monthly_allocation", "next_renewal", "eligible_services", "portal_link"],
+  playpass_welcome: ["guardian_first_name", "plan", "amount", "added", "balance", "monthly_price", "monthly_allocation", "next_renewal", "release_when", "portal_line", "portal_link"],
   playpass_renewal: ["guardian_first_name", "plan", "amount", "added", "balance", "next_renewal", "month", "portal_link"],
   playpass_payment_failed: ["guardian_first_name", "amount", "reason"],
   playpass_change: ["guardian_first_name", "change_summary"],
@@ -746,6 +748,11 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   month: "January",
   week: "Monday, January 11 – Sunday, January 17",
   week_short: "Jan 11 – 17",
+  member_since: "December 2026",
+  release_when: "Fridays at 6pm",
+  monthly_bonus: "$50",
+  confirm_link: "",
+  portal_line: "Plan your first week: https://www.yallaspacesd.com/portal/circle",
   public_opens: "Saturday, January 9 at 6:00pm",
   next_renewal: "Tuesday, December 1",
   guardian_first_name: "Jordan",

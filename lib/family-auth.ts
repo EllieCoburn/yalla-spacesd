@@ -347,7 +347,7 @@ async function announceNewMember(db: DB, input: { familyId: string; guardianId: 
  * so the primary guardian gets portal access. A family seeing this for the first time is welcomed and
  * asked to confirm their email (which also lets them sign in anytime); nothing waits on them doing so.
  */
-export async function welcomeNewClient(db: DB, familyId: string, baseUrl: string, via: "booking" | "playpass" = "booking") {
+export async function welcomeNewClient(db: DB, familyId: string, baseUrl: string, via: "booking" | "playpass" = "booking"): Promise<{ confirmLink?: string } | void> {
   const [g] = await db
     .select()
     .from(guardians)
@@ -362,9 +362,22 @@ export async function welcomeNewClient(db: DB, familyId: string, baseUrl: string
     .where(and(eq(messages.templateKey, "family_confirm_email"), eq(messages.relatedId, g.id)))
     .limit(1);
   if (sent) return;
-  await sendEmailConfirmation(db, g.id, baseUrl, via === "playpass" ? "Your Circle membership is active (your membership details are in your Circle welcome email)" : "Your booking is confirmed (your receipt is in a separate email)");
+  // A new Circle family gets one email: the Circle welcome carries the confirm-and-open-your-portal link.
+  if (via === "playpass") {
+    const confirmLink = await emailConfirmationLink(db, g.id, baseUrl);
+    await announceNewMember(db, { familyId, guardianId: g.id, baseUrl, welcome: false, via: "Circle bought on the website" });
+    return { confirmLink };
+  }
+  await sendEmailConfirmation(db, g.id, baseUrl, "Your booking is confirmed (your receipt is in a separate email)");
   // The confirmation email doubles as their welcome, so no separate welcome email.
-  await announceNewMember(db, { familyId, guardianId: g.id, baseUrl, welcome: false, via: via === "playpass" ? "Circle bought on the website" : "First booking on the website" });
+  await announceNewMember(db, { familyId, guardianId: g.id, baseUrl, welcome: false, via: "First booking on the website" });
+}
+
+/** A one-time "confirm your email" link (7 days); using it confirms the address and signs in. Nothing is sent. */
+async function emailConfirmationLink(db: DB, guardianId: string, baseUrl: string) {
+  const token = randomToken();
+  await db.insert(familyAuthTokens).values({ guardianId, tokenHash: sha256(token), purpose: "confirm_email", expiresAt: new Date(Date.now() + FAMILY_CONFIRM_MS) });
+  return `${baseUrl}/portal/verify?token=${token}&next=${encodeURIComponent("/portal/home?welcome=confirmed")}`;
 }
 
 /** Sends (or re-sends) the "confirm your email" link; using it confirms the address and signs in. */

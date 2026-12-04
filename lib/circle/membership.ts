@@ -18,7 +18,7 @@ import { notifyFamily } from "@/lib/notify";
 import { linkKey } from "@/lib/links";
 import { CARE_REQUIRED, careValid, recordCareAnswers, addChild, createFamily, findGuardianByEmail, phoneProblem } from "@/lib/ops/families";
 import type { NormalizedEvent } from "@/lib/payments/provider";
-import { addDaysISO, fmtDate, todayLA, zonedDateTime } from "@/lib/time";
+import { addDaysISO, fmtDate, fmtTime, todayLA, zonedDateTime } from "@/lib/time";
 import { activeMembershipBilling, membershipBillingFor } from "./provider";
 import { allocate, lockFamily, usd, walletSummary } from "./wallet";
 import { finalMonth } from "./changes";
@@ -38,6 +38,21 @@ export const isCirclePlan = (plan: { tier: string }) => plan.tier.startsWith("ci
 export function splitAllocation(plan: { tier: string }, allocationCents: number, chargedCents: number) {
   if (!isCirclePlan(plan) || chargedCents <= 0 || chargedCents >= allocationCents) return { purchasedCents: allocationCents, complimentaryCents: 0 };
   return { purchasedCents: chargedCents, complimentaryCents: allocationCents - chargedCents };
+}
+
+/** The Circle welcome's extra details: member since, the priority Flex day and time, and (new families) the portal link. */
+async function welcomeExtras(db: Executor, sub: Subscription, plan: { priceCents: number; allocationCents: number }, confirmLink?: string) {
+  const { releaseConfig } = await import("./priority");
+  const cfg = await releaseConfig(db);
+  const day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][cfg.weekday];
+  const base = (await import("@/lib/base-url")).trustedBaseUrl();
+  return {
+    member_since: fmtDate(sub.startDate, "MMMM yyyy"),
+    release_when: `${day}s at ${fmtTime(zonedDateTime("2027-01-01", cfg.time)).replace(":00", "")}`,
+    monthly_bonus: usd(plan.allocationCents - plan.priceCents),
+    confirm_link: confirmLink ?? "",
+    portal_line: confirmLink ? `Open your Family Portal (this confirms your email and signs you in; the link works once, for 7 days): ${confirmLink}` : `Plan your first week: ${base}/portal/circle`,
+  };
 }
 
 /** The payment provider couldn't open checkout: a clear message for the family instead of an error page. */
@@ -488,11 +503,12 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
         if (ref) await db.update(playPassCharges).set({ chargeRef: ref }).where(eq(playPassCharges.invoiceRef, evt.invoiceRef));
       }
       // A first Circle payment is a new family's way into the Family Portal: open it before anything else can fail.
+      let confirmLink: string | undefined;
       if (res.initial) {
         try {
           const { welcomeNewClient } = await import("@/lib/family-auth");
           const { trustedBaseUrl } = await import("@/lib/base-url");
-          await welcomeNewClient(db, res.sub.familyId, trustedBaseUrl(), "playpass");
+          confirmLink = (await welcomeNewClient(db, res.sub.familyId, trustedBaseUrl(), "playpass"))?.confirmLink;
         } catch (e) {
           console.error("[portal welcome failed]", (e as Error).message?.slice(0, 160));
         }
@@ -521,6 +537,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
           month: fmtDate(todayLA(), "MMMM"),
           eligible_services: await (await import("./catalog")).eligibleServicesLabel(db),
           portal_link: `${(await import("@/lib/base-url")).trustedBaseUrl()}/portal/circle`,
+          ...(res.initial ? await welcomeExtras(db, res.sub, res.plan, confirmLink) : {}),
         },
         related: { type: "family", id: res.sub.familyId },
       });

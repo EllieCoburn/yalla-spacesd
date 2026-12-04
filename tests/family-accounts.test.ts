@@ -308,8 +308,12 @@ describe("Joining with a Play Pass", () => {
     const session = await claimPortal(db(), { playPass: subscriptionId }, k);
     expect((await resolveFamilySession(db(), session!))?.email).toBe("pat@example.com");
     expect(await claimPortal(db(), { playPass: subscriptionId }, k)).toBeNull();
-    const [confirm] = await db().select().from(s.messages).where(eq(s.messages.templateKey, "family_confirm_email"));
-    expect(confirm.body).toContain("Your Circle membership is active");
+    // One email: the Circle welcome, carrying the confirm-your-email link that opens the portal.
+    expect(await db().select().from(s.messages).where(eq(s.messages.templateKey, "family_confirm_email"))).toHaveLength(0);
+    const [welcome] = await db().select().from(s.messages).where(eq(s.messages.templateKey, "playpass_welcome"));
+    expect(welcome.subject).toBe("Welcome to the Circle, Pat");
+    expect(welcome.body).toContain("Open your Family Portal");
+    expect(welcome.body).not.toContain("{{");
     const kids = await db().select().from(s.children);
     expect(kids.map((c) => [c.firstName, c.lastName])).toEqual([["Lu", "Member"]]);
   });
