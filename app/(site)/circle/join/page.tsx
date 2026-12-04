@@ -5,13 +5,15 @@ import { Mark } from "@/components/brand/Mark";
 import { ConfirmPass, GuestPass } from "@/components/circle/PassForms";
 import { Arrow } from "@/components/ui/primitives";
 import { billingTerms, PLAN_LOOK } from "@/content/circle";
+import { ContributionBar } from "@/components/circle/graphics";
+import { eligibleServicesLabel } from "@/lib/circle/catalog";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { playPassPlans } from "@/lib/db/schema";
 import { openSubscription, proration } from "@/lib/circle/membership";
 import { fmtDate, todayLA } from "@/lib/time";
 import { getGuardian } from "../../portal/session";
 
-export const metadata: Metadata = { title: "Choose your Circle membership", robots: { index: false } };
+export const metadata: Metadata = { title: "Join Yalla Circle", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -25,21 +27,28 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
       </section>
     );
   const db = getDb();
-  const plans = await db.select().from(playPassPlans).where(eq(playPassPlans.active, true)).orderBy(playPassPlans.sortOrder);
-  const plan = plans.find((p) => p.tier === sp.plan) ?? plans.find((p) => p.tier === "gather") ?? plans[0];
+  const plans = (await db.select().from(playPassPlans).where(eq(playPassPlans.active, true)).orderBy(playPassPlans.sortOrder)).filter((p) => p.tier.startsWith("circle-"));
+  const plan = plans.find((p) => p.tier === sp.plan) ?? plans.find((p) => p.tier === "circle-500") ?? plans[0];
+  if (!plan)
+    return (
+      <section className="shell pt-40 pb-32 text-center">
+        <h1 className="display text-[2.4rem]">Yalla Circle opens soon.</h1>
+      </section>
+    );
+  const eligible = await eligibleServicesLabel(db);
   const g = await getGuardian();
   const existing = g ? await openSubscription(db, g.familyId) : null;
   const today = todayLA();
   const p = proration(plan, today);
   const renewal = fmtDate(p.nextRenewalOn, "EEEE, MMMM d");
-  const look = PLAN_LOOK[plan.tier] ?? PLAN_LOOK.play;
+  const look = PLAN_LOOK[plan.tier] ?? PLAN_LOOK["circle-500"];
   const next = `/circle/join?plan=${plan.tier}`;
 
   return (
     <section className="pt-32 pb-28 lg:pt-40">
       <div className="shell">
         <Link href="/circle" className="eyebrow inline-flex items-center gap-3 text-ink-soft hover:text-ink">
-          <Arrow className="h-3 w-4 rotate-180" /> All Yalla Circle
+          <Arrow className="h-3 w-4 rotate-180" /> Yalla Circle
         </Link>
         <div className="mt-10 grid gap-12 lg:grid-cols-12">
           {/* What you're choosing */}
@@ -47,14 +56,25 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
             <div className={`rounded-t-[12rem] ${look.bg} px-8 pt-14 pb-10 text-center`}>
               <Mark name={look.mark} className="mx-auto h-12 w-auto text-blue" />
               <h1 className="display mt-6 text-[2.6rem]">{plan.name}</h1>
-              <p className="mt-2 text-ink-soft">Yalla Circle</p>
+              <p className="mt-2 text-ink-soft">Yalla Circle{plan.badge ? ` · ${plan.badge}` : ""}</p>
               <p className="mt-6 font-serif text-[1.5rem]">
                 {usd(plan.priceCents)}
                 <span className="text-[1rem] text-ink-soft">/month</span>
               </p>
               <p className="mt-2">{usd(plan.allocationCents)} to spend each month</p>
+              <div className="mx-auto mt-6 max-w-xs text-left">
+                <ContributionBar priceCents={plan.priceCents} allocationCents={plan.allocationCents} size="sm" />
+              </div>
             </div>
-            <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Switch pass">
+            <ul className="mt-6 space-y-2 text-[0.9rem] text-ink-soft">
+              {["One wallet for all your children", `Use it for ${eligible}`, "Priority booking every week, and spots set aside for Circle families", "5% off eligible care beyond your balance", "Change, pause or cancel online, anytime"].map((b) => (
+                <li key={b} className="flex gap-3">
+                  <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue" />
+                  {b}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Switch membership">
               {plans.map((o) => (
                 <Link
                   key={o.tier}
@@ -106,7 +126,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
                     <ConfirmPass
                       tier={plan.tier}
                       label={`Continue to payment · ${usd(p.chargeCents)}`}
-                      terms={billingTerms({ name: plan.name, price: usd(plan.priceCents), allocation: usd(plan.allocationCents), today: usd(p.chargeCents), firstBalance: usd(p.allocationCents), renewal })}
+                      terms={billingTerms({ name: plan.name, price: usd(plan.priceCents), allocation: usd(plan.allocationCents), today: usd(p.chargeCents), firstBalance: usd(p.allocationCents), renewal, eligible })}
                     />
                   </div>
                 </div>
@@ -124,7 +144,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
                   <GuestPass
                     tier={plan.tier}
                     label={`Continue to payment · ${usd(p.chargeCents)}`}
-                    terms={billingTerms({ name: plan.name, price: usd(plan.priceCents), allocation: usd(plan.allocationCents), today: usd(p.chargeCents), firstBalance: usd(p.allocationCents), renewal })}
+                    terms={billingTerms({ name: plan.name, price: usd(plan.priceCents), allocation: usd(plan.allocationCents), today: usd(p.chargeCents), firstBalance: usd(p.allocationCents), renewal, eligible })}
                   />
                 </div>
               )}

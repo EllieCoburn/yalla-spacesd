@@ -12,7 +12,7 @@ import { claimPortalAction } from "../../portal/actions";
 import { portalClaimForPass } from "@/lib/family-auth";
 import { validLinkKey } from "@/lib/links";
 
-export const metadata: Metadata = { title: "Welcome to your Circle balance", robots: { index: false } };
+export const metadata: Metadata = { title: "Welcome to Yalla Circle", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
