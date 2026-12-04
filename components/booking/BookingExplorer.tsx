@@ -1,5 +1,6 @@
 "use client";
 
+import type { CheckoutWallet } from "@/lib/circle/checkout-wallet";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -40,7 +41,7 @@ export function BookingExplorer({
   guardian: SignedInGuardian | null;
   savedChildren: SavedChild[];
   /** The signed-in family's Yalla Wallet. */
-  wallet?: { passCents: number; creditCents: number } | null;
+  wallet?: CheckoutWallet | null;
   /** The sibling discount (Settings → Billing). */
   sibling?: { percent: number; withPass: boolean };
 }) {

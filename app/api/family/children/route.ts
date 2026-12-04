@@ -4,7 +4,7 @@ import { getGuardian } from "@/app/(site)/portal/session";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { children } from "@/lib/db/schema";
 import { getPolicy } from "@/lib/ops/settings";
-import { walletSummary } from "@/lib/playpass/wallet";
+import { checkoutWallet } from "@/lib/circle/savings";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export async function GET() {
         .orderBy(asc(children.birthDate))
     : [];
   // What checkout needs to open right on the program page.
-  const wallet = guardian ? await walletSummary(getDb(), guardian.familyId) : null;
+  const wallet = guardian ? await checkoutWallet(getDb(), guardian.familyId) : null;
   const sibling = isDbConfigured()
     ? { percent: Number(await getPolicy(getDb(), "billing.siblingDiscountPercent")) || 0, withPass: !!(await getPolicy(getDb(), "playpass.siblingDiscountWithWallet")) }
     : { percent: 0, withPass: false };
@@ -51,7 +51,7 @@ export async function GET() {
       checkout: {
         guardian: guardian ? { firstName: guardian.firstName, lastName: guardian.lastName, email: guardian.email, phone: guardian.phone ?? null } : null,
         savedChildren: list.map((c) => ({ id: c.id, firstName: c.firstName, lastName: c.lastName, preferredName: c.preferredName, birthDate: c.birthDate, flexHold: c.flexHold, careOnFile: c.allergies !== null && c.medicalNotes !== null, ...(guardian?.canViewSensitive ? { allergies: c.allergies, medicalNotes: c.medicalNotes } : {}) })),
-        wallet: wallet ? { passCents: wallet.passCents, creditCents: wallet.creditCents } : null,
+        wallet,
         sibling,
       },
     },

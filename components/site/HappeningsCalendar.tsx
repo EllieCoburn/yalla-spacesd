@@ -86,7 +86,7 @@ function happeningsFrom(sessions: PublicSession[]): Happening[] {
       status,
       ids: list.map((x) => x.id),
       label: type === "more" ? s.title : TYPE[type].short,
-      pass: list.some((x) => x.playPassEligible),
+      pass: list.some((x) => x.circleEligible),
     });
   }
   return out.sort((a, b) => a.startsAt.localeCompare(b.startsAt));

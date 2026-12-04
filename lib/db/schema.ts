@@ -221,7 +221,7 @@ export const programs = pgTable("programs", {
   priceCents: integer("price_cents"),
   priceUnit: text("price_unit").notNull().default("session"), // session | series | hour | month | event
   depositCents: integer("deposit_cents"),
-  /** Yalla Play Passes: shown as eligible, and whether wallet funds may be spent on it. Both default off. */
+  /** Yalla Circle: whether Circle balance (and the member saving) can be used for it, and whether balances may be spent on it. Both default off; set in Admin → Yalla Circle → Eligible services. */
   playPassEligible: boolean("play_pass_eligible").notNull().default(false),
   walletRedemptionAllowed: boolean("wallet_redemption_allowed").notNull().default(false),
   createdAt: createdAt(),
@@ -319,7 +319,7 @@ export const sessions = pgTable(
     bookingOpensAt: ts("booking_opens_at"),
     bookingClosesAt: ts("booking_closes_at"),
     notes: text("notes"),
-    /** Play Pass override for this session: null follows the program. */
+    /** Yalla Circle override for this session: null follows the program. */
     playPassEligible: boolean("play_pass_eligible"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -1397,6 +1397,8 @@ export const playPassPlans = pgTable("play_pass_plans", {
   sortOrder: integer("sort_order").notNull().default(0),
   /** Offered to new members. Retired versions keep serving the members on them. */
   active: boolean("active").notNull().default(true),
+  /** Yalla Circle: a short highlight shown on the membership card (e.g. "Best value"). */
+  badge: text("badge"),
   /** Stripe price id per mode, created on first use. */
   stripePriceTest: text("stripe_price_test"),
   stripePriceLive: text("stripe_price_live"),

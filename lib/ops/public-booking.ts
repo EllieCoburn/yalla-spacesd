@@ -8,7 +8,7 @@
  * - Capacity, age and paperwork problems surface before payment.
  * - Payment status only changes through verified provider webhooks.
  */
-import { balanceEligible } from "@/lib/booking/balance-eligibility";
+import { balanceEligible, circleEligible } from "@/lib/booking/balance-eligibility";
 import { and, asc, desc, eq, gt, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
@@ -90,8 +90,10 @@ export type PublicSession = {
   bookAsSeries: boolean;
   bookingUnit: string;
   approvalRequired: boolean;
-  /** Play Pass balance and Yalla Wallet credit can pay for it (Camp Yalla and Yalla Happenings, by program category). */
-  playPassEligible: boolean;
+  /** Yalla Circle balance (and the member saving) can pay for it: Admin → Yalla Circle → Eligible services, or the session's override. */
+  circleEligible: boolean;
+  /** Yalla Wallet credit can pay for it (Camp Yalla and Yalla Happenings, by program category). */
+  walletEligible: boolean;
 };
 
 /** What families see: whether there's room, never how many places are booked or remain. */
@@ -193,7 +195,8 @@ export async function listPublicSessions(db: Executor, q: { from: string; to: st
       bookAsSeries: !!series?.bookAsSeries || p.seriesMode === "full_series",
       bookingUnit: p.bookingUnit,
       approvalRequired: p.bookingMode === "request",
-      playPassEligible: balanceEligible(p.kind),
+      circleEligible: circleEligible({ own: s.playPassEligible, program: p.playPassEligible, redeem: p.walletRedemptionAllowed }),
+      walletEligible: balanceEligible(p.kind),
     };
   });
 }

@@ -31,7 +31,13 @@ export function balanceCategory(kind: string | null | undefined): BalanceCategor
   }
 }
 
-/** Play Pass and Yalla Wallet share the same eligibility. */
+/**
+ * Yalla Circle balance is configured per program in Admin → Yalla Circle → Eligible services (both switches on),
+ * with an optional per-session override (e.g. one Yalla Happening). Nothing is eligible unless an administrator turned it on.
+ */
+export const circleEligible = (r: { own: boolean | null; program: boolean; redeem: boolean }) => r.own ?? (r.program && r.redeem);
+
+/** Yalla Wallet credit's eligibility, by program category. */
 export const balanceEligible = (kind: string | null | undefined) => {
   const c = balanceCategory(kind);
   return c === "camp_yalla" || c === "yalla_happenings";

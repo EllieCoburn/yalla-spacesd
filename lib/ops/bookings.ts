@@ -45,7 +45,7 @@ import { FAMILY_RATE, familyRateKey, familyRateTotal } from "@/lib/booking/famil
 import { addonsFor, childDay, validAddons } from "@/lib/booking/addons";
 import { FLEX_SLUG, flexGroupFor } from "@/lib/booking/flex";
 import { earlyBirdByDate } from "./flex";
-import { captureForBooking, eligibleSessionIds, heldSplit, releaseExpiredReservations, releaseForBooking, reserveForBooking, walletSummary, type BalanceChoice } from "@/lib/playpass/wallet";
+import { captureForBooking, circleSessionIds, heldSplit, releaseExpiredReservations, releaseForBooking, reserveForBooking, walletSummary, type BalanceChoice } from "@/lib/playpass/wallet";
 import { bookingStatusPath } from "@/lib/links";
 import { site } from "@/content/site";
 
@@ -398,7 +398,7 @@ async function siblingDiscountLines(db: Executor, rows: Awaited<ReturnType<typeo
   if (!percent) return [];
   // Play Pass members pay the published per-child price from their wallet unless Yalla chooses to stack the discount.
   if (rows.length && !(await getPolicy(db, "playpass.siblingDiscountWithWallet")) && (await walletSummary(db, familyId)).passCents > 0) {
-    const eligible = await eligibleSessionIds(
+    const eligible = await circleSessionIds(
       db,
       rows.map((r) => r.session.id),
     );
@@ -579,10 +579,15 @@ export async function startCheckout(db: DB, actor: Actor, bookingId: string, url
   let [inv] = await db.select().from(invoices).where(and(eq(invoices.bookingId, b.id), ne(invoices.status, "void")));
   // At checkout the wallet is set aside (below) and only spent once the booking is paid, so not applied here.
   if (!inv) inv = await invoiceForBooking(db, actor, b.id, { applyWallet: false });
+  // A retried checkout works the Circle member saving out afresh (only while nothing has been paid).
+  const { applyCircleSavings, resetCircleSavings } = await import("@/lib/circle/savings");
+  await resetCircleSavings(db, inv.id);
   const t = (await invoiceTotals(db, [inv.id])).get(inv.id)!;
   // Chosen balances are held first, for eligible items only (Camp Yalla and Yalla Happenings); the card pays the rest.
   const fromWallet = t.balance > 0 ? await reserveForBooking(db, b.id, inv.id, t.balance, choice) : 0;
-  const due = t.balance - fromWallet;
+  // Circle members save on whatever their balance doesn't cover (never on the part it does).
+  const memberSaving = t.balance - fromWallet > 0 ? await applyCircleSavings(db, actor, inv.id, { bookingId: b.id }) : 0;
+  const due = (memberSaving ? (await invoiceTotals(db, [inv.id])).get(inv.id)!.balance : t.balance) - fromWallet;
   if (due <= 0) {
     const split = await heldSplit(db, b.id);
     const reason = !fromWallet ? "No payment due" : [split.wallet ? "Paid from Yalla Wallet" : "", split.playPass ? "Paid from Play Pass" : ""].filter(Boolean).join(" and ");

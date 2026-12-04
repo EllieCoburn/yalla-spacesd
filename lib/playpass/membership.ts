@@ -23,6 +23,23 @@ import { activeMembershipBilling, membershipBillingFor } from "./provider";
 import { allocate, lockFamily, usd, walletSummary } from "./wallet";
 import { finalMonth } from "./changes";
 
+/** Who membership billing entries are recorded as. */
+export const MEMBERSHIP_BILLING = "Yalla Circle billing";
+/** The complimentary half of a membership payment's funding: `invoice:<ref>:<BONUS_REF>`. */
+export const BONUS_REF = "circle-credit";
+
+/** A Yalla Circle plan (named after its monthly price), as opposed to a legacy Play Pass version. */
+export const isCirclePlan = (plan: { tier: string }) => plan.tier.startsWith("circle-");
+
+/**
+ * Split one funding into the family's contribution (purchased value) and Yalla's complimentary Circle credit.
+ * The contribution is what was charged for the period; the rest is complimentary. Legacy plans: all purchased.
+ */
+export function splitAllocation(plan: { tier: string }, allocationCents: number, chargedCents: number) {
+  if (!isCirclePlan(plan) || chargedCents <= 0 || chargedCents >= allocationCents) return { purchasedCents: allocationCents, complimentaryCents: 0 };
+  return { purchasedCents: chargedCents, complimentaryCents: allocationCents - chargedCents };
+}
+
 /** Bump when the recurring-billing summary families agree to changes. */
 export const TERMS_VERSION = "2026-11-29-cancel-online";
 const WEBHOOK: Actor = { type: "webhook", name: "Payment provider" };
@@ -360,29 +377,33 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
             status: "paid",
             periodStart: initial ? sub.startDate : today.slice(0, 8) + "01",
           });
-        if (allocation > 0)
-          await allocate(tx, {
+        if (allocation > 0) {
+          const what = initial
+            ? `${plan.name} · ${sub.prorationDays === sub.monthDays ? "first month" : `first ${sub.prorationDays} days`}`
+            : evt.reason === "upgrade"
+              ? `Upgrade to ${plan.name} · rest of ${fmtDate(today, "MMMM")}`
+              : evt.reason === "resume"
+                ? `${plan.name} · back from your pause`
+                : final
+                  ? `${plan.name} · final ${final.days} days`
+                  : `${plan.name} · ${fmtDate(today, "MMMM yyyy")}`;
+          // Yalla Circle: what the family paid, and Yalla's complimentary Circle credit on top, as two grants
+          // (complimentary credit is spent first). Legacy plans keep the single grant they were sold with.
+          const { purchasedCents, complimentaryCents } = splitAllocation(plan, allocation, expected);
+          const base = {
             familyId: sub.familyId,
-            // Purchased Play Pass value: only from this verified, successful membership payment (once per invoice).
-            account: "play_pass",
-            source: "membership_payment",
+            account: "play_pass" as const,
             subscriptionId: sub.id,
             planId,
-            kind: initial ? "initial" : "renewal",
+            kind: initial ? ("initial" as const) : ("renewal" as const),
             periodStart: initial ? sub.startDate : special ? today : today.slice(0, 8) + "01",
-            amountCents: allocation,
-            sourceRef: `invoice:${evt.invoiceRef}`,
-            createdBy: "Play Pass billing",
-            note: initial
-              ? `${plan.name} Play Pass · ${sub.prorationDays === sub.monthDays ? "first month" : `first ${sub.prorationDays} days`}`
-              : evt.reason === "upgrade"
-                ? `Upgrade to ${plan.name} · rest of ${fmtDate(today, "MMMM")}`
-                : evt.reason === "resume"
-                  ? `${plan.name} Play Pass · back from your pause`
-                  : final
-                    ? `${plan.name} Play Pass · final ${final.days} days`
-                    : `${plan.name} Play Pass · ${fmtDate(today, "MMMM yyyy")}`,
-          });
+            createdBy: MEMBERSHIP_BILLING,
+          };
+          // Purchased value: only from this verified, successful membership payment (once per invoice).
+          await allocate(tx, { ...base, source: "membership_payment", amountCents: purchasedCents, sourceRef: `invoice:${evt.invoiceRef}`, note: `${what} · your contribution` });
+          if (complimentaryCents > 0)
+            await allocate(tx, { ...base, source: "membership_bonus", paidOrigin: false, amountCents: complimentaryCents, sourceRef: `invoice:${evt.invoiceRef}:${BONUS_REF}`, note: `${what} · Circle credit from Yalla` });
+        }
         await tx
           .update(playPassSubscriptions)
           .set({
@@ -508,9 +529,10 @@ export async function reverseMembershipCharge(db: DB, input: { paymentRef: strin
     const newly = Math.min(input.refundedTotalCents, c.amountCents) - c.refundedCents;
     if (newly <= 0) return "already reversed";
     await lockFamily(tx, c.familyId);
-    const [alloc] = await tx.select().from(walletAllocations).where(eq(walletAllocations.sourceRef, `invoice:${c.invoiceRef}`));
+    const grants = await tx.select().from(walletAllocations).where(inArray(walletAllocations.sourceRef, [`invoice:${c.invoiceRef}`, `invoice:${c.invoiceRef}:${BONUS_REF}`]));
     const total = Math.min(input.refundedTotalCents, c.amountCents);
-    if (alloc) {
+    // The same share of the contribution and of the complimentary Circle credit it brought.
+    for (const alloc of grants) {
       // Share of the allocation matching the share of the payment returned (same rounding as proration).
       const shouldBeReversed = share(alloc.amountCents, total, c.amountCents);
       const [done] = await tx
@@ -525,8 +547,8 @@ export async function reverseMembershipCharge(db: DB, input: { paymentRef: strin
           kind: "payment_reversal",
           amountCents: -take,
           note: `${input.kind === "refund" ? "Membership payment refunded" : "Membership payment disputed"} (${usd(total)} of ${usd(c.amountCents)})`,
-          createdBy: "Play Pass billing",
-          idempotencyKey: `reversal:${c.id}:${total}`,
+          createdBy: MEMBERSHIP_BILLING,
+          idempotencyKey: `reversal:${c.id}:${total}${alloc.source === "membership_bonus" ? ":bonus" : ""}`,
         });
       if (total >= c.amountCents) await tx.update(walletAllocations).set({ reversedAt: new Date() }).where(eq(walletAllocations.id, alloc.id));
     }

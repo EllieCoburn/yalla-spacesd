@@ -28,7 +28,7 @@ import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
 import { bookingItems, bookings, families, invoiceLines, invoices, payments, programs, sessions, walletAllocations, walletEntries, walletReservations } from "@/lib/db/schema";
 import { refreshInvoiceStatus } from "@/lib/ops/billing";
-import { balanceEligible } from "@/lib/booking/balance-eligibility";
+import { balanceEligible, circleEligible } from "@/lib/booking/balance-eligibility";
 import { addDaysISO, todayLA } from "@/lib/time";
 import { recordWalletCredit } from "./credit-notice";
 
@@ -96,7 +96,7 @@ const usable = (a: typeof walletAllocations.$inferSelect, today: string) => !(a.
 
 /**
  * Open grants in spending order.
- * - Play Pass: oldest first (FIFO), even though purchased value never expires.
+ * - Circle: complimentary Circle credit first, then purchased value; oldest first within each (FIFO).
  * - Yalla Wallet: promotional credit with the earliest deadline first, then the oldest non-expiring value.
  */
 export async function openGrants(db: Executor, familyId: string, account: Account, today = todayLA()): Promise<Grant[]> {
@@ -110,7 +110,8 @@ export async function openGrants(db: Executor, familyId: string, account: Accoun
     const promo = open.filter((g) => g.expiryPolicy === PROMO_POLICY && g.expiresOn).sort((a, b) => a.expiresOn!.localeCompare(b.expiresOn!));
     return [...promo, ...open.filter((g) => !(g.expiryPolicy === PROMO_POLICY && g.expiresOn))];
   }
-  return open;
+  // Circle: Yalla's complimentary credit is used before what the family paid for.
+  return [...open.filter((g) => !g.paidOrigin), ...open.filter((g) => g.paidOrigin)];
 }
 
 async function heldByAccount(db: Executor, familyId: string, exceptBookingId?: string) {
@@ -180,7 +181,8 @@ type AllocateInput = {
  */
 export async function allocate(tx: Executor, input: AllocateInput) {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new OpsError("invalid", "An amount must be a positive whole number of cents.");
-  if (input.account === "play_pass" && !["membership_payment", "paid_correction"].includes(input.source)) throw new OpsError("invalid", "Play Pass value comes only from a membership payment.");
+  if (input.account === "play_pass" && !["membership_payment", "membership_bonus", "paid_correction"].includes(input.source)) throw new OpsError("invalid", "Circle balance comes only from a membership payment.");
+  if (input.account === "play_pass" && input.source === "membership_bonus" && input.paidOrigin !== false) throw new OpsError("invalid", "Complimentary Circle credit is recorded as complimentary.");
   const promo = input.source === "promotional" ? input.promo : null;
   if (input.source === "promotional" && (input.account !== "wallet" || !promo?.basis?.trim() || !promo.approvedBy || !promo.disclosedAt)) throw new OpsError("invalid", "Promotional credit needs an approval basis and a shown expiry disclosure.");
   await lockFamily(tx, input.familyId);
@@ -271,8 +273,28 @@ export async function eligibleSessionIds(db: Executor, sessionIds: string[]) {
   return new Set(rows.filter((r) => balanceEligible(r.kind)).map((r) => r.id));
 }
 
+/** Sessions Circle balance can pay for: the session's own setting, else its program's (Admin → Yalla Circle). */
+export async function circleSessionIds(db: Executor, sessionIds: string[]) {
+  if (!sessionIds.length) return new Set<string>();
+  const rows = await db
+    .select({ id: sessions.id, own: sessions.playPassEligible, program: programs.playPassEligible, redeem: programs.walletRedemptionAllowed })
+    .from(sessions)
+    .innerJoin(programs, eq(programs.id, sessions.programId))
+    .where(inArray(sessions.id, sessionIds));
+  return new Set(rows.filter((r) => circleEligible(r)).map((r) => r.id));
+}
+
 /** One fundable piece of an invoice: a booking item (net of its discounts), or a standalone program line. */
-export type Unit = { key: string; bookingItemId: string | null; programId: string | null; eligible: boolean; cents: number };
+export type Unit = {
+  key: string;
+  bookingItemId: string | null;
+  programId: string | null;
+  /** Yalla Wallet credit may pay for it (by program category). */
+  eligible: boolean;
+  /** Circle balance may pay for it (Admin → Yalla Circle → Eligible services, or the session's override). */
+  circleEligible: boolean;
+  cents: number;
+};
 
 /**
  * Split an invoice into the pieces a balance could pay for. Item lines (and item discounts) stay with their
@@ -283,19 +305,21 @@ export type Unit = { key: string; bookingItemId: string | null; programId: strin
 export async function fundableUnits(db: Executor, invoiceId: string, opts: { gross?: boolean } = {}): Promise<Unit[]> {
   const lines = await db.select().from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId));
   const itemIds = [...new Set(lines.map((l) => l.bookingItemId).filter(Boolean) as string[])];
-  const itemKinds = new Map<string, { programId: string; kind: string }>();
+  const itemKinds = new Map<string, { programId: string; kind: string; circle: boolean }>();
   if (itemIds.length) {
     const rows = await db
-      .select({ id: bookingItems.id, programId: programs.id, kind: programs.kind })
+      .select({ id: bookingItems.id, programId: programs.id, kind: programs.kind, own: sessions.playPassEligible, program: programs.playPassEligible, redeem: programs.walletRedemptionAllowed })
       .from(bookingItems)
       .innerJoin(sessions, eq(sessions.id, bookingItems.sessionId))
       .innerJoin(programs, eq(programs.id, sessions.programId))
       .where(inArray(bookingItems.id, itemIds));
-    for (const r of rows) itemKinds.set(r.id, { programId: r.programId, kind: r.kind });
+    for (const r of rows) itemKinds.set(r.id, { programId: r.programId, kind: r.kind, circle: circleEligible(r) });
   }
   const lineProgramIds = [...new Set(lines.map((l) => l.programId).filter(Boolean) as string[])];
-  const programKinds = new Map<string, string>();
-  if (lineProgramIds.length) for (const p of await db.select({ id: programs.id, kind: programs.kind }).from(programs).where(inArray(programs.id, lineProgramIds))) programKinds.set(p.id, p.kind);
+  const programKinds = new Map<string, { kind: string; circle: boolean }>();
+  if (lineProgramIds.length)
+    for (const p of await db.select({ id: programs.id, kind: programs.kind, program: programs.playPassEligible, redeem: programs.walletRedemptionAllowed }).from(programs).where(inArray(programs.id, lineProgramIds)))
+      programKinds.set(p.id, { kind: p.kind, circle: circleEligible({ own: null, ...p }) });
 
   const units = new Map<string, Unit & { charge: number }>();
   let shared = 0;
@@ -304,20 +328,23 @@ export async function fundableUnits(db: Executor, invoiceId: string, opts: { gro
     let key: string | null = null;
     let programId: string | null = null;
     let kind: string | null = null;
+    let circle = false;
     if (l.bookingItemId) {
       key = `item:${l.bookingItemId}`;
       programId = itemKinds.get(l.bookingItemId)?.programId ?? null;
       kind = itemKinds.get(l.bookingItemId)?.kind ?? null;
+      circle = itemKinds.get(l.bookingItemId)?.circle ?? false;
     } else if (isCharge) {
       key = `line:${l.id}`;
       programId = l.programId;
-      kind = l.programId ? (programKinds.get(l.programId) ?? null) : null;
+      kind = l.programId ? (programKinds.get(l.programId)?.kind ?? null) : null;
+      circle = l.programId ? (programKinds.get(l.programId)?.circle ?? false) : false;
     }
     if (!key) {
       shared += l.amountCents;
       continue;
     }
-    const u = units.get(key) ?? { key, bookingItemId: l.bookingItemId ?? null, programId, eligible: balanceEligible(kind), cents: 0, charge: 0 };
+    const u = units.get(key) ?? { key, bookingItemId: l.bookingItemId ?? null, programId, eligible: balanceEligible(kind), circleEligible: circle, cents: 0, charge: 0 };
     u.cents += l.amountCents;
     if (isCharge) u.charge += l.amountCents;
     units.set(key, u);
@@ -350,8 +377,14 @@ export async function itemNetCents(db: Executor, invoiceId: string, bookingItemI
 
 /** The part of an invoice either balance may cover. */
 export async function eligibleInvoiceCents(db: Executor, _bookingId: string | null, invoiceId: string) {
-  return (await fundableUnits(db, invoiceId)).filter((u) => u.eligible).reduce((s, u) => s + u.cents, 0);
+  return (await fundableUnits(db, invoiceId)).filter((u) => u.eligible || u.circleEligible).reduce((s, u) => s + u.cents, 0);
 }
+
+/**
+ * Which pieces a grant may pay for. Circle balance (and Circle value returned to the Wallet from a cancelled
+ * booking) follows Circle eligibility; other Wallet credit follows the program category.
+ */
+const grantCovers = (account: Account, g: { source: string }, u: Unit) => (account === "play_pass" || g.source === "play_pass_return" ? u.circleEligible : u.eligible);
 
 type Piece = { allocationId: string; account: Account; bookingItemId: string | null; cents: number };
 
@@ -369,7 +402,7 @@ async function plan(
 ) {
   const pieces: Piece[] = [];
   let cap = opts.cap;
-  const room = new Map(units.filter((u) => u.eligible && u.cents > 0).map((u) => [u.key, u.cents]));
+  const room = new Map(units.filter((u) => (u.eligible || u.circleEligible) && u.cents > 0).map((u) => [u.key, u.cents]));
   for (const account of ["wallet", "play_pass"] as Account[]) {
     if (account === "wallet" ? !opts.wallet : !opts.playPass) continue;
     let limit = (account === "wallet" ? opts.max?.wallet : opts.max?.playPass) ?? Number.POSITIVE_INFINITY;
@@ -383,6 +416,7 @@ async function plan(
         if (left <= 0 || cap <= 0 || limit <= 0) break;
         const r = room.get(u.key) ?? 0;
         if (r <= 0) continue;
+        if (!grantCovers(account, g, u)) continue;
         if (g.restrictedProgramIds?.length && (!u.programId || !g.restrictedProgramIds.includes(u.programId))) continue;
         const take = Math.min(left, r, cap, limit);
         pieces.push({ allocationId: g.id, account, bookingItemId: u.bookingItemId, cents: take });
@@ -402,7 +436,12 @@ export async function balancePreview(db: Executor, familyId: string, invoiceId: 
   const units = await fundableUnits(db, invoiceId);
   const held = await heldByAccount(db, familyId, opts.exceptBookingId);
   const p = await plan(db, familyId, units, { cap: dueCents, wallet: opts.wallet !== false, playPass: opts.playPass !== false, skip: { wallet: held.wallet, pass: held.pass } });
-  return { wallet: p.wallet, playPass: p.playPass, eligibleCents: units.filter((u) => u.eligible).reduce((s, u) => s + u.cents, 0), ineligibleCents: units.filter((u) => !u.eligible).reduce((s, u) => s + u.cents, 0) };
+  return {
+    wallet: p.wallet,
+    playPass: p.playPass,
+    eligibleCents: units.filter((u) => u.eligible || u.circleEligible).reduce((s, u) => s + u.cents, 0),
+    ineligibleCents: units.filter((u) => !u.eligible && !u.circleEligible).reduce((s, u) => s + u.cents, 0),
+  };
 }
 
 /** Write the debits for a plan: one balance payment per account used, with entries per grant and item. */
@@ -495,6 +534,26 @@ export async function reserveForBooking(db: DB, bookingId: string, invoiceId: st
     await tx.insert(walletReservations).values({ familyId: b.familyId, bookingId, invoiceId, amountCents: amount, creditCents: p.wallet, status: "held", expiresAt: b.holdExpiresAt });
     return amount;
   });
+}
+
+/**
+ * What a booking's held balance will pay for, per booking item (planned exactly as `captureForBooking` will
+ * spend it). Used to work out the Circle member saving on the part the balance doesn't cover.
+ */
+export async function heldCoverage(db: Executor, bookingId: string) {
+  const out = new Map<string, number>();
+  const r = await heldReservation(db, bookingId);
+  if (!r) return out;
+  const held = await heldByAccount(db, r.familyId, bookingId);
+  const p = await plan(db, r.familyId, await fundableUnits(db, r.invoiceId), {
+    cap: r.amountCents,
+    wallet: r.creditCents > 0,
+    playPass: r.amountCents - r.creditCents > 0,
+    max: { wallet: r.creditCents, playPass: r.amountCents - r.creditCents },
+    skip: { wallet: held.wallet, pass: held.pass },
+  });
+  for (const piece of p.pieces) out.set(piece.bookingItemId ?? "", (out.get(piece.bookingItemId ?? "") ?? 0) + piece.cents);
+  return out;
 }
 
 /** The held amounts for a booking, split by account. */

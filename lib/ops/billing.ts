@@ -149,6 +149,11 @@ export async function createInvoice(
   await refreshInvoiceStatus(db, inv.id);
   // The family's Yalla Wallet pays first; only what's left is ever charged by card.
   if (input.applyWallet !== false) await autoApplyWallet(db, actor, inv.id);
+  // A Circle member's booking: what the balance didn't cover costs a little less.
+  if (input.applyWallet !== false && input.bookingId) {
+    const { applyCircleSavings } = await import("@/lib/circle/savings");
+    if (await applyCircleSavings(db, actor, inv.id)) await refreshInvoiceStatus(db, inv.id);
+  }
   return inv;
 }
 
@@ -430,6 +435,10 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
   if (!inv || inv.status !== "open") throw new OpsError("invalid", "Payment links can only be sent for unpaid invoices.");
   // Their Yalla Wallet pays first; the link is only for what's left.
   const fromWallet = await autoApplyWallet(db, actor, invoiceId);
+  if (inv.bookingId) {
+    const { applyCircleSavings } = await import("@/lib/circle/savings");
+    await applyCircleSavings(db, actor, invoiceId, { bookingId: inv.bookingId });
+  }
   const t = (await invoiceTotals(db, [invoiceId])).get(invoiceId)!;
   if (t.balance <= 0) {
     if (fromWallet) return { url: "", provider: "wallet" as const, walletCents: fromWallet, paidInFull: true };

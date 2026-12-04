@@ -17,8 +17,13 @@ export async function reset() {
 }
 
 let n = 0;
+/** Program kinds whose Circle switches start on in tests (as Camp Yalla and Happenings were before Circle). Flex is opted in per test. */
+const CIRCLE_ON = ["camp", "happening", "weekend", "parents_night"];
+
 export async function program(overrides: Partial<typeof s.programs.$inferInsert> = {}) {
   n++;
+  const circle = CIRCLE_ON.includes(overrides.kind ?? "drop_in");
+  overrides = { playPassEligible: circle, walletRedemptionAllowed: circle, ...overrides };
   const [loc] = await db().insert(s.locations).values({ name: `Loc ${n}` }).returning();
   const [p] = await db()
     .insert(s.programs)
