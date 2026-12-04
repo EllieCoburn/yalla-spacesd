@@ -23,6 +23,7 @@ import {
   formTemplates,
   formVersions,
   guardians,
+  invoiceLines,
   invoices,
   memberships,
   payments,
@@ -740,8 +741,16 @@ export async function bookingStatusView(db: Executor, reference: string) {
     : [];
   const total = [...totals.values()].reduce((s, t) => s + t.total, 0);
   const balance = [...totals.values()].reduce((s, t) => s + t.balance, 0);
+  // Discounts by kind (the Circle member saving, sibling discount, family rate, codes), so the total adds up on screen.
+  const discountRows = invs.length ? await db.select().from(invoiceLines).where(and(inArray(invoiceLines.invoiceId, invs.map((i) => i.id)), eq(invoiceLines.kind, "discount"))) : [];
+  const discounts = new Map<string, number>();
+  for (const d of discountRows) {
+    const label = d.description.startsWith("Circle member savings") ? d.description : d.description.split(" · ")[0].replace(/ \(.*\)$/, "");
+    discounts.set(label, (discounts.get(label) ?? 0) + d.amountCents);
+  }
   return {
     reference: b.reference,
+    discounts: [...discounts.entries()].map(([label, cents]) => ({ label, cents })),
     /** For access checks only; never shown. */
     familyId: b.familyId,
     status: b.status,
