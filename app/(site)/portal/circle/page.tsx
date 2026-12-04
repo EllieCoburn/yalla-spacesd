@@ -1,3 +1,4 @@
+import { hasPriority } from "@/lib/circle/priority";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -56,7 +57,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
   const parts = await circleBreakdown(db, g.familyId);
   const portal = await familyPortalData(db, g);
   const releases = (await upcomingReleases(db, 3)).map((r) => ({ ...r, label: `${fmtDate(r.weekStart, "MMM d")} – ${fmtDate(r.weekEnd, "MMM d")}` }));
-  const weeklyPrograms = (await db.select({ name: programs.name }).from(programs).where(and(eq(programs.weeklyRelease, true), eq(programs.status, "published")))).map((p) => p.name);
+  const weeklyPrograms = (await db.select({ name: programs.name, slug: programs.slug }).from(programs).where(and(eq(programs.weeklyRelease, true), eq(programs.status, "published")))).filter((p) => hasPriority(p.slug)).map((p) => p.name);
   const eligibleLabel = await eligibleServicesLabel(db);
   const memberPercent = await memberDiscountPercent(db);
   const canViewBilling = g.canViewBilling;
@@ -209,13 +210,13 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
         </section>
         <section>
           <p className="display flex items-center gap-2 text-[1.4rem]">
-            <CircleMark className="h-5 w-5" /> Priority booking
+            <CircleMark className="h-5 w-5" /> Priority Flex booking
           </p>
           {weeklyPrograms.length ? (
             <ul className="mt-4 space-y-3 text-[0.88rem]">
               {releases.map((r) => (
                 <li key={r.weekStart}>
-                  <span className="block">Week of {r.label}</span>
+                  <span className="block">Yalla Flex · week of {r.label}</span>
                   <span className="text-[0.78rem] text-ink-soft">
                     {r.open ? (r.public ? "Open to everyone" : `Open to you now · everyone ${whenLabel(r.publicOpensAt)}`) : `Opens to you ${whenLabel(r.memberOpensAt)}`}
                   </span>
@@ -223,9 +224,9 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               ))}
             </ul>
           ) : (
-            <p className="mt-4 text-[0.88rem] text-ink-soft">The weekly Circle release starts soon. We’ll email you when the first week opens.</p>
+            <p className="mt-4 text-[0.88rem] text-ink-soft">Priority Flex booking starts soon. We’ll email you when the first week opens to Circle families.</p>
           )}
-          <p className="mt-3 text-[0.78rem] text-ink-soft">Some cohorts also keep spots set aside for Circle families. Always subject to availability.</p>
+          <p className="mt-3 text-[0.78rem] text-ink-soft">We’ll email you each week as soon as the next week of Yalla Flex opens to Circle families.</p>
         </section>
         <section>
           <p className="display text-[1.4rem]">Your benefits</p>
@@ -234,7 +235,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               plan && live ? `${usd(plan.allocationCents - plan.priceCents)} complimentary credit every month` : "Complimentary credit every month",
               "One wallet for all your children",
               `${memberPercent}% off everything beyond your balance`,
-              "Priority booking and Circle spots",
+              "Priority Yalla Flex booking",
             ].map((b) => (
               <li key={b} className="flex gap-2">
                 <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue" />
@@ -242,7 +243,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
               </li>
             ))}
           </ul>
-          {live && sub?.status !== "active" ? <p className="mt-3 text-[0.78rem] text-oxblood">The member saving and priority booking resume when your payment is confirmed.</p> : null}
+          {live && sub?.status !== "active" ? <p className="mt-3 text-[0.78rem] text-oxblood">The member saving and priority Flex booking resume when your payment is confirmed.</p> : null}
         </section>
       </div>
 

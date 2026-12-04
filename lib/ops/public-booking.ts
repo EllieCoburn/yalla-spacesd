@@ -171,7 +171,7 @@ export async function listPublicSessions(
       : [],
   );
   // Yalla Circle priority booking (weekly release and Circle spots), for this viewer.
-  const { releaseConfig, releaseFor, releaseGate, remainingFor, circleProtected } = await import("@/lib/circle/priority");
+  const { releaseConfig, releaseFor, releaseGate, remainingFor, circleProtected, hasPriority } = await import("@/lib/circle/priority");
   const circleCfg = await releaseConfig(db);
   const viewer = { member: !!q.member };
   // Yalla Flex Early Bird seats left per day.
@@ -199,7 +199,7 @@ export async function listPublicSessions(
       state: gate ? { state: "closed" as const, reason: gate.reason } : withoutCounts(publicState(s, p, remaining, now, (a?.occupancy.booked ?? 0) + (a?.occupancy.held ?? 0))),
       circleNote: gate
         ? null
-        : viewer.member && p.weeklyRelease && now < releaseFor(s.localDate, circleCfg).publicOpensAt
+        : viewer.member && p.weeklyRelease && hasPriority(p.slug) && now < releaseFor(s.localDate, circleCfg).publicOpensAt
           ? "Circle priority booking"
           : kept > 0 && remaining <= 0
             ? "Remaining spots set aside for Circle families"

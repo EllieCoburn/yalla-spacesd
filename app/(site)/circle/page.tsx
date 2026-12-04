@@ -127,8 +127,7 @@ export default async function CirclePage() {
             </Reveal>
             <Reveal delay={200}>
               <p className="mt-7 max-w-xl text-[1.12rem] text-ink-soft">
-                One monthly membership gives your whole family flexible weekday, evening and weekend care at Yalla, with extra spending credit, priority reservations and spots set aside
-                for Circle families.
+                One monthly membership gives your whole family flexible weekday, evening and weekend care at Yalla, with extra spending credit and priority Yalla Flex booking.
               </p>
             </Reveal>
             <Reveal delay={280}>
@@ -149,7 +148,7 @@ export default async function CirclePage() {
                 </li>
                 <li>
                   <span className="block font-serif text-[1.25rem]">Book first</span>
-                  <span className="text-ink-soft">Priority every {WEEKDAY[cfg.weekday]} evening</span>
+                  <span className="text-ink-soft">Priority Flex booking every {WEEKDAY[cfg.weekday]} evening</span>
                 </li>
               </ul>
             </Reveal>
@@ -246,7 +245,7 @@ export default async function CirclePage() {
               { title: "Choose your membership", body: "Select the monthly membership that best reflects your family’s needs. Each month, you’ll receive a balance of Yalla credit to spend across Yalla programs." },
               {
                 title: "Get first pick",
-                body: `Every ${releaseDay} at ${releaseClock}, Circle families receive priority access to the upcoming week’s booking calendar${cfg.windowHours > 0 ? `, with ${cfg.windowHours} hours of exclusive early booking` : ""}.`,
+                body: `Every ${releaseDay} at ${releaseClock}, Circle families receive priority access to the upcoming week of Yalla Flex${cfg.windowHours > 0 ? `, with ${cfg.windowHours} hours of exclusive early booking` : ""}. We’ll email you the moment it opens.`,
               },
               { title: "Build your week", body: "Mix and match weekday childcare, weekend play sessions, evening care, and more. Use your credit wherever your family needs a little extra support." },
               { title: "Do it all differently next week", body: "Your schedule can change from week to week. Enjoy the familiarity of the same spaces, educators, and community, with the freedom to come on different days." },
@@ -272,20 +271,20 @@ export default async function CirclePage() {
             <CircleMark className="absolute -bottom-6 left-2 h-28 w-28 drop-shadow-[0_10px_24px_rgba(41,44,69,0.18)] sm:-left-6 lg:h-32 lg:w-32" />
           </Reveal>
           <div className="min-w-0 lg:col-span-6 lg:col-start-7">
-            <Eyebrow>Member priority</Eyebrow>
+            <Eyebrow>Priority Flex booking</Eyebrow>
             <h2 className="display mt-6 text-[clamp(2.4rem,1.6rem+2.6vw,4rem)]">
               We’ve made room <em>for you.</em>
             </h2>
             <div className="mt-8 space-y-5 text-[1.1rem] leading-relaxed text-ink">
-              <p>Every week, we intentionally set aside spaces for Circle families in each of our age groups on select days.</p>
+              <p>Yalla Flex is our most popular program, so Circle families get first access to it. Every week, we set aside Flex spaces for Circle families in each of our age groups.</p>
               <p className="text-ink-soft">
-                That means you have access to dedicated availability, even without a standing weekly schedule. Whether your work hours change, a meeting pops up, or you simply find
-                yourself needing an extra day of support, flexibility is built into your membership.
+                That means you can plan your coworking days with confidence, even without a standing weekly schedule. Whether your work hours change, a meeting pops up, or you simply
+                need an extra workday with your little one nearby, flexibility is built into your membership.
               </p>
             </div>
             <p className="mt-8 flex items-start gap-3 border-t border-ink/10 pt-6 text-[0.95rem] text-ink-soft">
               <CircleMark className="mt-0.5 h-5 w-5 shrink-0" />
-              For the widest selection of sessions, take advantage of your priority booking window every {releaseDay} evening. Availability varies by age group and week.
+              We’ll email you every {releaseDay} at {releaseClock} when your priority Flex booking window opens. Our other programs don’t need a priority window, so you can book them anytime.
             </p>
           </div>
         </div>
@@ -378,7 +377,7 @@ export default async function CirclePage() {
                     </div>
                   </dl>
                   <ul className={`mt-6 space-y-2.5 border-t pt-5 text-[0.92rem] ${featured ? "border-chalk/20" : "border-line"}`}>
-                    {["Shared household wallet", "Priority booking every week", "Spots set aside for Circle families", `${memberPercent}% off everything beyond your balance`, "Change, pause or cancel online"].map((b) => (
+                    {["Shared household wallet", "Priority Yalla Flex booking every week", "Flex spaces set aside for Circle families", `${memberPercent}% off everything beyond your balance`, "Change, pause or cancel online"].map((b) => (
                       <li key={b} className="flex items-start gap-3">
                         <svg aria-hidden viewBox="0 0 16 12" className={`mt-1.5 h-2.5 w-3.5 shrink-0 ${featured ? "text-[#b7b9ff]" : "text-blue"}`} fill="none" stroke="currentColor" strokeWidth="1.8">
                           <path d="M1 6l4.5 4L15 1" />

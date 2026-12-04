@@ -16,7 +16,7 @@
 export const FAQ_CATEGORIES = [
   { key: "getting-started", label: "Getting Started", description: "Exploring Yalla, accounts, tours, and reservations." },
   { key: "club-yalla", label: "Club Yalla", description: "Weekday childcare and coworking memberships." },
-  { key: "play-pass", label: "Yalla Circle", description: "The flexible household membership: credit, priority booking and booking care your way." },
+  { key: "play-pass", label: "Yalla Circle", description: "The flexible household membership: credit, priority Flex booking and booking care your way." },
   { key: "bookings", label: "Bookings & Happenings", description: "Flex care, camps, weekend sessions, and special events." },
   { key: "billing", label: "Billing & Policies", description: "Payments, credits, cancellations, and membership policies." },
 ] as const;

@@ -65,7 +65,7 @@ describe("release timing", () => {
 
 describe("weekly release gate", () => {
   async function setup() {
-    const p = await program({ kind: "drop_in", weeklyRelease: true });
+    const p = await program({ kind: "drop_in", slug: "yalla-flex", weeklyRelease: true });
     const day = addDaysISO(weekStartOf(todayLA()), 14 + 2); // a Wednesday two weeks out
     const sess = await session(p.id, { capacity: 4, localDate: day, startsAt: zonedDateTime(day, "08:30"), endsAt: zonedDateTime(day, "16:30") });
     const r = releaseFor(day, await releaseConfig(db()));
@@ -177,12 +177,28 @@ describe("release email", () => {
     const after = new Date(r.memberOpensAt.getTime() + 60_000);
     // No weekly-release program yet: nothing.
     expect((await sendWeeklyRelease(db(), { baseUrl: "http://test", now: after })).sent).toBe(0);
-    await program({ kind: "drop_in", weeklyRelease: true });
+    await program({ kind: "drop_in", slug: "yalla-flex", weeklyRelease: true });
     expect((await sendWeeklyRelease(db(), { baseUrl: "http://test", now: new Date(r.memberOpensAt.getTime() - 60_000) })).sent).toBe(0);
     expect((await sendWeeklyRelease(db(), { baseUrl: "http://test", now: after })).sent).toBe(1);
     expect((await sendWeeklyRelease(db(), { baseUrl: "http://test", now: after })).sent).toBe(0);
     const sent = await db().select().from(s.messages).where(eq(s.messages.templateKey, "circle_week_release"));
     expect(sent).toHaveLength(1);
-    expect(sent[0].subject).toBe("Your week at Yalla is ready to plan");
+    expect(sent[0].subject).toMatch(/^Your priority Flex booking is open · /);
+    expect(sent[0].body).toContain("/portal?next=%2Fbook%3Foffering%3Ddrop_in");
+  });
+});
+
+describe("priority is for Yalla Flex only", () => {
+  it("other programs are never gated, even with the weekly release switched on", async () => {
+    const { releaseGate, releaseConfig } = await import("@/lib/circle/priority");
+    const cfg = await releaseConfig(db());
+    const camp = await program({ kind: "camp", slug: "camp-yalla", weeklyRelease: true });
+    const flex = await program({ kind: "drop_in", slug: "yalla-flex", weeklyRelease: true });
+    const far = { localDate: "2030-01-15" };
+    expect(releaseGate(far, camp, { member: false }, cfg)).toBeNull();
+    expect(releaseGate(far, flex, { member: false }, cfg)).not.toBeNull();
+    const { setWeeklyRelease, setCircleSpots } = await import("@/lib/circle/admin");
+    await expect(setWeeklyRelease(db(), owner, camp.id, true)).rejects.toThrow(/Yalla Flex only/);
+    await expect(setCircleSpots(db(), owner, { programId: camp.id, from: "2030-01-01", to: "2030-01-31", weekdays: [1], spots: 2 })).rejects.toThrow(/Yalla Flex only/);
   });
 });

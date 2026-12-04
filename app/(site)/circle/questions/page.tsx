@@ -7,7 +7,7 @@ import { Arrow, Button, Eyebrow } from "@/components/ui/primitives";
 
 export const metadata: Metadata = {
   title: "Yalla Circle · Questions",
-  description: "Answers about Yalla Circle: how the family wallet works, siblings, priority booking, credits and payments, what you can book, and changing or cancelling your membership.",
+  description: "Answers about Yalla Circle: how the family wallet works, siblings, priority Flex booking, credits and payments, what you can book, and changing or cancelling your membership.",
 };
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export default async function CircleQuestions({ searchParams }: { searchParams: 
           <h1 className="display mt-5 text-[clamp(2.6rem,1.6rem+3.4vw,4.4rem)]">
             How can we <em>help?</em>
           </h1>
-          <p className="mt-5 max-w-xl text-[1.05rem] text-ink-soft">Everything about the family wallet, priority booking and your membership, in one place.</p>
+          <p className="mt-5 max-w-xl text-[1.05rem] text-ink-soft">Everything about the family wallet, priority Flex booking and your membership, in one place.</p>
         </div>
       </section>
       <section className="border-t border-line pt-12 pb-24 lg:pt-16 lg:pb-32">

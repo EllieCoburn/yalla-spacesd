@@ -1,4 +1,5 @@
 import Form from "next/form";
+import { hasPriority } from "@/lib/circle/priority";
 import Link from "next/link";
 import { invoiceEvidence, reconciliation } from "@/lib/circle/reconcile";
 import { asc, desc } from "drizzle-orm";
@@ -248,6 +249,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
   async function Priority({ manage }: { manage: boolean }) {
     const cfg = await releaseConfig(db);
     const all = (await db.select().from(programs).orderBy(asc(programs.name))).filter((p) => p.status === "published" && p.kind !== "membership" && p.kind !== "private_event");
+    const priorityPrograms = all.filter((p) => hasPriority(p.slug));
     const releases = await upcomingReleases(db, 4);
     const log = await db.select().from(circleReleases).orderBy(desc(circleReleases.weekStart)).limit(6);
     const spots = await circleSpotSessions(db, 28);
@@ -268,16 +270,16 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
           <Stat label="Weekly release" value={`${DAYS[cfg.weekday]} ${cfg.time}`} sub="Pacific time · Circle families first" />
           <Stat label="Circle-only window" value={`${cfg.windowHours} hours`} sub="Then open to everyone" />
           <Stat label="Unused Circle spots open" value={cfg.unusedReleaseHours ? `${cfg.unusedReleaseHours}h before` : "At the start"} sub="To every family" />
-          <Stat label="Programs releasing weekly" value={all.filter((p) => p.weeklyRelease).length} sub={all.filter((p) => p.weeklyRelease).map((p) => p.name).join(", ") || "None yet"} />
+          <Stat label="Yalla Flex priority" value={priorityPrograms.some((p) => p.weeklyRelease) ? "On" : "Off"} sub="Priority booking is for Yalla Flex only" />
         </div>
 
-        <Card title="Weekly release by program" padded={false}>
+        <Card title="Yalla Flex priority booking" padded={false}>
           <p className="px-5 pt-4 text-[0.85rem] text-ink-soft">
-            When on, each week (Monday to Sunday) opens online at the weekly release: to Circle families first, then everyone. Before that, families can’t book that week online; staff
-            always can. Off: sessions open as they do today.
+            When on, each week of Yalla Flex (Monday to Sunday) opens online at the weekly release: to Circle families first, then everyone, and Circle families get an email that
+            the priority window is open. Before that, families can’t book that week online; staff always can. Other programs don’t have priority booking.
           </p>
           <Table head={["Program", "Weekly release", ""]}>
-            {all.map((p) => (
+            {priorityPrograms.map((p) => (
               <tr key={p.id}>
                 <td>{p.name}</td>
                 <td>{p.weeklyRelease ? <span className="text-[#1d6b45]">On</span> : <span className="text-ink-soft">Off</span>}</td>
@@ -339,7 +341,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
               unused-spot release. Set 0 to remove.
             </p>
             <ActionForm action={circleSpotsAction} submit={{ label: "Save Circle spots" }} className="grid gap-4 md:grid-cols-2">
-              <SelectField name="programId" label="Program" options={all.map((p) => ({ value: p.id, label: p.name }))} />
+              <SelectField name="programId" label="Program" options={priorityPrograms.map((p) => ({ value: p.id, label: p.name }))} />
               <SelectField
                 name="group"
                 label="Cohort or age group"

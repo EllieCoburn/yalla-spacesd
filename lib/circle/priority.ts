@@ -11,10 +11,17 @@
  * bookings fill the Circle spots first, so nothing is ever counted twice or overbooked.
  *
  * Staff bookings (Admin) are never limited by either rule. Every time and setting is in Settings → Yalla Circle.
+ *
+ * Priority applies to Yalla Flex only (PRIORITY_PROGRAMS), the program in highest demand. Other programs never have a
+ * Circle-only window or Circle spots, whatever their settings say. Add a program here if that ever changes.
  */
 import type { Executor } from "@/lib/db";
 import { getPolicy } from "@/lib/ops/settings";
 import { addDaysISO, fmtDate, fmtTime, todayLA, weekdayOf, zonedDateTime } from "@/lib/time";
+
+/** Programs with Circle priority booking: Yalla Flex. */
+export const PRIORITY_PROGRAMS = new Set(["yalla-flex"]);
+export const hasPriority = (slug: string | null | undefined) => !!slug && PRIORITY_PROGRAMS.has(slug);
 
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
 
@@ -53,12 +60,12 @@ export const whenLabel = (d: Date) => `${fmtDate(todayLA(d), "EEEE, MMMM d")} at
  */
 export function releaseGate(
   session: { localDate: string },
-  program: { weeklyRelease: boolean },
+  program: { weeklyRelease: boolean; slug: string },
   viewer: { member: boolean },
   cfg: ReleaseConfig,
   now = new Date(),
 ): { reason: string; opensAt: Date; circleFirst: boolean } | null {
-  if (!program.weeklyRelease) return null;
+  if (!program.weeklyRelease || !hasPriority(program.slug)) return null;
   const r = releaseFor(session.localDate, cfg);
   if (now >= r.publicOpensAt) return null;
   if (viewer.member && now >= r.memberOpensAt) return null;

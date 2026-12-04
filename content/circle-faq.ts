@@ -35,7 +35,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What is Yalla Circle?",
     answer:
-      "Yalla Circle is a flexible monthly membership for your whole household. Each month, your payment becomes a Circle balance your family spends on anything you book at Yalla, such as Yalla Flex days, Camp Yalla, Weekend Play, After Hours evenings and Immersive Play, with a little extra from Yalla on top.\n\nMembers also save 5% on everything beyond their balance and get first access to the booking calendar. There are no fixed days: you book what fits your family’s week, subject to availability. [Explore Yalla Circle](/circle).",
+      "Yalla Circle is a flexible monthly membership for your whole household. Each month, your payment becomes a Circle balance your family spends on anything you book at Yalla, such as Yalla Flex days, Camp Yalla, Weekend Play, After Hours evenings and Immersive Play, with a little extra from Yalla on top.\n\nMembers also save 5% on everything beyond their balance and get priority booking for Yalla Flex. There are no fixed days: you book what fits your family’s week, subject to availability. [Explore Yalla Circle](/circle).",
   },
   {
     id: "circle-how-it-works",
@@ -55,7 +55,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Who is Yalla Circle designed for?",
     answer:
-      "Families who come to Yalla often but not on a fixed schedule: a few Flex days here and there, camp when school is out, Saturday play, an evening out. If you already spend about the same each month at Yalla, a Circle gives you more to spend for the same money, a saving on anything beyond it, and first access when the calendar opens.\n\nIf you’d rather have the same weekday spot every week, [Club Yalla](/club-yalla) is built for that.",
+      "Families who come to Yalla often but not on a fixed schedule: a few Flex days here and there, camp when school is out, Saturday play, an evening out. If you already spend about the same each month at Yalla, a Circle gives you more to spend for the same money, a saving on anything beyond it, and priority Yalla Flex booking.\n\nIf you’d rather have the same weekday spot every week, [Club Yalla](/club-yalla) is built for that.",
   },
   {
     id: "circle-how-to-join",
@@ -123,9 +123,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 100,
     status: "published",
-    question: "Am I guaranteed a spot on a particular day?",
+    question: "Am I guaranteed a Yalla Flex spot on a particular day?",
     answer:
-      "Not on a particular day. Every reservation depends on availability. What membership gives you is a real head start: first access when each week opens, and spaces set aside for Circle families. Book on Friday evening for the widest choice, and if a day you want is full, join the waitlist from the calendar.",
+      "Not on a particular day, since every Flex reservation depends on availability. What membership gives you is a real head start for Yalla Flex: first access when each week opens, and Flex spaces set aside for Circle families. Book on Friday evening for the widest choice, and if a day you want is full, join the waitlist from the calendar.",
   },
 
   /* ── Family and siblings ── */
@@ -219,9 +219,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 190,
     status: "published",
-    question: "When can I book childcare?",
+    question: "When can I book?",
     answer:
-      "Each week’s calendar, Monday to Sunday, opens every Friday at 6pm Pacific. Circle families have the first 24 hours to themselves, then booking opens to everyone. We’ll email you when your week is ready to plan, and you can book any time after that until each program’s usual cut-off. [See what’s open now](/book).",
+      "Camp Yalla, Yalla Happenings and our other programs are open to book anytime, up to each program’s usual cut-off. Yalla Flex opens one week at a time: each week, Monday to Sunday, opens every Friday at 6pm Pacific. Circle families have the first 24 hours to themselves, then Flex booking opens to everyone. We’ll email you the moment your priority window opens. [See what’s open now](/book).",
   },
   {
     id: "circle-priority-booking",
@@ -230,9 +230,20 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 200,
     status: "published",
-    question: "How does priority booking work?",
+    question: "How does priority Flex booking work?",
     answer:
-      "Every Friday at 6pm Pacific, next week’s calendar opens to Circle families first. For the next 24 hours, only Circle families can book, so you have the widest choice of days and age groups. After that, anything still open is available to everyone.\n\nPriority booking is part of every active membership.",
+      "Every Friday at 6pm Pacific, next week of Yalla Flex opens to Circle families first, and we’ll email you the moment it does. For the next 24 hours, only Circle families can book Flex, so you have the widest choice of days and age groups. After that, anything still open is available to everyone.\n\nPriority Flex booking is part of every active membership.",
+  },
+  {
+    id: "circle-why-flex-priority",
+    pages: { "play-pass": 8 },
+    group: "reservations",
+    category: "play-pass",
+    order: 205,
+    status: "published",
+    question: "Why is priority booking only for Yalla Flex?",
+    answer:
+      "At this time, Yalla Flex is our most popular program, which is why Circle families get priority booking for it. Our other programs don’t require priority booking, so you can book them whenever you like. If demand changes in the future, we’ll offer a priority booking window for those programs too.",
   },
   {
     id: "circle-designated-spots",
@@ -240,9 +251,9 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     category: "play-pass",
     order: 210,
     status: "published",
-    question: "Are spaces reserved for Circle members?",
+    question: "Are Yalla Flex spaces reserved for Circle members?",
     answer:
-      "Yes. Every week, we set aside spaces for Circle families in each of our age groups on select days, so there’s room for you even without a standing schedule.\n\nIf a set-aside space hasn’t been booked by a Circle family 48 hours before the session, we open it to everyone, so no child misses out on a free spot.",
+      "Yes. Every week, we set aside Yalla Flex spaces for Circle families in each of our age groups, so there’s room for you even without a standing schedule.\n\nIf a set-aside space hasn’t been booked by a Circle family 48 hours before the session, we open it to everyone, so no child misses out on a free spot.",
   },
   {
     id: "circle-same-day",
@@ -379,7 +390,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-member-saving",
-    pages: { "play-pass": 11 },
+    pages: { "play-pass": 12 },
     group: "credits",
     category: "play-pass",
     order: 370,
@@ -400,7 +411,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-unused-balance",
-    pages: { "play-pass": 10 },
+    pages: { "play-pass": 11 },
     group: "credits",
     category: "play-pass",
     order: 390,
@@ -467,7 +478,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What happens if my monthly payment fails?",
     answer:
-      "We’ll let you know, and the payment is retried automatically over the next few days. Nothing new is added to your balance until a payment goes through, but the balance you already have isn’t affected and you can keep using it.\n\nTo sort it out, choose “Update payment method” under My Circle in your [Family Portal](/portal/circle). The member saving and priority booking resume once your membership is back in good standing.",
+      "We’ll let you know, and the payment is retried automatically over the next few days. Nothing new is added to your balance until a payment goes through, but the balance you already have isn’t affected and you can keep using it.\n\nTo sort it out, choose “Update payment method” under My Circle in your [Family Portal](/portal/circle). The member saving and priority Flex booking resume once your membership is back in good standing.",
   },
   {
     id: "circle-receipts",
@@ -601,11 +612,11 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I pause?",
     answer:
-      "Yes. You can pause for up to 60 days in a row, starting at least 30 days after you ask. There are no renewals while you’re paused, and your membership reactivates automatically, when we charge for the rest of that month and add the matching balance.\n\nYour existing balance stays yours to use during a pause, but the member saving and priority booking don’t apply until you’re back. You can cancel online during a pause and it won’t reactivate. See [upgrades, downgrades and pauses](/policies#membership-changes).",
+      "Yes. You can pause for up to 60 days in a row, starting at least 30 days after you ask. There are no renewals while you’re paused, and your membership reactivates automatically, when we charge for the rest of that month and add the matching balance.\n\nYour existing balance stays yours to use during a pause, but the member saving and priority Flex booking don’t apply until you’re back. You can cancel online during a pause and it won’t reactivate. See [upgrades, downgrades and pauses](/policies#membership-changes).",
   },
   {
     id: "circle-cancel",
-    pages: { "play-pass": 12 },
+    pages: { "play-pass": 13 },
     group: "managing",
     category: "play-pass",
     order: 590,
@@ -616,7 +627,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
   },
   {
     id: "circle-commitment",
-    pages: { "play-pass": 8 },
+    pages: { "play-pass": 9 },
     group: "managing",
     category: "play-pass",
     order: 600,
@@ -632,7 +643,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What happens to my balance if I cancel?",
     answer:
-      "Credit from your membership payments stays yours. It never expires, and you can keep booking with it after your membership ends, without another paid membership. Complimentary credit is available through the end of the month it was added, as usual. Your Yalla Wallet isn’t affected.\n\nMembership benefits, such as the 5% member saving and priority booking, end with your membership.",
+      "Credit from your membership payments stays yours. It never expires, and you can keep booking with it after your membership ends, without another paid membership. Complimentary credit is available through the end of the month it was added, as usual. Your Yalla Wallet isn’t affected.\n\nMembership benefits, such as the 5% member saving and priority Flex booking, end with your membership.",
   },
   {
     id: "circle-mid-month",
@@ -662,13 +673,13 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "What happens to existing reservations if my membership ends?",
     answer:
-      "They stay booked. They’re already paid for, so nothing changes. Member benefits, like the 5% saving and priority booking, apply to new bookings only while your membership is active.",
+      "They stay booked. They’re already paid for, so nothing changes. Member benefits, like the 5% saving and priority Flex booking, apply to new bookings only while your membership is active.",
   },
 
   /* ── Cancellations and changes ── */
   {
     id: "circle-cancel-reservation",
-    pages: { "play-pass": 9 },
+    pages: { "play-pass": 10 },
     group: "changes",
     category: "play-pass",
     order: 650,

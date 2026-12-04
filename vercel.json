@@ -6,6 +6,7 @@
   ],
   "crons": [
     { "path": "/api/cron/housekeeping", "schedule": "0 14 * * *" },
-    { "path": "/api/cron/reminders", "schedule": "0 2 * * *" }
+    { "path": "/api/cron/reminders", "schedule": "0 2 * * *" },
+    { "path": "/api/cron/circle-release", "schedule": "0 1 * * 6" }
   ]
 }

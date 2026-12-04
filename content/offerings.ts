@@ -23,7 +23,7 @@ export const OFFERINGS: Offering[] = [
     name: "Yalla Circle",
     href: "/circle",
     mark: "circle",
-    purpose: "A flexible monthly membership with shared spending credit and priority access",
+    purpose: "A flexible monthly membership with shared spending credit and priority Flex booking",
     attend: ["onsite", "dropoff"],
     best: "Your weeks change. You want care you can count on without committing to set days.",
     how: ["Join online", "One household wallet", "Book any eligible day"],

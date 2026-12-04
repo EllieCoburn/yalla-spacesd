@@ -20,8 +20,8 @@ export const dynamic = "force-dynamic";
 const INCLUDES = [
   "One shared membership for your entire family.",
   "Flexible spending across Yalla Flex, Camp Yalla, Yalla Happenings, and reservable spaces.",
-  "Exclusive priority booking every Friday evening.",
-  "Dedicated availability for Circle families each week.",
+  "Exclusive priority Yalla Flex booking every Friday evening.",
+  "Dedicated Yalla Flex availability for Circle families each week.",
   "An additional 5% off eligible bookings beyond your monthly balance.",
   "The flexibility to cancel anytime with 14 days’ notice.",
 ];

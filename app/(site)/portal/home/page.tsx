@@ -355,7 +355,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
               <Link href="/portal/circle" className="group border border-line bg-paper p-7 transition-colors hover:border-ink/40">
                 <p className="eyebrow text-[0.6rem] text-ink-soft">Yalla Circle</p>
                 <p className="display mt-3 text-[1.4rem]">My Circle</p>
-                <p className="mt-2 text-[0.88rem] text-ink-soft">Your family wallet, priority booking, transaction history, and changing, pausing or cancelling your membership.</p>
+                <p className="mt-2 text-[0.88rem] text-ink-soft">Your Circle balance, priority Flex booking, transaction history, and changing, pausing or cancelling your membership.</p>
                 <span className="mt-4 inline-block text-[0.85rem] text-blue underline-offset-4 group-hover:underline">Open My Circle</span>
               </Link>
             </div>

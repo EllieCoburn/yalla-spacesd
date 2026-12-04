@@ -1,6 +1,6 @@
 /**
- * The weekly Circle release: once next week opens to Circle families (Settings → Yalla Circle), each active member
- * household gets one "Your week at Yalla is ready to plan" email. Recorded once per week in `circle_releases`, so
+ * The weekly priority Flex release: once next week of Yalla Flex opens to Circle families (Fridays at 6pm by default,
+ * Settings → Yalla Circle), each active member household gets one "Your priority Flex booking is open" email. Recorded once per week in `circle_releases`, so
  * running the job again (both daily runs call it) never sends twice. Only when a program releases weekly.
  */
 import { and, eq, gte, inArray } from "drizzle-orm";
@@ -11,7 +11,7 @@ import { openSubscription } from "./membership";
 import { notifyFamily } from "@/lib/notify";
 import { addDaysISO, fmtDate, todayLA } from "@/lib/time";
 import { activeCircleMember } from "./savings";
-import { releaseConfig, releaseFor, weekStartOf, whenLabel } from "./priority";
+import { hasPriority, releaseConfig, releaseFor, weekStartOf, whenLabel } from "./priority";
 import { usd, walletSummary } from "./wallet";
 
 /** The upcoming weeks' release times (for Admin and the portal's priority calendar). */
@@ -26,7 +26,7 @@ export async function upcomingReleases(db: DB, weeks = 4, now = new Date()) {
 
 export async function sendWeeklyRelease(db: DB, opts: { baseUrl: string; now?: Date }) {
   const now = opts.now ?? new Date();
-  const weekly = await db.select({ id: programs.id }).from(programs).where(and(eq(programs.weeklyRelease, true), eq(programs.status, "published")));
+  const weekly = (await db.select({ id: programs.id, slug: programs.slug }).from(programs).where(and(eq(programs.weeklyRelease, true), eq(programs.status, "published")))).filter((p) => hasPriority(p.slug));
   if (!weekly.length) return { sent: 0, week: null as string | null };
   const cfg = await releaseConfig(db);
   const next = releaseFor(addDaysISO(weekStartOf(todayLA(now)), 7), cfg);
@@ -48,9 +48,11 @@ export async function sendWeeklyRelease(db: DB, opts: { baseUrl: string; now?: D
       familyId,
       vars: {
         week: `${fmtDate(next.weekStart, "EEEE, MMMM d")} – ${fmtDate(addDaysISO(next.weekStart, 6), "EEEE, MMMM d")}`,
+        week_short: `${fmtDate(next.weekStart, "MMM d")} – ${fmtDate(addDaysISO(next.weekStart, 6), next.weekStart.slice(5, 7) === addDaysISO(next.weekStart, 6).slice(5, 7) ? "d" : "MMM d")}`,
         public_opens: whenLabel(next.publicOpensAt),
         balance: usd(w.passCents),
-        book_link: `${opts.baseUrl}/book?date=${next.weekStart}`,
+        // Through sign-in (straight through when already signed in), so the calendar shows the Circle window as open.
+        book_link: `${opts.baseUrl}/portal?next=${encodeURIComponent(`/book?offering=drop_in&date=${next.weekStart}`)}`,
       },
       related: { type: "family", id: familyId },
       createdBy: "Yalla Circle",

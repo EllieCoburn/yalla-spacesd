@@ -23,7 +23,7 @@ export async function circleFaqData() {
   const top = published
     .filter((f) => f.pages?.["play-pass"] != null)
     .sort((a, b) => a.pages!["play-pass"]! - b.pages!["play-pass"]!)
-    .slice(0, 12)
+    .slice(0, 13)
     .map(toItem);
   const groups = CIRCLE_FAQ_GROUPS.filter((g) => items.some((f) => f.group === g.key));
   return { items, top, groups };

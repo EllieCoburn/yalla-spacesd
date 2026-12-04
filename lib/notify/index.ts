@@ -87,7 +87,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
       "Hi {{guardian_first_name}},\n\nWelcome to Yalla Circle. Your {{plan}} membership is active, and your Circle balance is ready to use.\n\n" +
       "Paid today: {{amount}}\nYalla credit added: {{added}}\nAvailable credit now: {{balance}}\n\n" +
       "**How your membership works**\nOn the 1st of each month, your {{monthly_price}} membership adds {{monthly_allocation}} in monthly Yalla credit, including Yalla’s complimentary credit, which is available through the end of the month it’s added. Use it for {{eligible_services}}, for any of your children, on the days that suit you. Everything beyond your balance is 5% less for members.\n\n" +
-      "**Priority booking**\nEach week's calendar opens to Circle families first (Friday evening), and many cohorts keep spots set aside for Circle families. Dates and times are always subject to availability.\n\n" +
+      "**Priority Flex booking**\nEach week of Yalla Flex opens to Circle families first on Friday evening, and we'll email you the moment it does. Our other programs don't need a priority window, so you can book them anytime.\n\n" +
       "**Your automatic renewal terms**\nYour {{plan}} membership renews automatically on the 1st of each month at {{monthly_price}}, starting {{next_renewal}}, until you cancel. There's no minimum term. You may cancel at any time with 14 days' notice, online under My Circle in the Family Portal. Your membership stays active through the end of your notice or the period you've paid for, whichever is later. If your notice runs past the 1st, that month's charge covers only the remaining notice days. Credit from your membership payments doesn't expire, and stays yours if you cancel. UNUSED COMPLIMENTARY CREDIT EXPIRES AT THE END OF EACH MONTH. Please keep this email for your records.\n\n" +
       "Plan your first week: {{portal_link}}\n\nWe're so glad you're here,\nTeam Yalla",
     essential: true,
@@ -99,7 +99,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     body:
       "Hi {{guardian_first_name}},\n\nYour {{plan}} membership renewed today, and your monthly Yalla credit for {{month}} is ready to use.\n\n" +
       "Monthly membership: {{amount}}\nMonthly Yalla credit added: {{added}}\nAvailable credit: {{balance}}\n\nThis month’s complimentary credit is available through the last day of the month.\n\n" +
-      "Next week's calendar opens to Circle families on Friday evening. Next renewal: {{next_renewal}}.\n\nPlan your month: {{portal_link}}\n\nTeam Yalla",
+      "Next week of Yalla Flex opens to Circle families on Friday evening, and we'll email you when it does. Next renewal: {{next_renewal}}.\n\nPlan your month: {{portal_link}}\n\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
@@ -127,11 +127,13 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
     audience: "billing",
   },
   circle_week_release: {
-    name: "Yalla Circle weekly calendar release (Friday evening)",
-    subject: "Your week at Yalla is ready to plan",
+    name: "Priority Flex booking is open (Fridays at 6pm, to Circle families)",
+    subject: "Your priority Flex booking is open · {{week_short}}",
     body:
-      "Hi {{guardian_first_name}},\n\nNext week's reservations are now open to Circle families. Explore your cohort's availability, see what's happening at Yalla, and book the care that fits your week.\n\n" +
-      "{{week}}\nCircle priority booking until {{public_opens}}, then open to everyone.\n\nYour Circle balance: {{balance}}\n\nPlan My Week: {{book_link}}\n\nSpots are subject to availability, and some are set aside for Circle families in each cohort.\n\nTeam Yalla",
+      "# Your priority booking window is open\n\nHi {{guardian_first_name}},\n\nNext week of Yalla Flex is open to Circle families first. Choose your coworking days now, while you have the widest choice of days and age groups, and settle into a productive week with your little one just down the hall.\n\n" +
+      "Week: {{week}}\nCircle families first until: {{public_opens}}\nYour Circle balance: {{balance}}\n\n" +
+      "Your Flex calendar for next week is ready: {{book_link}}\n\n" +
+      "While you’re there, add anything else your family would enjoy, from Weekend Play to an evening out. Your Circle balance and your 5% member saving apply at checkout.\n\nSee you next week,\nTeam Yalla",
     essential: false,
     audience: "family",
   },
@@ -680,7 +682,7 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   playpass_renewal: ["guardian_first_name", "plan", "amount", "added", "balance", "next_renewal", "month", "portal_link"],
   playpass_payment_failed: ["guardian_first_name", "amount", "reason"],
   playpass_change: ["guardian_first_name", "change_summary"],
-  circle_week_release: ["guardian_first_name", "week", "public_opens", "balance", "book_link"],
+  circle_week_release: ["guardian_first_name", "week", "week_short", "public_opens", "balance", "book_link"],
   circle_low_balance: ["guardian_first_name", "balance", "next_renewal", "portal_link"],
   staff_membership_update: ["event", "family_name", "details", "link"],
   yalla_cancellation: ["guardian_first_name", "booking_details", "reason", "amount", "credit_amount", "bonus_percent"],
@@ -743,6 +745,7 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   eligible_services: "anything you book on our website (Yalla Flex, Camp Yalla, Yalla Happenings and the spaces you reserve)",
   month: "January",
   week: "Monday, January 11 – Sunday, January 17",
+  week_short: "Jan 11 – 17",
   public_opens: "Saturday, January 9 at 6:00pm",
   next_renewal: "Tuesday, December 1",
   guardian_first_name: "Jordan",

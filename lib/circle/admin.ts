@@ -6,6 +6,7 @@
  * not new cash, so they're never added to receipts.
  */
 import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
+import { hasPriority } from "./priority";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
 import { auditLog, families, guardians, invoices, payments, playPassCharges, playPassPlans, playPassSubscriptions, programs, sessions, walletAllocations, walletEntries } from "@/lib/db/schema";
@@ -229,6 +230,8 @@ export async function outstandingBalances(db: Executor) {
 
 /** Turn the weekly Circle release on or off for a program (Settings → Yalla Circle sets the day, time and window). */
 export async function setWeeklyRelease(db: Executor, actor: Actor, programId: string, on: boolean) {
+  const [prog] = await db.select({ slug: programs.slug }).from(programs).where(eq(programs.id, programId));
+  if (on && prog && !hasPriority(prog.slug)) throw new OpsError("invalid", "Circle priority booking is for Yalla Flex only.");
   const [p] = await db.update(programs).set({ weeklyRelease: on, updatedAt: new Date() }).where(eq(programs.id, programId)).returning();
   if (!p) throw new OpsError("not_found", "Program not found.");
   await audit(db, actor, { action: "circle.weekly_release", entityType: "program", entityId: p.id, summary: `${p.name}: weekly Circle release ${on ? "on" : "off"}` });
@@ -243,6 +246,8 @@ export async function setCircleSpots(
   actor: Actor,
   input: { programId: string; from: string; to: string; weekdays: number[]; spots: number; cohortId?: string | null; minAgeMonths?: number | null },
 ) {
+  const [prog] = await db.select({ slug: programs.slug }).from(programs).where(eq(programs.id, input.programId));
+  if (input.spots > 0 && !hasPriority(prog?.slug)) throw new OpsError("invalid", "Circle spots are for Yalla Flex only.");
   if (!Number.isInteger(input.spots) || input.spots < 0 || input.spots > 50) throw new OpsError("invalid", "Enter a number of spots from 0 to 50.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.from) || !/^\d{4}-\d{2}-\d{2}$/.test(input.to) || input.to < input.from) throw new OpsError("invalid", "Choose a date range.");
   if (!input.weekdays.length) throw new OpsError("invalid", "Choose at least one day of the week.");
