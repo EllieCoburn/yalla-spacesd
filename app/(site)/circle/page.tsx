@@ -419,8 +419,6 @@ export default async function CirclePage() {
             </p>
           </div>
           <Reveal className="min-w-0 lg:col-span-7">
-            <p className="display text-[1.5rem]">A family in the Circle</p>
-            <p className="mt-1 mb-8 text-[0.95rem] text-ink-soft">See how one family makes the most of their membership.</p>
             {debits.length ? <FamilyWallet startCents={mid.allocationCents} debits={debits} title={mid.name} note="in monthly credit" /> : null}
           </Reveal>
         </div>
