@@ -5,7 +5,7 @@ import { LoopDivider } from "@/components/brand/LoopDivider";
 import { CircleCalculator } from "@/components/circle/CircleCalculator";
 import { circleFaqData } from "@/components/circle/faq-data";
 import { FaqAccordion } from "@/components/faq/FaqAccordion";
-import { CircleMark, ContributionBar, FamilyWallet, SiblingWeek, StepArt } from "@/components/circle/graphics";
+import { CircleMark, ContributionBar, FamilyWallet, StepArt } from "@/components/circle/graphics";
 import { WeekPlanner } from "@/components/circle/WeekPlanner";
 import { AttendanceIcon, AttendanceTag } from "@/components/site/AttendanceTag";
 import { CtaBand } from "@/components/site/PageParts";
@@ -96,13 +96,13 @@ export default async function CirclePage() {
   const immersive = svc("immersive-play");
   const evening = svc("yalla-after-hours");
 
-  // The family wallet, with today's prices.
+  // "A family in the Circle": one family's week, in order, at today's prices.
   const debits = [
     flexSaplings ? { child: "Ava", what: "Flex full day", when: "Tuesday", cents: flexSaplings.fullCents } : null,
-    weekend ? { child: "Leo", what: "Weekend Play", when: "Saturday", cents: weekend.cents } : null,
     flexSaplings ? { child: "Ava", what: "Flex half day", when: "Thursday morning", cents: flexSaplings.halfCents } : null,
     evening ? { child: "Ava & Leo", what: "After Hours evening", when: "Friday · family rate", cents: Math.min(evening.cents * 2, FAMILY_RATE.familyCents) } : null,
     immersive ? { child: "Leo", what: "Immersive Play", when: "Saturday morning", cents: immersive.cents } : null,
+    weekend ? { child: "Leo", what: "Weekend Play", when: "Saturday afternoon", cents: weekend.cents } : null,
   ].filter(Boolean) as { child: string; what: string; when: string; cents: number }[];
 
   // A few good questions here; everything else on /circle/questions (both from Admin → FAQs).
@@ -405,28 +405,23 @@ export default async function CirclePage() {
         </div>
       </section>
 
-      {/* One wallet, many children */}
-      <section className="py-20 lg:py-32">
-        <div className="shell grid gap-16 lg:grid-cols-12">
+      {/* A place for everyone in your circle */}
+      <section className="py-20 lg:py-28">
+        <div className="shell grid items-center gap-14 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-5">
             <Index n="05">One membership for the whole family</Index>
             <h2 className="display mt-6 text-[clamp(2.2rem,1.5rem+2.2vw,3.4rem)]">
-              One balance for <em>all of your children.</em>
+              A place for <em>everyone in your circle.</em>
             </h2>
             <p className="mt-6 text-[1.05rem] text-ink-soft">
-              Your balance belongs to your whole household. A camp day for one child and a morning at Flex for another come out of the same wallet, on whichever days you
-              choose.
+              When you join Yalla Circle, your whole family becomes part of our community. From weekday coworking and childcare to weekend play, seasonal camps, and evenings
+              out, your shared monthly balance gives you the freedom to experience Yalla in whatever way fits your family best.
             </p>
-            {flexSaplings && immersive ? (
-              <div className="mt-12">
-                <p className="eyebrow mb-4 text-[0.6rem] text-ink-soft">Siblings, same membership, same week</p>
-                <SiblingWeek a={{ name: "Mila", what: "Flex day", day: 2, cents: flexSaplings.fullCents }} b={{ name: "Theo", what: "Play", day: 5, cents: immersive.cents }} startCents={mid.allocationCents} />
-              </div>
-            ) : null}
           </div>
-          <Reveal className="min-w-0 lg:col-span-6 lg:col-start-7">
-            {debits.length ? <FamilyWallet startCents={mid.allocationCents} debits={debits} /> : null}
-            <p className="mt-6 text-[0.8rem] text-ink-soft">At today’s prices, with {mid.name}.</p>
+          <Reveal className="min-w-0 lg:col-span-7">
+            <p className="display text-[1.5rem]">A family in the Circle</p>
+            <p className="mt-1 mb-8 text-[0.95rem] text-ink-soft">See how one family makes the most of their membership.</p>
+            {debits.length ? <FamilyWallet startCents={mid.allocationCents} debits={debits} title={mid.name} note="in monthly credit" /> : null}
           </Reveal>
         </div>
       </section>

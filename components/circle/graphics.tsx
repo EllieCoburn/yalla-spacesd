@@ -92,18 +92,18 @@ export function ContributionBar({ priceCents, allocationCents, size = "md", labe
 type WalletDebit = { child: string; what: string; when: string; cents: number };
 
 /** One household wallet funding different children's reservations. */
-export function FamilyWallet({ startCents, debits }: { startCents: number; debits: WalletDebit[] }) {
+export function FamilyWallet({ startCents, debits, title = "Family wallet", note = "this month" }: { startCents: number; debits: WalletDebit[]; title?: string; note?: string }) {
   let running = startCents;
   const rows = debits.map((d) => ({ ...d, after: (running -= d.cents) }));
   const left = rows.at(-1)?.after ?? startCents;
   return (
-    <figure aria-label={`One family wallet of ${usd(startCents)} pays for ${debits.length} reservations across ${new Set(debits.map((d) => d.child)).size} children, leaving ${usd(left)}.`} className="grid items-center gap-8 sm:grid-cols-[auto_1fr]">
+    <figure aria-label={`${title}: ${usd(startCents)} ${note} pays for ${debits.length} reservations across ${new Set(debits.map((d) => d.child)).size} children, leaving ${usd(left)}.`} className="grid items-center gap-8 sm:grid-cols-[auto_1fr]">
       <div aria-hidden className="relative mx-auto grid h-44 w-44 place-items-center rounded-full bg-ink text-center text-chalk sm:h-52 sm:w-52">
         <div className="absolute inset-[-10px] rounded-full border border-blue/40" />
         <div>
-          <p className="eyebrow text-[0.58rem] text-chalk/70">Family wallet</p>
+          <p className="eyebrow text-[0.58rem] text-chalk/70">{title}</p>
           <p className="display mt-2 text-[2.4rem]">{usd(startCents)}</p>
-          <p className="mt-1 text-[0.78rem] text-chalk/70">this month</p>
+          <p className="mt-1 text-[0.78rem] text-chalk/70">{note}</p>
         </div>
       </div>
       <ol aria-hidden className="relative space-y-2.5 border-l border-dashed border-blue/50 pl-6">
@@ -123,53 +123,6 @@ export function FamilyWallet({ startCents, debits }: { startCents: number; debit
           </li>
         ))}
       </ol>
-    </figure>
-  );
-}
-
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-
-
-/** A month where every week looks different: no fixed schedule. */
-/** Two children, one membership: one on a weekday, the other on Saturday, both drawing on the same balance. */
-export function SiblingWeek({ a, b, startCents }: { a: { name: string; what: string; day: number; cents: number }; b: { name: string; what: string; day: number; cents: number }; startCents: number }) {
-  const lane = (c: typeof a, tone: string) => (
-    <div className="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))] items-center gap-1 sm:grid-cols-[6rem_repeat(7,minmax(0,1fr))]">
-      <span className="font-serif text-[1rem] text-ink">{c.name}</span>
-      {DAYS.map((d, i) => (
-        <span key={d} className={`relative h-11 rounded-sm ${i >= 5 ? "bg-mist/70" : "bg-sand/45"}`}>
-          {i === c.day ? (
-            <span className={`circle-pop absolute inset-0.5 flex items-center justify-center rounded-sm text-center text-[0.62rem] leading-tight text-chalk sm:text-[0.72rem] ${tone}`}>
-              {c.what}
-            </span>
-          ) : null}
-        </span>
-      ))}
-    </div>
-  );
-  return (
-    <figure aria-label={`${a.name} and ${b.name} share one membership: ${a.name} has ${a.what} on ${DAYS[a.day]}, ${b.name} has ${b.what} on ${DAYS[b.day]}. Both are paid from the same ${usd(startCents)} balance.`}>
-      <div aria-hidden className="space-y-1.5">
-        <div className="grid grid-cols-[4.5rem_repeat(7,minmax(0,1fr))] gap-1 text-center text-[0.62rem] tracking-[0.14em] text-ink-soft uppercase sm:grid-cols-[6rem_repeat(7,minmax(0,1fr))] sm:text-[0.68rem]">
-          <span />
-          {DAYS.map((d) => (
-            <span key={d}>{d.slice(0, 2)}</span>
-          ))}
-        </div>
-        {lane(a, "bg-ink")}
-        {lane(b, "bg-blue")}
-      </div>
-      <figcaption aria-hidden className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-[0.88rem]">
-        <span className="flex items-center gap-2">
-          <CircleMark className="h-5 w-5" />
-          One balance: {usd(startCents)}
-        </span>
-        <span className="tabular-nums text-ink-soft">
-          −{usd(a.cents)} {a.name} · −{usd(b.cents)} {b.name}
-        </span>
-        <span className="font-medium tabular-nums">{usd(startCents - a.cents - b.cents)} left</span>
-      </figcaption>
     </figure>
   );
 }
