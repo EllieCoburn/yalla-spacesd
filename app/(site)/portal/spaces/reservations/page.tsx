@@ -25,7 +25,7 @@ function when(r: MyReservation) {
   const a = r.intervals[0];
   const z = r.intervals[r.intervals.length - 1];
   const time = `${fmtTime(a.start)} – ${fmtTime(a.end)}`;
-  return r.intervals.length > 1 ? { date: `${fmtDate(a.localDate, "EEE MMM d")} – ${fmtDate(z.localDate, "EEE MMM d")}`, time: `${time} each day` } : { date: fmtDate(a.localDate, "EEEE, MMMM d"), time };
+  return r.intervals.length > 1 ? { date: `${fmtDate(a.localDate, "EEE, MMM d")} – ${fmtDate(z.localDate, "EEE, MMM d")}`, time: `${time} each day` } : { date: fmtDate(a.localDate, "EEEE, MMMM d"), time };
 }
 
 function duration(r: MyReservation) {

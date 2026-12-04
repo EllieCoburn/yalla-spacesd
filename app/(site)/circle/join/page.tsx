@@ -9,8 +9,8 @@ import { ContributionBar } from "@/components/circle/graphics";
 import { eligibleServicesLabel } from "@/lib/circle/catalog";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { playPassPlans } from "@/lib/db/schema";
-import { openSubscription, proration } from "@/lib/circle/membership";
-import { addDaysISO, fmtDate, todayLA } from "@/lib/time";
+import { circleStartDate, openSubscription, proration } from "@/lib/circle/membership";
+import { addDaysISO, fmtDate } from "@/lib/time";
 import { getGuardian } from "../../portal/session";
 
 export const metadata: Metadata = { title: "Join Yalla Circle", robots: { index: false } };
@@ -48,7 +48,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
   const eligible = await eligibleServicesLabel(db);
   const g = await getGuardian();
   const existing = g ? await openSubscription(db, g.familyId) : null;
-  const today = todayLA();
+  const today = circleStartDate();
   const p = proration(plan, today);
   const renewal = fmtDate(p.nextRenewalOn, "EEEE, MMMM d");
   const look = PLAN_LOOK[plan.tier] ?? PLAN_LOOK["circle-500"];

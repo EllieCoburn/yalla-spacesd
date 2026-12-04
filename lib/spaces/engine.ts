@@ -493,9 +493,9 @@ export function describeWhen(intervals: { localDate: string; startsAt: string | 
   const last = intervals[intervals.length - 1];
   if (intervals.length > 1) {
     const late = fmtTime(first.startsAt) !== fmtTime(last.startsAt);
-    return `${fmtDate(first.localDate, "EEE MMM d")} – ${fmtDate(last.localDate, "EEE MMM d")}, ${fmtTime(last.startsAt)} – ${fmtTime(last.endsAt)} daily${late ? ` (from ${fmtTime(first.startsAt)} on the first day)` : ""}`;
+    return `${fmtDate(first.localDate, "EEE, MMM d")} – ${fmtDate(last.localDate, "EEE, MMM d")}, ${fmtTime(last.startsAt)} – ${fmtTime(last.endsAt)} daily${late ? ` (from ${fmtTime(first.startsAt)} on the first day)` : ""}`;
   }
-  return `${fmtDate(first.localDate, "EEE MMM d")}, ${fmtTime(first.startsAt)} – ${fmtTime(first.endsAt)}`;
+  return `${fmtDate(first.localDate, "EEE, MMM d")}, ${fmtTime(first.startsAt)} – ${fmtTime(first.endsAt)}`;
 }
 
 function describeGroupLine(ws: Pick<Workspace, "name" | "category">, type: BookingType, intervals: Quote["intervals"]) {

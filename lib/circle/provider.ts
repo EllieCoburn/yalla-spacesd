@@ -32,6 +32,8 @@ export interface MembershipBilling {
     anchor: number | null;
     customerEmail?: string;
     customerRef?: string | null;
+    /** Unix seconds when an unfinished checkout closes. */
+    expiresAt?: number;
     successUrl: string;
     cancelUrl: string;
     idempotencyKey: string;
@@ -118,6 +120,7 @@ export const stripeMembershipBilling: MembershipBilling = {
         mode: "subscription",
         ...(input.customerRef ? { customer: input.customerRef } : { customer_email: input.customerEmail }),
         line_items: lineItems,
+        ...(input.expiresAt ? { expires_at: input.expiresAt } : {}),
         success_url: input.successUrl,
         cancel_url: input.cancelUrl,
         metadata,

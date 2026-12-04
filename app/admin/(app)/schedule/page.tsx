@@ -41,7 +41,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader
         title="Schedule"
-        subtitle={view === "day" ? fmtDate(anchor, "EEEE d MMMM yyyy") : `Week of ${fmtDate(monday, "d MMMM yyyy")}`}
+        subtitle={view === "day" ? fmtDate(anchor, "EEEE, MMMM d, yyyy") : `Week of ${fmtDate(monday, "MMMM d, yyyy")}`}
         actions={
           <div className="flex flex-wrap items-center gap-1">
             <div className="mr-2 inline-flex rounded-lg border border-ink/15 bg-white p-0.5" role="group" aria-label="View">
@@ -177,7 +177,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
                   <span>
                     <span className="block font-medium text-ink">{b.reason}</span>
                     <span className="text-[0.78rem] text-ink-soft">
-                      {b.startsOn === b.endsOn ? fmtDate(b.startsOn) : `${fmtDate(b.startsOn, "EEE d MMM")} – ${fmtDate(b.endsOn)}`} · {p?.name ?? "All programs"}
+                      {b.startsOn === b.endsOn ? fmtDate(b.startsOn) : `${fmtDate(b.startsOn, "EEE, MMM d")} – ${fmtDate(b.endsOn)}`} · {p?.name ?? "All programs"}
                       {l ? ` · ${l.name}` : ""}
                     </span>
                   </span>

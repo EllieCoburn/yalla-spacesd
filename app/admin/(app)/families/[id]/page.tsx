@@ -173,7 +173,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                         {c.preferredName ? `${c.preferredName} (${c.firstName})` : c.firstName} {c.lastName}
                       </span>
                       <span className="text-[0.8rem] text-ink-soft">
-                        {ageLabel(c.birthDate, today)} · born {fmtDate(c.birthDate, "d MMM yyyy")}
+                        {ageLabel(c.birthDate, today)} · born {fmtDate(c.birthDate, "MMM d, yyyy")}
                         {c.cohortName ? ` · ${c.cohortName}` : " · no cohort"}
                       </span>
                     </span>
@@ -234,8 +234,8 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                           </span>
                           <span className="text-[0.78rem] text-ink-soft">
                             {m.weekdays.map((w) => WEEKDAY[w]).join(", ")} · {m.dayLength === "half" ? "Half day" : "Full day"}
-                            {m.earlyBird ? " + Early Bird" : ""} · from {fmtDate(m.startsOn, "d MMM yyyy")}
-                            {m.endsOn ? ` to ${fmtDate(m.endsOn, "d MMM yyyy")}` : ""}
+                            {m.earlyBird ? " + Early Bird" : ""} · from {fmtDate(m.startsOn, "MMM d, yyyy")}
+                            {m.endsOn ? ` to ${fmtDate(m.endsOn, "MMM d, yyyy")}` : ""}
                           </span>
                         </span>
                         <Status kind="membership" value={m.status} />
@@ -259,8 +259,8 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                       <span>
                         <span className="block text-[0.88rem] text-ink">{b.programs.join(", ")}</span>
                         <span className="text-[0.78rem] text-ink-soft">
-                          {b.booking.reference} · {fmtDate(b.firstDate, "EEE d MMM")}
-                          {b.lastDate !== b.firstDate ? `–${fmtDate(b.lastDate, "EEE d MMM")}` : ""} · {b.children.join(", ") || "Family booking"}
+                          {b.booking.reference} · {fmtDate(b.firstDate, "EEE, MMM d")}
+                          {b.lastDate !== b.firstDate ? `–${fmtDate(b.lastDate, "EEE, MMM d")}` : ""} · {b.children.join(", ") || "Family booking"}
                         </span>
                       </span>
                       <Status kind="booking" value={b.booking.status} />
@@ -276,7 +276,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                       <li key={b.booking.id}>
                         <Link href={`/admin/bookings/${b.booking.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-2.5 hover:bg-mist/30">
                           <span className="text-[0.84rem] text-ink">
-                            {b.programs.join(", ")} <span className="text-ink-soft">· {b.booking.reference} · {fmtDate(b.firstDate, "d MMM yyyy")}</span>
+                            {b.programs.join(", ")} <span className="text-ink-soft">· {b.booking.reference} · {fmtDate(b.firstDate, "MMM d, yyyy")}</span>
                           </span>
                           <Status kind="booking" value={b.booking.status} />
                         </Link>
@@ -313,7 +313,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                           {c.childName ? <span className="text-ink-soft"> · {c.childName}</span> : null}
                         </p>
                         <p className="text-[0.74rem] text-ink-soft">
-                          Signed {fmtDate(localDateOf(c.signedAt), "d MMM yyyy")}
+                          Signed {fmtDate(localDateOf(c.signedAt), "MMM d, yyyy")}
                           {c.signerName ? ` by ${c.signerName}` : ""}
                           {c.bookingReference ? ` · booking ${c.bookingReference}` : ""}
                         </p>
@@ -351,7 +351,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                         <span className="min-w-0">
                           <span className="block truncate text-[0.84rem] text-ink">{inv.description ?? inv.number}</span>
                           <span className="text-[0.74rem] text-ink-soft">
-                            {inv.number} · {fmtDate(localDateOf(inv.issuedAt), "d MMM yyyy")} · total <Money cents={inv.totals.total} />
+                            {inv.number} · {fmtDate(localDateOf(inv.issuedAt), "MMM d, yyyy")} · total <Money cents={inv.totals.total} />
                             {inv.totals.refunded ? (
                               <>
                                 {" "}
@@ -385,7 +385,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                 cols={2}
                 items={[
                   { label: "Available to spend", value: <span className="text-[1.05rem] font-medium"><Money cents={wallet.availableCents} /></span> },
-                  { label: "Yalla Wallet", value: <>{<Money cents={wallet.creditCents} />}{wallet.walletPromoCents ? <span className="block text-[0.74rem] text-ink-soft"><Money cents={wallet.walletPromoCents} /> promotional{wallet.nextCreditExpiry ? `, deadline ${fmtDate(wallet.nextCreditExpiry, "d MMM yyyy")}` : ""}; the rest doesn’t expire</span> : <span className="block text-[0.74rem] text-ink-soft">doesn’t expire</span>}</> },
+                  { label: "Yalla Wallet", value: <>{<Money cents={wallet.creditCents} />}{wallet.walletPromoCents ? <span className="block text-[0.74rem] text-ink-soft"><Money cents={wallet.walletPromoCents} /> promotional{wallet.nextCreditExpiry ? `, deadline ${fmtDate(wallet.nextCreditExpiry, "MMM d, yyyy")}` : ""}; the rest doesn’t expire</span> : <span className="block text-[0.74rem] text-ink-soft">doesn’t expire</span>}</> },
                   ...(wallet.passCents ? [{ label: "Circle balance (separate)", value: <Money cents={wallet.passCents} /> }] : []),
                 ]}
               />
@@ -397,7 +397,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="min-w-0 truncate text-ink">{e.note ?? e.kind.replace(/_/g, " ")}</span>
                         <span className="flex shrink-0 items-baseline gap-3">
-                          <span className="text-[0.74rem] text-ink-soft">{fmtDate(localDateOf(e.createdAt), "d MMM")}</span>
+                          <span className="text-[0.74rem] text-ink-soft">{fmtDate(localDateOf(e.createdAt), "MMM d")}</span>
                           <span className={e.amountCents < 0 ? "text-ink-soft" : "font-medium text-[#2c6447]"}>
                             {e.amountCents > 0 ? "+" : ""}
                             <Money cents={e.amountCents} />

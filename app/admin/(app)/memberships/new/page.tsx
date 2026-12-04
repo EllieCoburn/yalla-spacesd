@@ -145,12 +145,12 @@ export default async function NewMembershipPage({ searchParams }: { searchParams
           {check && child && cohort ? (
             <Card title="2 · Availability">
               <p className="text-[0.88rem] text-ink">
-                {check.sessions} matching {cohort.name} sessions scheduled from {fmtDate(start, "d MMM")} to {fmtDate(check.horizon, "d MMM yyyy")}.
+                {check.sessions} matching {cohort.name} sessions scheduled from {fmtDate(start, "MMM d")} to {fmtDate(check.horizon, "MMM d, yyyy")}.
               </p>
               {check.full.length ? (
                 <div className="mt-3">
                   <Notice tone="critical" title={`The cohort is full on ${check.full.length} date${check.full.length === 1 ? "" : "s"}`}>
-                    {check.full.slice(0, 8).map((d) => fmtDate(d, "EEE d MMM")).join(", ")}
+                    {check.full.slice(0, 8).map((d) => fmtDate(d, "EEE, MMM d")).join(", ")}
                     {check.full.length > 8 ? ` and ${check.full.length - 8} more` : ""}. Choose different days, a later start, or another cohort.
                   </Notice>
                 </div>

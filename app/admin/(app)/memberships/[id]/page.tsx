@@ -235,7 +235,7 @@ export default async function MembershipPage({ params, searchParams }: { params:
                 <Table head={["Due", "Description", "Amount", "Status"]} dense>
                   {d.charges.map((ch) => (
                     <tr key={ch.id}>
-                      <td className="whitespace-nowrap">{fmtDate(ch.scheduledFor, "d MMM yyyy")}</td>
+                      <td className="whitespace-nowrap">{fmtDate(ch.scheduledFor, "MMM d, yyyy")}</td>
                       <td>{ch.description}</td>
                       <td>
                         <Money cents={ch.amountCents} />
@@ -268,7 +268,7 @@ export default async function MembershipPage({ params, searchParams }: { params:
                       <span className="text-[0.84rem] text-ink">
                         {r.co.name} · {r.m.weekdays.map((w) => WEEKDAY[w]).join(", ")}
                         <span className="block text-[0.74rem] text-ink-soft">
-                          {fmtDate(r.m.startsOn, "d MMM yyyy")}–{r.m.endsOn ? fmtDate(r.m.endsOn, "d MMM yyyy") : "ongoing"}
+                          {fmtDate(r.m.startsOn, "MMM d, yyyy")}–{r.m.endsOn ? fmtDate(r.m.endsOn, "MMM d, yyyy") : "ongoing"}
                         </span>
                       </span>
                       <Status kind="membership" value={r.m.status} />

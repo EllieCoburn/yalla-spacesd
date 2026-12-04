@@ -83,7 +83,7 @@ export async function createMembership(db: DB, actor: Actor, input: MembershipIn
       sessionRows.map((s) => s.id),
     );
     const check = await membershipCapacityCheck(tx, input);
-    if (check.full.length) throw new OpsError("capacity", `The cohort is full on ${check.full.slice(0, 3).map((d) => fmtDate(d, "EEE d MMM")).join(", ")}${check.full.length > 3 ? ` and ${check.full.length - 3} more dates` : ""}.`, check);
+    if (check.full.length) throw new OpsError("capacity", `The cohort is full on ${check.full.slice(0, 3).map((d) => fmtDate(d, "EEE, MMM d")).join(", ")}${check.full.length > 3 ? ` and ${check.full.length - 3} more dates` : ""}.`, check);
     const [m] = await tx
       .insert(memberships)
       .values({ ...input, endsOn: input.endsOn ?? null, notes: input.notes ?? null, status: statusFor(input.startsOn, input.endsOn) })
@@ -148,7 +148,7 @@ export async function planChange(db: DB, actor: Actor, membershipId: string, eff
   if (!m) throw new OpsError("not_found", "Membership not found.");
   if (changes.weekdays || changes.cohortId) {
     const check = await membershipCapacityCheck(db, { programId: m.programId, cohortId: changes.cohortId ?? m.cohortId, weekdays: changes.weekdays ?? m.weekdays, startsOn: effectiveOn, endsOn: m.endsOn }, m.id);
-    if (check.full.length) throw new OpsError("capacity", `No room on ${check.full.slice(0, 3).map((d) => fmtDate(d, "EEE d MMM")).join(", ")}.`, check);
+    if (check.full.length) throw new OpsError("capacity", `No room on ${check.full.slice(0, 3).map((d) => fmtDate(d, "EEE, MMM d")).join(", ")}.`, check);
   }
   const [c] = await db.insert(membershipChanges).values({ membershipId, effectiveOn, changes, createdBy: actor.name }).returning();
   await audit(db, actor, { action: "membership.plan_change", entityType: "membership", entityId: membershipId, summary: `Planned change effective ${fmtDate(effectiveOn)}`, changes });

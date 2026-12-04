@@ -195,7 +195,7 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
             <Table dense head={["Date", "Entry", "Amount"]}>
               {activity.map((e) => (
                 <tr key={e.id}>
-                  <td className="whitespace-nowrap">{fmtDate(localDateOf(e.createdAt), "d MMM")}</td>
+                  <td className="whitespace-nowrap">{fmtDate(localDateOf(e.createdAt), "MMM d")}</td>
                   <td>
                     {KIND[e.kind] ?? e.kind}
                     <span className="block text-[0.75rem] text-ink-soft">
@@ -250,7 +250,7 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
               <Table dense head={["Date", "Type", "Amount", "Status"]}>
                 {charges.map((c) => (
                   <tr key={c.id}>
-                    <td>{fmtDate(localDateOf(c.createdAt), "d MMM yyyy")}</td>
+                    <td>{fmtDate(localDateOf(c.createdAt), "MMM d, yyyy")}</td>
                     <td>{c.reason}</td>
                     <td>
                       <Money cents={c.amountCents} />
@@ -275,7 +275,7 @@ export default async function FamilyPlayPass({ params }: { params: Promise<{ fam
                 {upcoming.map((r) => (
                   <tr key={r.i.id}>
                     <td className="whitespace-nowrap">
-                      {fmtDate(r.s.localDate, "EEE d MMM")} {fmtTime(r.s.startsAt)}
+                      {fmtDate(r.s.localDate, "EEE, MMM d")} {fmtTime(r.s.startsAt)}
                     </td>
                     <td>{r.p.name}</td>
                     <td>

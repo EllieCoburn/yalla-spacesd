@@ -112,7 +112,7 @@ export default async function FlexPage({ searchParams }: { searchParams: Promise
               {weeks.map((days, w) =>
                 days.length ? (
                   <div key={w}>
-                    <p className="mb-2 text-[0.78rem] tracking-[0.08em] text-ink-soft uppercase">Week of {fmtDate(addDaysISO(monday, w * 7), "d MMMM")}</p>
+                    <p className="mb-2 text-[0.78rem] tracking-[0.08em] text-ink-soft uppercase">Week of {fmtDate(addDaysISO(monday, w * 7), "MMMM d")}</p>
                     <div className="overflow-x-auto">
                       <div className="grid min-w-[54rem] grid-cols-[7rem_repeat(5,1fr)] gap-2">
                         <span />
@@ -124,7 +124,7 @@ export default async function FlexPage({ searchParams }: { searchParams: Promise
                         <span className="text-[0.75rem] font-medium">Early Bird</span>
                         {days.map((d) => (
                           <div key={d.date} className="contents">
-                            <span className="self-center text-[0.84rem]">{fmtDate(d.date, "EEE d MMM")}</span>
+                            <span className="self-center text-[0.84rem]">{fmtDate(d.date, "EEE, MMM d")}</span>
                             {d.groups.map((cell) => {
                               const g = FLEX_GROUPS.find((x) => x.key === cell.key)!;
                               return cell.sessionId && !cell.closed ? (
@@ -134,7 +134,7 @@ export default async function FlexPage({ searchParams }: { searchParams: Promise
                                   sessionId={cell.sessionId}
                                   released={cell.released}
                                   booked={cell.booked}
-                                  label={`${g.label} on ${fmtDate(d.date, "EEE d MMM")}`}
+                                  label={`${g.label} on ${fmtDate(d.date, "EEE, MMM d")}`}
                                   canEdit={canEdit}
                                 />
                               ) : (
@@ -152,7 +152,7 @@ export default async function FlexPage({ searchParams }: { searchParams: Promise
                                 seats={d.earlyBird.seats}
                                 booked={d.earlyBird.booked}
                                 needsAnswer={d.groups.some((c) => !c.closed && c.released > c.booked)}
-                                label={fmtDate(d.date, "EEE d MMM")}
+                                label={fmtDate(d.date, "EEE, MMM d")}
                                 canEdit={canEdit}
                               />
                             )}

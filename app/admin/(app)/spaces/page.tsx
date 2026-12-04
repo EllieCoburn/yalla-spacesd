@@ -95,7 +95,7 @@ export default async function SpacesAdmin({ searchParams }: { searchParams: Prom
       </div>
 
       <Card
-        title={view === "week" ? `Week of ${fmtDate(weekStart, "EEE d MMM")}` : fmtDate(date, "EEEE d MMMM")}
+        title={view === "week" ? `Week of ${fmtDate(weekStart, "EEE, MMM d")}` : fmtDate(date, "EEEE, MMMM d")}
         actions={
           <div className="flex flex-wrap items-center gap-1">
             <Link className={btn.ghost} href={q({ view: "day" })} aria-current={view === "day" ? "page" : undefined}>

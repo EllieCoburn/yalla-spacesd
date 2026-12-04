@@ -184,7 +184,7 @@ async function ListView({ sp, keep, billing, forms }: { sp: SP; keep: (e: Record
               <span className="block text-ink">{r.programs.join(", ")}</span>
               {r.firstSession ? (
                 <Link href={`/admin/sessions/${r.firstSession.id}`} className="text-[0.78rem] text-ink-soft hover:text-blue">
-                  {fmtDate(r.firstSession.localDate, "EEE d MMM")} · {fmtTime(r.firstSession.startsAt)}–{fmtTime(r.firstSession.endsAt)}
+                  {fmtDate(r.firstSession.localDate, "EEE, MMM d")} · {fmtTime(r.firstSession.startsAt)}–{fmtTime(r.firstSession.endsAt)}
                 </Link>
               ) : null}
             </td>
@@ -234,7 +234,7 @@ async function WeekView({ sp }: { sp: SP }) {
   const today = todayLA();
   return (
     <Card
-      title={`Week of ${fmtDate(monday, "d MMMM yyyy")}`}
+      title={`Week of ${fmtDate(monday, "MMMM d, yyyy")}`}
       actions={
         <span className="flex gap-1">
           <Link className={btn.ghost} href={week(addDaysISO(monday, -7))} aria-label="Previous week">
@@ -256,7 +256,7 @@ async function WeekView({ sp }: { sp: SP }) {
             .filter((r) => r.session.localDate === d)
             .sort((a, b) => a.session.startsAt.getTime() - b.session.startsAt.getTime() || (a.session.title ?? a.program.name).localeCompare(b.session.title ?? b.program.name));
           return (
-            <section key={d} className={`min-h-40 p-3 ${d === today ? "bg-mist/30" : ""}`} aria-label={fmtDate(d, "EEEE d MMMM")}>
+            <section key={d} className={`min-h-40 p-3 ${d === today ? "bg-mist/30" : ""}`} aria-label={fmtDate(d, "EEEE, MMMM d")}>
               <h3 className="mb-2 flex items-baseline justify-between text-[0.78rem] font-medium text-ink">
                 <span>{fmtDate(d, "EEE")}</span>
                 <span className={`tabular-nums ${d === today ? "rounded-full bg-blue px-1.5 text-white" : "text-ink-soft"}`}>{fmtDate(d, "d")}</span>

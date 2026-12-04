@@ -37,7 +37,7 @@ export default async function LateSignOutsPage() {
                       </Link>
                       <span className="text-ink-soft">
                         {" "}
-                        · {r.s.title ?? r.p.name}, {fmtDate(r.s.localDate, "EEE d MMM")} (ended {fmtTime(r.s.endsAt)})
+                        · {r.s.title ?? r.p.name}, {fmtDate(r.s.localDate, "EEE, MMM d")} (ended {fmtTime(r.s.endsAt)})
                       </span>
                     </>
                   }

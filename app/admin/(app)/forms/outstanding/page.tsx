@@ -30,7 +30,7 @@ export default async function OutstandingPage({ searchParams }: { searchParams: 
       <PageHeader
         back={{ href: "/admin/forms", label: "Forms & waivers" }}
         title="Outstanding paperwork"
-        subtitle={`Children and families attending ${fmtDate(from, "EEE d MMM")} – ${fmtDate(to, "EEE d MMM")} with something missing, expired or needing a new signature.`}
+        subtitle={`Children and families attending ${fmtDate(from, "EEE, MMM d")} – ${fmtDate(to, "EEE, MMM d")} with something missing, expired or needing a new signature.`}
       />
       <FilterBar action="/admin/forms/outstanding">
         <FilterField label="Attending from">
@@ -92,7 +92,7 @@ export default async function OutstandingPage({ searchParams }: { searchParams: 
                             "Whole family"
                           )}
                           {ENF[i.enforcement] ? ` · ${ENF[i.enforcement]}` : ""}
-                          {i.expiresOn && i.state === "expired" ? ` · expired ${fmtDate(i.expiresOn, "d MMM yyyy")}` : ""}
+                          {i.expiresOn && i.state === "expired" ? ` · expired ${fmtDate(i.expiresOn, "MMM d, yyyy")}` : ""}
                         </span>
                       </span>
                       <span className="flex items-center gap-2">

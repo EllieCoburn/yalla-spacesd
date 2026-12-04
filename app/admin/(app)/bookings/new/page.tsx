@@ -102,7 +102,7 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
       options.push({
         id: s.id,
         label: s.title ?? program.name,
-        date: fmtDate(s.localDate, "EEE d MMM"),
+        date: fmtDate(s.localDate, "EEE, MMM d"),
         time: `${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)}`,
         cohortName,
         remaining: a.remaining,

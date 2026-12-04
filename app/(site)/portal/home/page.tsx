@@ -367,7 +367,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                     {c.preferredName || c.firstName} {c.lastName}
                   </p>
                   <p className="mt-1 text-[0.88rem] text-ink-soft">
-                    Born {fmtDate(c.birthDate, "d MMMM yyyy")} · {ageLabel(c.birthDate, today)}
+                    Born {fmtDate(c.birthDate, "MMMM d, yyyy")} · {ageLabel(c.birthDate, today)}
                     {c.cohort ? ` · ${c.cohort}` : ""}
                   </p>
                   {c.care ? (

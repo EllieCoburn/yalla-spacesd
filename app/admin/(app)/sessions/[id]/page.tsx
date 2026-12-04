@@ -66,7 +66,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
             <Status kind="session" value={s.status} />
           </span>
         }
-        subtitle={`${fmtDate(s.localDate, "EEEE d MMMM yyyy")} · ${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)} · ${d.location?.name ?? "No location"}`}
+        subtitle={`${fmtDate(s.localDate, "EEEE, MMMM d, yyyy")} · ${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)} · ${d.location?.name ?? "No location"}`}
         actions={
           <>
             {can(staff, "roster.view") ? (
@@ -230,7 +230,7 @@ export default async function SessionPage({ params, searchParams }: { params: Pr
                 { label: "Price", value: s.priceCents != null ? <Money cents={s.priceCents} /> : "From the program’s price table" },
                 {
                   label: "Series",
-                  value: d.series ? `${d.series.title ?? "Weekly schedule"} · ${d.series.weekdays.map((w) => WEEKDAY[w]).join(", ")} · ${fmtDate(d.series.starts_on, "d MMM")}–${fmtDate(d.series.ends_on, "d MMM yyyy")}${s.isException ? " · edited individually" : ""}` : "One-off session",
+                  value: d.series ? `${d.series.title ?? "Weekly schedule"} · ${d.series.weekdays.map((w) => WEEKDAY[w]).join(", ")} · ${fmtDate(d.series.starts_on, "MMM d")}–${fmtDate(d.series.ends_on, "MMM d, yyyy")}${s.isException ? " · edited individually" : ""}` : "One-off session",
                 },
                 { label: "Booking window", value: s.bookingOpensAt || s.bookingClosesAt ? `${s.bookingOpensAt ? `Opens ${fmtDateTime(s.bookingOpensAt)}` : ""} ${s.bookingClosesAt ? `Closes ${fmtDateTime(s.bookingClosesAt)}` : ""}` : `Program rules · closes ${p.minNoticeMinutes} min before start` },
               ]}

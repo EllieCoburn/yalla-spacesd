@@ -110,7 +110,7 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
           <Stat label="Waiting" value={new Set(waiting.map((r) => r.f.id)).size} sub={`${waiting.length} request${waiting.length === 1 ? "" : "s"}`} />
           <Stat label="Offers out" value={offers.length} sub={offers.length ? "Spots held while families decide" : "No spots held right now"} />
           <Stat label="Can be offered now" value={openNow} sub={openNow ? "A spot is open for them" : "Every waitlisted session is full"} tone={openNow ? "warning" : undefined} />
-          <Stat label="Next date" value={dates[0] ? dayName(dates[0], today) : "—"} sub={dates[0] ? `${fmtDate(dates[0], "EEE d MMM")} · ${dates.length} date${dates.length === 1 ? "" : "s"} with a waitlist` : "No upcoming waitlists"} />
+          <Stat label="Next date" value={dates[0] ? dayName(dates[0], today) : "—"} sub={dates[0] ? `${fmtDate(dates[0], "EEE, MMM d")} · ${dates.length} date${dates.length === 1 ? "" : "s"} with a waitlist` : "No upcoming waitlists"} />
         </div>
       ) : view === "past" ? (
         <div className="mb-6">
@@ -134,7 +134,7 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
                 <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <h2 id={`d-${date}`} className="font-serif text-[1.35rem] leading-tight text-ink">
                     {date === "any" ? "Any date" : dayName(date, today)}
-                    {date !== "any" ? <span className="ml-2.5 text-[0.82rem] font-sans tracking-[0.06em] text-ink-soft uppercase">{fmtDate(date, "EEE d MMMM")}</span> : null}
+                    {date !== "any" ? <span className="ml-2.5 text-[0.82rem] font-sans tracking-[0.06em] text-ink-soft uppercase">{fmtDate(date, "EEE, MMMM d")}</span> : null}
                   </h2>
                   <p className="text-[0.8rem] text-ink-soft">
                     {plural(bySession.reduce((n, [, rs]) => n + rs.length, 0), "family", "families")} · {plural(bySession.length, "session", "sessions")}
@@ -156,7 +156,7 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
               <Card title="Add a family to a waitlist">
                 <JoinWaitlistForm
                   families={fams}
-                  sessions={upcoming.map(({ s, p }) => ({ id: s.id, label: `${fmtDate(s.localDate, "EEE d MMM")} ${fmtTime(s.startsAt)} · ${s.title ?? p.name}` }))}
+                  sessions={upcoming.map(({ s, p }) => ({ id: s.id, label: `${fmtDate(s.localDate, "EEE, MMM d")} ${fmtTime(s.startsAt)} · ${s.title ?? p.name}` }))}
                 />
               </Card>
             ) : null}
@@ -253,7 +253,7 @@ function EntryRow({ r, view, canManage }: { r: Row; view: View; canManage: boole
         <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.75rem] text-ink-soft">
           {r.e.dayLength ? <Pill tone={r.e.dayLength === "half" ? "info" : "neutral"}>{r.e.dayLength === "half" ? "Half day" : "Full day"}</Pill> : null}
           <span>
-            Joined {fmtDate(localDateOf(r.e.createdAt), "d MMM")}
+            Joined {fmtDate(localDateOf(r.e.createdAt), "MMM d")}
             {r.position ? <span className="md:hidden"> · #{r.position} in line</span> : null}
           </span>
         </span>

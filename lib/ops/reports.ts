@@ -44,7 +44,7 @@ async function bookingsByProgram(db: Executor, f: ReportFilter): Promise<ReportR
       ${f.programId ? sql`AND p.id = ${f.programId}` : sql``}
     GROUP BY p.name, s.local_date
     ORDER BY s.local_date, p.name`);
-  const out = rows.map((r) => ({ date: fmtDate(r.local_date, "EEE d MMM yyyy"), program: r.program, sessions: n(r.sessions), confirmed: n(r.confirmed), cancelled: n(r.cancelled), value: n(r.value) }));
+  const out = rows.map((r) => ({ date: fmtDate(r.local_date, "EEE, MMM d, yyyy"), program: r.program, sessions: n(r.sessions), confirmed: n(r.confirmed), cancelled: n(r.cancelled), value: n(r.value) }));
   return {
     columns: [
       { key: "date", label: "Date" },
@@ -75,7 +75,7 @@ async function occupancy(db: Executor, f: ReportFilter): Promise<ReportResult> {
     const a = avail.get(s.id)!;
     return {
       id: s.id,
-      date: fmtDate(s.localDate, "EEE d MMM yyyy"),
+      date: fmtDate(s.localDate, "EEE, MMM d, yyyy"),
       time: `${fmtTime(s.startsAt)}–${fmtTime(s.endsAt)}`,
       program: s.title ?? p.name,
       capacity: a.effectiveCapacity,
@@ -124,7 +124,7 @@ async function attendance(db: Executor, f: ReportFilter): Promise<ReportResult> 
   const out = rows.map((r) => {
     const o = occById.get(r.id);
     const expected = o ? n(o.booked) + n(o.members) : 0;
-    return { date: fmtDate(r.local_date, "EEE d MMM yyyy"), session: r.title, expected, attended: n(r.checked_in), absent: n(r.absent), unrecorded: Math.max(expected - n(r.recorded), 0) };
+    return { date: fmtDate(r.local_date, "EEE, MMM d, yyyy"), session: r.title, expected, attended: n(r.checked_in), absent: n(r.absent), unrecorded: Math.max(expected - n(r.recorded), 0) };
   });
   return {
     columns: [
@@ -176,7 +176,7 @@ async function waitlistDemand(db: Executor, f: ReportFilter): Promise<ReportResu
   const groups = new Map<string, { program: string; session: string; families: number; children: number; waiting: number; offered: number; accepted: number; expired: number }>();
   for (const r of rows) {
     const key = `${r.p.id}:${r.s?.id ?? "program"}`;
-    const g = groups.get(key) ?? { program: r.p.name, session: r.s ? `${fmtDate(r.s.localDate, "EEE d MMM")} ${fmtTime(r.s.startsAt)}` : "Any date", families: 0, children: 0, waiting: 0, offered: 0, accepted: 0, expired: 0 };
+    const g = groups.get(key) ?? { program: r.p.name, session: r.s ? `${fmtDate(r.s.localDate, "EEE, MMM d")} ${fmtTime(r.s.startsAt)}` : "Any date", families: 0, children: 0, waiting: 0, offered: 0, accepted: 0, expired: 0 };
     g.families++;
     g.children += r.e.partySize;
     if (r.e.status === "waiting") g.waiting++;

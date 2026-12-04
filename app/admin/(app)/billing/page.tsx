@@ -17,7 +17,7 @@ export default async function BillingOverview({ searchParams }: { searchParams: 
   const db = getDb();
   const [o, recentOpen] = await Promise.all([billingOverview(db, period), listInvoices(db, { status: "open", limit: 8 })]);
   const pay = paymentsStatus();
-  const range = `${fmtDate(period.from, "d MMM")} – ${fmtDate(period.to, "d MMM yyyy")}`;
+  const range = `${fmtDate(period.from, "MMM d")} – ${fmtDate(period.to, "MMM d, yyyy")}`;
   const qp = `from=${period.from}&to=${period.to}`;
 
   return (
@@ -85,7 +85,7 @@ export default async function BillingOverview({ searchParams }: { searchParams: 
                         {r.f.name} · {r.i.description}
                       </span>
                       <span className="text-[0.75rem] text-ink-soft">
-                        {r.i.number} · issued {fmtDate(localDateOf(r.i.issuedAt), "d MMM")}
+                        {r.i.number} · issued {fmtDate(localDateOf(r.i.issuedAt), "MMM d")}
                       </span>
                     </span>
                     <span className="flex items-center gap-3">

@@ -845,7 +845,7 @@ export async function joinPublicWaitlist(
       confirmToFamily: false,
       topic: sx ? topicForProgram(sx.p) : undefined,
       details: [
-        { label: "Session", value: sx ? `${sx.s.title ?? sx.p.name}, ${fmtDate(sx.s.localDate, "EEE MMM d")}` : input.sessionId },
+        { label: "Session", value: sx ? `${sx.s.title ?? sx.p.name}, ${fmtDate(sx.s.localDate, "EEE, MMM d")}` : input.sessionId },
         { label: "Child", value: kid ? `${kid.firstName}, born ${kid.birthDate}` : "" },
       ],
     }).catch((e) => console.error("[waitlist notice failed]", (e as Error).message?.slice(0, 120)));

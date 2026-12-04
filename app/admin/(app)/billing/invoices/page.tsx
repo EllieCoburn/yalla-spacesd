@@ -51,7 +51,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 </td>
                 <td>{f.name}</td>
                 <td className="max-w-[16rem] truncate text-ink-soft">{i.description}</td>
-                <td className="whitespace-nowrap text-ink-soft">{fmtDate(localDateOf(i.issuedAt), "d MMM yyyy")}</td>
+                <td className="whitespace-nowrap text-ink-soft">{fmtDate(localDateOf(i.issuedAt), "MMM d, yyyy")}</td>
                 <td>
                   <Money cents={t.total} />
                 </td>

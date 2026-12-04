@@ -32,7 +32,7 @@ export function fmtDateTime(instant: Date | string): string {
   return format(typeof instant === "string" ? new Date(instant) : instant, "EEE d MMM yyyy, h:mmaaa", { in: inLA });
 }
 
-export function fmtDate(localDate: string, pattern = "EEE d MMM yyyy"): string {
+export function fmtDate(localDate: string, pattern = "EEE, MMM d, yyyy"): string {
   return format(parseISO(localDate), pattern);
 }
 

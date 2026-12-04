@@ -44,7 +44,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
     <>
       <PageHeader
         title="Roster"
-        subtitle={`${fmtDate(date, "EEEE d MMMM yyyy")} · ${date === todayLA() ? `it’s ${nowLA()} Pacific` : "times are Pacific"}`}
+        subtitle={`${fmtDate(date, "EEEE, MMMM d, yyyy")} · ${date === todayLA() ? `it’s ${nowLA()} Pacific` : "times are Pacific"}`}
         actions={
           <div className="flex items-center gap-1">
             {canPdf && list.some((l) => l.expected > 0) ? (

@@ -74,7 +74,7 @@ export default async function DiscountsPage() {
                   <td className="font-mono text-[0.8rem]">{d.code ?? "—"}</td>
                   <td>{d.kind === "percent" ? `${d.value}%` : <Money cents={d.value} />}</td>
                   <td>{d.programIds?.length ? d.programIds.map((id) => programOptions.find((o) => o.value === id)?.label ?? "—").join(", ") : (p?.name ?? "All programs")}</td>
-                  <td className="text-[0.8rem] text-ink-soft">{d.startsOn || d.endsOn ? `${d.startsOn ? fmtDate(d.startsOn, "d MMM") : "…"} – ${d.endsOn ? fmtDate(d.endsOn, "d MMM yyyy") : "…"}` : "Any time"}</td>
+                  <td className="text-[0.8rem] text-ink-soft">{d.startsOn || d.endsOn ? `${d.startsOn ? fmtDate(d.startsOn, "MMM d") : "…"} – ${d.endsOn ? fmtDate(d.endsOn, "MMM d, yyyy") : "…"}` : "Any time"}</td>
                   <td>{d.active ? <Pill tone="positive" icon="check">Active</Pill> : <Pill tone="muted" icon="minus">Inactive</Pill>}</td>
                   <td className="min-w-[14rem]">
                     {manage ? (

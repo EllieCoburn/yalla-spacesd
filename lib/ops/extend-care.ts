@@ -40,7 +40,7 @@ export async function extensionOptions(db: DB, bookingId: string): Promise<Exten
   const out: ExtensionOption[] = [];
   for (const r of rows) {
     const child = r.child ? r.child.preferredName || r.child.firstName : "Booking";
-    const session = `${r.session.title ?? r.program.name} · ${fmtDate(r.session.localDate, "EEE d MMM")}`;
+    const session = `${r.session.title ?? r.program.name} · ${fmtDate(r.session.localDate, "EEE, MMM d")}`;
     for (const a of addonsFor(r.program.kind, r.program.slug)) {
       if (a.dayLength === "half") {
         if (!r.item.addons.includes(a.key)) continue;

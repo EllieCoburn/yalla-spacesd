@@ -193,7 +193,7 @@ export default async function FormDetailPage({ params, searchParams }: { params:
                       <Pill tone={s.status === "signed" || s.status === "submitted" ? "positive" : "muted"} icon={s.status === "superseded" ? "arrow" : s.status === "rejected" ? "x" : "check"}>
                         {s.status === "signed" ? "Signed" : s.status === "submitted" ? "Submitted" : s.status === "superseded" ? "Superseded" : "Rejected"}
                       </Pill>
-                      {s.expiresOn ? <span className="block text-[0.72rem] text-ink-soft">expires {fmtDate(s.expiresOn, "d MMM yyyy")}</span> : null}
+                      {s.expiresOn ? <span className="block text-[0.72rem] text-ink-soft">expires {fmtDate(s.expiresOn, "MMM d, yyyy")}</span> : null}
                     </td>
                     <td>
                       <Link href={`/admin/forms/submissions/${s.id}`} className="text-blue hover:underline">
@@ -285,7 +285,7 @@ export default async function FormDetailPage({ params, searchParams }: { params:
                     <SelectField name="programId" label="Program (if “program”)" options={[{ value: "", label: "—" }, ...progRows.map((p) => ({ value: p.id, label: p.name }))]} />
                     <SelectField name="familyId" label="Family (if “one family”)" options={[{ value: "", label: "—" }, ...famRows.map((f) => ({ value: f.id, label: f.name }))]} />
                     <SelectField name="childId" label="Child (if “one child”)" options={[{ value: "", label: "—" }, ...allKids.map((k) => ({ value: k.c.id, label: `${k.c.preferredName || k.c.firstName} ${k.c.lastName} · ${k.f.name}` }))]} />
-                    <SelectField name="sessionId" label="Event (if “specific event”)" options={[{ value: "", label: "—" }, ...eventSessions.map((e) => ({ value: e.s.id, label: `${e.s.title ?? e.p.name} · ${fmtDate(e.s.localDate, "EEE d MMM")}` }))]} />
+                    <SelectField name="sessionId" label="Event (if “specific event”)" options={[{ value: "", label: "—" }, ...eventSessions.map((e) => ({ value: e.s.id, label: `${e.s.title ?? e.p.name} · ${fmtDate(e.s.localDate, "EEE, MMM d")}` }))]} />
                     <fieldset className="rounded-lg border border-ink/10 p-3">
                       <legend className="px-1 text-[0.8rem] font-medium text-ink">Only children who are… (optional)</legend>
                       <p className="text-[0.75rem] text-ink-soft">Leave blank to include everyone the rule above covers.</p>

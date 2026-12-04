@@ -22,7 +22,7 @@ export default async function SpaceReports({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader back={{ href: "/admin/spaces", label: "Space reservations" }} title="Workspace reports" subtitle={`${fmtDate(from, "d MMM yyyy")} – ${fmtDate(to, "d MMM yyyy")}`} />
+      <PageHeader back={{ href: "/admin/spaces", label: "Space reservations" }} title="Workspace reports" subtitle={`${fmtDate(from, "MMM d, yyyy")} – ${fmtDate(to, "MMM d, yyyy")}`} />
       <FilterBar action="/admin/spaces/reports">
         <FilterField label="From">
           <input type="date" name="from" defaultValue={from} className={inputCls} />

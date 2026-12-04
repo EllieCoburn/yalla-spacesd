@@ -127,7 +127,7 @@ export function PortalDashboard() {
                   <dl className="mt-4 space-y-2 text-[0.88rem]">
                     <div className="flex justify-between">
                       <dt className="text-ink-soft">Born</dt>
-                      <dd>{format(new Date(c.birthDate + "T00:00:00"), "d MMMM yyyy")}</dd>
+                      <dd>{format(new Date(c.birthDate + "T00:00:00"), "MMMM d, yyyy")}</dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-ink-soft">Age</dt>

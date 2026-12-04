@@ -12,7 +12,7 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
-import { families, guardians, playPassCharges, playPassPlans, playPassSubscriptions, walletAllocations, walletEntries } from "@/lib/db/schema";
+import { bookings, families, guardians, playPassCharges, playPassPlans, playPassSubscriptions, walletAllocations, walletEntries } from "@/lib/db/schema";
 import { guardianActor, type GuardianContext } from "@/lib/family-auth";
 import { notifyFamily } from "@/lib/notify";
 import { linkKey } from "@/lib/links";
@@ -41,6 +41,12 @@ export function splitAllocation(plan: { tier: string }, allocationCents: number,
 }
 
 /** The payment provider couldn't open checkout: a clear message for the family instead of an error page. */
+function checkoutExpiry(startDate: string, now = Date.now()) {
+  const s = Math.floor(now / 1000);
+  const midnight = Math.floor(zonedDateTime(addDaysISO(startDate, 1), "00:00").getTime() / 1000);
+  return Math.min(s + 24 * 3600 - 60, Math.max(s + 31 * 60, midnight));
+}
+
 function checkoutUnavailable(e: unknown): never {
   if (e instanceof OpsError) throw e;
   console.error("[circle checkout unavailable]", (e as Error)?.message?.slice(0, 200));
@@ -81,6 +87,16 @@ export const firstOfNextMonth = (date: string) => {
 const share = (cents: number, n: number, d: number) => Math.floor((2 * cents * n + d) / (2 * d));
 
 /** The first month for someone joining on `date`: the same fraction for the charge and the allocation. */
+/**
+ * The day a membership joined now starts. Normally today, but in the last half hour of a day it's tomorrow, so a
+ * checkout finished after midnight still charges exactly what the join page showed (and never anchors to a past 1st).
+ */
+export function circleStartDate(now = new Date()) {
+  const today = todayLA(now);
+  const minutesLeft = (zonedDateTime(addDaysISO(today, 1), "00:00").getTime() - now.getTime()) / 60000;
+  return minutesLeft < 35 ? addDaysISO(today, 1) : today;
+}
+
 export function proration(plan: { priceCents: number; allocationCents: number }, date: string) {
   const [y, m, d] = date.split("-").map(Number);
   const monthDays = daysInMonth(y, m);
@@ -143,7 +159,7 @@ export async function startSignup(db: DB, g: GuardianContext, input: { tier: str
     await db.update(playPassSubscriptions).set({ status: "abandoned", updatedAt: new Date() }).where(eq(playPassSubscriptions.id, open.id));
   }
 
-  const p = proration(plan, todayLA());
+  const p = proration(plan, circleStartDate());
   const price = await billing.ensurePrice(plan).catch(checkoutUnavailable);
   if (price.save) await db.update(playPassPlans).set(price.save).where(eq(playPassPlans.id, plan.id));
   const [prev] = await db
@@ -190,6 +206,9 @@ export async function startSignup(db: DB, g: GuardianContext, input: { tier: str
     customerRef: prev?.customerRef ?? null,
     successUrl: `${input.baseUrl}/circle/welcome?ref=${sub.id}&k=${linkKey("playpass", sub.id)}`,
     cancelUrl: `${input.baseUrl}/circle/join?plan=${plan.tier}&cancelled=1`,
+    // Checkout closes at the start date's midnight (at least 30 minutes, at most 24 hours from now), so it can't be
+    // finished on a later day than the amounts were worked out for.
+    expiresAt: checkoutExpiry(p.startDate),
     idempotencyKey: `playpass-checkout:${sub.id}`,
     })
     .catch(checkoutUnavailable);
@@ -222,7 +241,13 @@ export async function startGuestSignup(
   }
   if (!input.acceptTerms) throw new OpsError("terms", "Please confirm you agree to the monthly billing terms.");
   const existing = await findGuardianByEmail(db, email);
-  if (existing && (existing.portalAccess || existing.passwordHash)) throw new OpsError("sign_in", "This email is already part of a Yalla family. Please sign in to continue.");
+  // An email already on file belongs to that family: they sign in to join, so nobody can add children to someone else's
+  // family or change its details from this public form. The one exception is retrying an online sign-up that never
+  // finished: a family with only unfinished Circle checkouts, no bookings, and the same name.
+  if (existing && (existing.portalAccess || existing.passwordHash)) throw new OpsError("sign_in", "This email is already part of a Yalla family. Please sign in to add Yalla Circle to your account.");
+  if (existing && !(await unfinishedCircleGuest(db, existing, input.guardian))) {
+    throw new OpsError("sign_in", "This email is already part of a Yalla family. To add Yalla Circle, please call us at 619.775.4008 or email hello@yallaspacesd.com and we’ll set up your Family Portal sign-in.");
+  }
   const actor = { type: "system" as const, name: "Circle sign-up (website)" };
   let g: typeof guardians.$inferSelect;
   if (existing) {
@@ -242,6 +267,17 @@ export async function startGuestSignup(
   return startSignup(db, ctx, { tier: input.tier, acceptTerms: input.acceptTerms, baseUrl: input.baseUrl });
 }
 
+/** A family created by an online Circle sign-up that never completed: only pending or abandoned Circle checkouts, no
+ * bookings, and the person retrying gives the same first and last name. */
+async function unfinishedCircleGuest(db: DB, g: typeof guardians.$inferSelect, input: { firstName: string; lastName: string }) {
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (!same(g.firstName, input.firstName) || !same(g.lastName, input.lastName)) return false;
+  const subs = await db.select({ status: playPassSubscriptions.status }).from(playPassSubscriptions).where(eq(playPassSubscriptions.familyId, g.familyId));
+  if (!subs.length || subs.some((x) => x.status !== "pending" && x.status !== "abandoned")) return false;
+  const [b] = await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.familyId, g.familyId)).limit(1);
+  return !b;
+}
+
 /* ── Member changes (all take effect from the next renewal) ── */
 
 async function memberSub(db: Executor, g: GuardianContext) {
@@ -256,14 +292,14 @@ export async function setRenewal(db: DB, g: GuardianContext, renew: boolean) {
   await membershipBillingFor(sub.provider).setCancelAtPeriodEnd(sub.subscriptionRef!, !renew);
   await db.update(playPassSubscriptions).set({ cancelAtPeriodEnd: !renew, updatedAt: new Date() }).where(eq(playPassSubscriptions.id, sub.id));
   const plan = await planById(db, sub.planId);
-  await audit(db, guardianActor(g), { action: renew ? "playpass.renewal_resumed" : "playpass.renewal_cancelled", entityType: "family", entityId: sub.familyId, summary: renew ? "Circle will renew again" : `Circle set to end after ${fmtDate(sub.nextRenewalOn ?? todayLA(), "d MMMM")}` });
+  await audit(db, guardianActor(g), { action: renew ? "playpass.renewal_resumed" : "playpass.renewal_cancelled", entityType: "family", entityId: sub.familyId, summary: renew ? "Circle will renew again" : `Circle set to end after ${fmtDate(sub.nextRenewalOn ?? todayLA(), "MMMM d")}` });
   await notifyFamily(db, {
     key: "playpass_change",
     familyId: sub.familyId,
     vars: {
       change_summary: renew
         ? `Your ${plan?.name} membership will keep renewing on the 1st of each month.`
-        : `Your ${plan?.name} membership won’t renew. It stays active until ${fmtDate(addMonthEnd(sub.nextRenewalOn), "EEEE d MMMM")}, and your remaining balance stays in your wallet.`,
+        : `Your ${plan?.name} membership won’t renew. It stays active until ${fmtDate(addMonthEnd(sub.nextRenewalOn), "EEEE, MMMM d")}, and your remaining balance stays in your wallet.`,
     },
     related: { type: "family", id: sub.familyId },
   });
@@ -295,7 +331,7 @@ export async function changePlan(db: DB, g: GuardianContext, tier: string) {
     familyId: sub.familyId,
     vars: {
       change_summary: next
-        ? `From ${fmtDate(sub.nextRenewalOn ?? todayLA(), "EEEE d MMMM")}, your Circle membership will be ${next.name}: ${usd(next.priceCents)} a month with ${usd(next.allocationCents)} to spend. Nothing changes before then.`
+        ? `From ${fmtDate(sub.nextRenewalOn ?? todayLA(), "EEEE, MMMM d")}, your Circle membership will be ${next.name}: ${usd(next.priceCents)} a month with ${usd(next.allocationCents)} to spend. Nothing changes before then.`
         : `Your Circle membership stays ${current?.name}: ${usd(current!.priceCents)} a month with ${usd(current!.allocationCents)} to spend.`,
     },
     related: { type: "family", id: sub.familyId },
@@ -420,7 +456,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
           // Purchased value: only from this verified, successful membership payment (once per invoice).
           await allocate(tx, { ...base, source: "membership_payment", amountCents: purchasedCents, sourceRef: `invoice:${evt.invoiceRef}`, note: `${what} · from your membership` });
           if (complimentaryCents > 0)
-            await allocate(tx, { ...base, source: "membership_bonus", paidOrigin: false, bonusExpiresOn: PRE_BONUS_EXPIRY_TERMS.has(sub.termsVersion) ? null : lastOfMonth(today), amountCents: complimentaryCents, sourceRef: `invoice:${evt.invoiceRef}:${BONUS_REF}`, note: `${what} · Circle credit from Yalla` });
+            await allocate(tx, { ...base, source: "membership_bonus", paidOrigin: false, bonusExpiresOn: PRE_BONUS_EXPIRY_TERMS.has(sub.termsVersion) ? null : lastOfMonth(initial ? sub.startDate : today), amountCents: complimentaryCents, sourceRef: `invoice:${evt.invoiceRef}:${BONUS_REF}`, note: `${what} · Circle credit from Yalla` });
         }
         await tx
           .update(playPassSubscriptions)
@@ -429,7 +465,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
             nextPlanId: switched || evt.reason === "upgrade" ? null : sub.nextPlanId,
             downgradeEffectiveOn: evt.reason === "upgrade" ? null : sub.downgradeEffectiveOn,
             status: "active",
-            nextRenewalOn: firstOfNextMonth(today),
+            nextRenewalOn: firstOfNextMonth(initial && sub.startDate > today ? sub.startDate : today),
             lastPaymentFailedAt: null,
             lastFailureReason: null,
             updatedAt: new Date(),
@@ -481,7 +517,7 @@ export async function applyMembershipEvent(db: DB, evt: MembershipEvent): Promis
           balance: usd(w.passCents),
           monthly_price: usd(res.plan.priceCents),
           monthly_allocation: usd(res.plan.allocationCents),
-          next_renewal: fmtDate(firstOfNextMonth(todayLA()), "EEEE, MMMM d"),
+          next_renewal: fmtDate(firstOfNextMonth(res.initial && res.sub.startDate > todayLA() ? res.sub.startDate : todayLA()), "EEEE, MMMM d"),
           month: fmtDate(todayLA(), "MMMM"),
           eligible_services: await (await import("./catalog")).eligibleServicesLabel(db),
           portal_link: `${(await import("@/lib/base-url")).trustedBaseUrl()}/portal/circle`,

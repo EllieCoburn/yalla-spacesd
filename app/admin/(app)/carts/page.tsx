@@ -20,7 +20,7 @@ function ago(d: Date, now = new Date()) {
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
-const when = (s: { localDate: string; startsAt: Date }) => `${fmtDate(s.localDate, "EEE d MMM")} · ${fmtTime(s.startsAt)}`;
+const when = (s: { localDate: string; startsAt: Date }) => `${fmtDate(s.localDate, "EEE, MMM d")} · ${fmtTime(s.startsAt)}`;
 
 export default async function CartsPage({ searchParams }: { searchParams: Promise<{ view?: string; days?: string; all?: string }> }) {
   const staff = await requirePermission("bookings.view");

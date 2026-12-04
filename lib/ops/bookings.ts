@@ -455,14 +455,14 @@ function familyRateLines(rows: Awaited<ReturnType<typeof bookingLines>>): LineIn
     const prices = group.map((r) => r.item.priceCents ?? 0);
     const saving = prices.reduce((a, b) => a + b, 0) - familyRateTotal(prices);
     if (saving > 0)
-      out.push({ kind: "discount", description: `Family rate · ${group[0].program.name} · ${fmtDate(group[0].session.localDate, "EEE d MMM")} · ${group.length} children`, unitCents: -saving });
+      out.push({ kind: "discount", description: `Family rate · ${group[0].program.name} · ${fmtDate(group[0].session.localDate, "EEE, MMM d")} · ${group.length} children`, unitCents: -saving });
   }
   return out;
 }
 
 export function describeLine(r: { program: ProgramRow; session: SessionRow; child: { firstName: string; preferredName: string | null } | null; item?: { addons: string[] } | null }) {
   const day = childDay(r.program, r.session, r.item?.addons);
-  return `${r.program.name}${day.label ? ` (${day.label.toLowerCase()})` : ""} · ${fmtDate(r.session.localDate, "EEE d MMM")} ${fmtTime(day.startsAt)}–${fmtTime(day.endsAt)}${r.child ? ` · ${r.child.preferredName || r.child.firstName}` : ""}`;
+  return `${r.program.name}${day.label ? ` (${day.label.toLowerCase()})` : ""} · ${fmtDate(r.session.localDate, "EEE, MMM d")} ${fmtTime(day.startsAt)}–${fmtTime(day.endsAt)}${r.child ? ` · ${r.child.preferredName || r.child.firstName}` : ""}`;
 }
 
 /**
@@ -520,7 +520,7 @@ export async function checkoutLabel(db: Executor, bookingId: string, opts: { wal
     const group = rows.filter((r) => r.session.id === s.session.id);
     const hours = groupHours(group);
     const kids = group.filter((r) => r.child).map((r) => r.child!.preferredName || r.child!.firstName);
-    return `${title(s)}, ${fmtDate(s.session.localDate, "EEE MMM d")} ${hours.text}${kids.length ? ` (${kids.join(", ")})` : ""}`;
+    return `${title(s)}, ${fmtDate(s.session.localDate, "EEE, MMM d")} ${hours.text}${kids.length ? ` (${kids.join(", ")})` : ""}`;
   });
   const details = [
     lines.join(" · "),

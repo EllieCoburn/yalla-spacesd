@@ -24,7 +24,7 @@ export function PaperworkList({ items, familyId, childNames, canRecord }: { item
             </p>
             <p className="text-[0.74rem] text-ink-soft">
               {enforcementLabel[i.enforcement] ?? i.enforcement}
-              {i.signedAt && i.state !== "missing" ? ` · last completed ${fmtDate(localDateOf(i.signedAt), "d MMM yyyy")}` : ""}
+              {i.signedAt && i.state !== "missing" ? ` · last completed ${fmtDate(localDateOf(i.signedAt), "MMM d, yyyy")}` : ""}
             </p>
             {i.submissionId && i.state !== "missing" && i.frequency !== "per_booking" ? (
               <p className={`text-[0.76rem] ${VALIDITY_CLASS[validity({ expiresOn: i.expiresOn, frequency: i.frequency, signed: true }).tone]}`}>{validity({ expiresOn: i.expiresOn, frequency: i.frequency, signed: true }).text}</p>

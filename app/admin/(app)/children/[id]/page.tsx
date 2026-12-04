@@ -58,7 +58,7 @@ export default async function ChildPage({ params }: { params: Promise<{ id: stri
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <span>
-              {ageLabel(c.birthDate, today)} today · born {fmtDate(c.birthDate, "d MMMM yyyy")}
+              {ageLabel(c.birthDate, today)} today · born {fmtDate(c.birthDate, "MMMM d, yyyy")}
             </span>
             {c.status === "archived" ? <Pill tone="muted" icon="x">Removed from family</Pill> : null}
             {cohortName ? <Pill tone="neutral">{cohortName}</Pill> : <Pill tone="muted">No cohort</Pill>}
@@ -76,7 +76,7 @@ export default async function ChildPage({ params }: { params: Promise<{ id: stri
               cols={3}
               items={[
                 { label: "Age today", value: ageLabel(c.birthDate, today) },
-                { label: "Age on next session", value: d.nextSessionDate ? `${ageLabel(c.birthDate, d.nextSessionDate)} on ${fmtDate(d.nextSessionDate, "EEE d MMM")}` : "No upcoming sessions" },
+                { label: "Age on next session", value: d.nextSessionDate ? `${ageLabel(c.birthDate, d.nextSessionDate)} on ${fmtDate(d.nextSessionDate, "EEE, MMM d")}` : "No upcoming sessions" },
                 { label: "Cohort", value: cohortName ?? "Not assigned" },
                 { label: "Guardians", value: d.guardians.map((g) => `${g.name}${g.isPrimary ? " (primary)" : ""}`).join(", "), full: true },
               ]}
@@ -106,7 +106,7 @@ export default async function ChildPage({ params }: { params: Promise<{ id: stri
               <p className="text-[0.88rem] text-ink">
                 {display} is held in <b>{flexHoldName(c.flexHold)}</b> for Yalla Flex. The family can book {flexHoldName(c.flexHold)} days only, whatever {display}’s age, and can’t book
                 another Flex group until the hold is released.
-                {c.flexHoldSetBy ? <span className="block text-[0.78rem] text-ink-soft">Held by {c.flexHoldSetBy}{c.flexHoldSetAt ? ` on ${fmtDate(localDateOf(c.flexHoldSetAt), "d MMM yyyy")}` : ""}.</span> : null}
+                {c.flexHoldSetBy ? <span className="block text-[0.78rem] text-ink-soft">Held by {c.flexHoldSetBy}{c.flexHoldSetAt ? ` on ${fmtDate(localDateOf(c.flexHoldSetAt), "MMM d, yyyy")}` : ""}.</span> : null}
               </p>
             ) : (
               <p className="text-[0.88rem] text-ink-soft">
@@ -203,7 +203,7 @@ export default async function ChildPage({ params }: { params: Promise<{ id: stri
                   {[...d.upcoming, ...d.history.slice(0, 30)].map((r) => (
                     <tr key={r.i.id}>
                       <td className="whitespace-nowrap">
-                        {fmtDate(r.s.localDate, "EEE d MMM yyyy")}
+                        {fmtDate(r.s.localDate, "EEE, MMM d, yyyy")}
                         <span className="block text-[0.74rem] text-ink-soft">
                           {fmtTime(r.s.startsAt)}–{fmtTime(childDay(r.p, r.s, r.i.addons).endsAt)}
                           {childDay(r.p, r.s, r.i.addons).label ? ` · ${childDay(r.p, r.s, r.i.addons).label}` : ""}
@@ -236,7 +236,7 @@ export default async function ChildPage({ params }: { params: Promise<{ id: stri
                 <Table head={["Date", "Session", "Status", "In", "Out", "Collected by", "Notes"]} dense>
                   {d.attendance.map((a) => (
                     <tr key={a.a.id}>
-                      <td className="whitespace-nowrap">{fmtDate(a.s.localDate, "EEE d MMM yyyy")}</td>
+                      <td className="whitespace-nowrap">{fmtDate(a.s.localDate, "EEE, MMM d, yyyy")}</td>
                       <td>{a.s.title ?? a.p.name}</td>
                       <td>
                         <Status kind="attendance" value={a.a.status} />
@@ -324,8 +324,8 @@ export default async function ChildPage({ params }: { params: Promise<{ id: stri
                           </span>
                           <span className="text-[0.76rem] text-ink-soft">
                             {m.dayLength === "half" ? "Half day" : "Full day"}
-                            {m.earlyBird ? " + Early Bird" : ""} · {fmtDate(m.startsOn, "d MMM yyyy")}
-                            {m.endsOn ? `–${fmtDate(m.endsOn, "d MMM yyyy")}` : " onward"}
+                            {m.earlyBird ? " + Early Bird" : ""} · {fmtDate(m.startsOn, "MMM d, yyyy")}
+                            {m.endsOn ? `–${fmtDate(m.endsOn, "MMM d, yyyy")}` : " onward"}
                           </span>
                         </span>
                         <Status kind="membership" value={m.status} />

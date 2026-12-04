@@ -80,7 +80,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
                     <Money cents={l.amountCents} />
                   </td>
                   <td className="text-[0.75rem] whitespace-nowrap text-ink-soft">
-                    {l.createdBy ?? ""} · {fmtDate(localDateOf(l.createdAt), "d MMM")}
+                    {l.createdBy ?? ""} · {fmtDate(localDateOf(l.createdAt), "MMM d")}
                   </td>
                 </tr>
               ))}

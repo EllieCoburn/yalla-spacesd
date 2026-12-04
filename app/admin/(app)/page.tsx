@@ -44,8 +44,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   return (
     <>
       <PageHeader
-        title={isToday ? `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, ${staff.name.split(" ")[0]}` : fmtDate(date, "EEEE d MMMM")}
-        subtitle={isToday ? `Here’s ${fmtDate(date, "EEEE d MMMM")} at Yalla. It’s ${nowLA()} Pacific time; all times are Pacific.` : `Viewing another day. All times are Pacific.`}
+        title={isToday ? `Good ${hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"}, ${staff.name.split(" ")[0]}` : fmtDate(date, "EEEE, MMMM d")}
+        subtitle={isToday ? `Here’s ${fmtDate(date, "EEEE, MMMM d")} at Yalla. It’s ${nowLA()} Pacific time; all times are Pacific.` : `Viewing another day. All times are Pacific.`}
         actions={
           <div className="flex items-center gap-1">
             <Link className="rounded-lg border border-ink/15 bg-white px-3 py-2 text-[0.82rem] hover:border-ink/40" href={q({ date: addDaysISO(date, -1) })} aria-label="Previous day">
@@ -169,7 +169,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 
       <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
         <div className="space-y-6">
-          <Card title={`${isToday ? "Today’s" : fmtDate(date, "EEE d MMM")} sessions`} actions={
+          <Card title={`${isToday ? "Today’s" : fmtDate(date, "EEE, MMM d")} sessions`} actions={
               can(staff, "roster.view") ? (
                 <span className="flex items-center gap-4">
                   {can(staff, "families.view") && can(staff, "children.care") && d.today.length ? (
@@ -230,7 +230,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                       <span>
                         <span className="block text-[0.88rem] text-ink">{u.s.title ?? u.p.name}</span>
                         <span className="text-[0.78rem] text-ink-soft">
-                          {fmtDate(u.s.localDate, "EEE d MMM")} · {fmtTime(u.s.startsAt)}
+                          {fmtDate(u.s.localDate, "EEE, MMM d")} · {fmtTime(u.s.startsAt)}
                         </span>
                       </span>
                       {u.a.remaining <= 0 ? <Pill tone="critical" icon="x">Full</Pill> : <Pill tone="warning" icon="alert">{u.a.remaining} left</Pill>}
@@ -284,7 +284,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                       <Link href={`/admin/sessions/${t.session.id}`} className="flex items-center justify-between gap-3 px-5 py-2.5 hover:bg-mist/30">
                         <span className="min-w-0">
                           <span className="block truncate text-[0.86rem] text-ink">{t.session.name}</span>
-                          <span className="text-[0.74rem] text-ink-soft">{fmtDate(t.session.localDate, "EEE d MMM")} · {fmtTime(t.session.startsAt)}</span>
+                          <span className="text-[0.74rem] text-ink-soft">{fmtDate(t.session.localDate, "EEE, MMM d")} · {fmtTime(t.session.startsAt)}</span>
                         </span>
                         <span className="shrink-0 text-[0.78rem] text-ink-soft tabular-nums">in {t.carts} cart{t.carts === 1 ? "" : "s"}</span>
                       </Link>

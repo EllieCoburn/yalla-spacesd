@@ -639,7 +639,7 @@ export function Checkout({
   const slotProblem = (() => {
     for (const s of fixed) {
       const arr = slots[s.id] ?? [];
-      const label = `${s.title} on ${fmtDate(s.localDate, "EEE d MMM")}`;
+      const label = `${s.title} on ${fmtDate(s.localDate, "EEE, MMM d")}`;
       if (!chosen.some((c) => eligible(s, c))) return `None of the children you added are in the age group for ${label}. Remove that spot, or go back and add the child it’s for.`;
       if (arr.length < spotsOf(s.id) || arr.some((k) => !k)) return `Choose a child for each spot. ${label} still has an empty spot. Added one by mistake? Remove it.`;
       if (new Set(arr).size !== arr.length) return `Each spot needs a different child (${label}).`;
@@ -648,7 +648,7 @@ export function Checkout({
       for (const b of fixed)
         if (a.id < b.id && overlaps(a, b)) {
           const both = (slots[a.id] ?? []).find((k) => k && (slots[b.id] ?? []).includes(k));
-          if (both) return `${chosen.find((c) => c.key === both)?.firstName ?? "A child"} can’t be in two places at once on ${fmtDate(a.localDate, "EEE d MMM")}. Choose a different child for one of those spots.`;
+          if (both) return `${chosen.find((c) => c.key === both)?.firstName ?? "A child"} can’t be in two places at once on ${fmtDate(a.localDate, "EEE, MMM d")}. Choose a different child for one of those spots.`;
         }
     return null;
   })();
@@ -671,7 +671,7 @@ export function Checkout({
       const fit = chosen.filter((c) => eligible(sess, c)).length;
       if (fit >= spotsOf(sess.id)) continue;
       const range = bornRange(sess);
-      const label = `${sess.title} on ${fmtDate(sess.localDate, "EEE d MMM")}`;
+      const label = `${sess.title} on ${fmtDate(sess.localDate, "EEE, MMM d")}`;
       const who = chosen.length === 1 ? `${chosen[0].firstName} isn’t in the age group for ${label}.` : `Not enough of the children you added are in the age group for ${label}.`;
       return `${who}${range ? ` To attend, a child must be ${range}.` : ""} Check the date of birth, or go back and choose the right age group.`;
     }
@@ -991,7 +991,7 @@ export function Checkout({
                           {c.firstName}
                         </span>
                         <span className="text-[0.82rem] text-ink-soft">
-                          Born {fmtDate(c.birthDate, "d MMMM yyyy")}
+                          Born {fmtDate(c.birthDate, "MMMM d, yyyy")}
                         </span>
                       </span>
                       <input
@@ -1196,7 +1196,7 @@ export function Checkout({
               {skipped.length ? (
                 <p className="mt-4 border-l-2 border-oxblood/40 pl-3 text-[0.85rem] text-oxblood">
                   Not included, as none of the children you chose are in its age range:{" "}
-                  {skipped.map((s) => `${s.title.split(" · ")[0]} on ${fmtDate(s.localDate, "EEE d MMM")}`).join(", ")}.
+                  {skipped.map((s) => `${s.title.split(" · ")[0]} on ${fmtDate(s.localDate, "EEE, MMM d")}`).join(", ")}.
                 </p>
               ) : null}
               <ul className="mt-6 space-y-3">

@@ -305,7 +305,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
               {releases.map((r) => (
                 <li key={r.weekStart} className="flex justify-between gap-4">
                   <span>
-                    Week of {fmtDate(r.weekStart, "EEE d MMM")}
+                    Week of {fmtDate(r.weekStart, "EEE, MMM d")}
                     <span className="block text-[0.75rem] text-ink-soft">
                       Circle {fmtDateTime(r.memberOpensAt)} · everyone {fmtDateTime(r.publicOpensAt)}
                     </span>
@@ -321,7 +321,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
               <ul className="space-y-2 text-[0.88rem]">
                 {log.map((r) => (
                   <li key={r.id} className="flex justify-between gap-4">
-                    <span>Week of {fmtDate(r.weekStart, "d MMM")}</span>
+                    <span>Week of {fmtDate(r.weekStart, "MMM d")}</span>
                     <span className="text-ink-soft">{r.emailedAt ? `${r.recipients} famil${r.recipients === 1 ? "y" : "ies"} · ${fmtDateTime(r.emailedAt)}` : "Sending…"}</span>
                   </li>
                 ))}
@@ -363,7 +363,7 @@ export default async function PlayPassesAdmin({ searchParams }: { searchParams: 
                       {r.program}
                     </Link>
                     <span className="block text-[0.75rem] text-ink-soft">
-                      {fmtDate(r.localDate, "EEE d MMM")}
+                      {fmtDate(r.localDate, "EEE, MMM d")}
                       {r.minAgeMonths != null ? ` · ${FLEX_GROUPS.find((g) => g.minAge === r.minAgeMonths)?.cohort ?? `${r.minAgeMonths}+ months`}` : ""}
                     </span>
                   </td>

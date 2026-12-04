@@ -110,3 +110,15 @@ describe("example weeks", () => {
     expect(onlyFlex.map((w) => w.key)).toEqual(["busy", "breathing", "everything"]);
   });
 });
+
+describe("joining near midnight", () => {
+  it("starts today, except in the last half hour of the day, when it starts tomorrow", async () => {
+    const { circleStartDate, proration } = await import("@/lib/circle/membership");
+    // 8pm and 11:20pm Pacific on December 31 (UTC-8), then 11:40pm.
+    expect(circleStartDate(new Date("2027-01-01T04:00:00Z"))).toBe("2026-12-31");
+    expect(circleStartDate(new Date("2027-01-01T07:20:00Z"))).toBe("2026-12-31");
+    expect(circleStartDate(new Date("2027-01-01T07:40:00Z"))).toBe("2027-01-01");
+    // Starting on the 1st is a full month that renews on February 1.
+    expect(proration(tiers[1], "2027-01-01")).toMatchObject({ full: true, chargeCents: 50000, allocationCents: 55000, nextRenewalOn: "2027-02-01" });
+  });
+});

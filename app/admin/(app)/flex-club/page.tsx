@@ -62,7 +62,7 @@ export default async function FlexClubPage({ searchParams }: { searchParams: Pro
       <PageHeader title="Club Yalla operations" subtitle="Club Yalla at a glance, who’s coming to Yalla Flex, every family’s contact card and forms, and what’s needed around the building." />
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Club Yalla members" value={activeMembers.length} sub={members.length > activeMembers.length ? `+ ${members.length - activeMembers.length} starting soon or paused` : "active"} href="/admin/flex-club" />
-        <Stat label="Flex today" value={flexToday} sub={flexToday ? `${phaseText(flexDayWindow(today))} · Pacific` : fmtDate(today, "EEEE d MMMM")} href="/admin/flex-club?tab=flex" />
+        <Stat label="Flex today" value={flexToday} sub={flexToday ? `${phaseText(flexDayWindow(today))} · Pacific` : fmtDate(today, "EEEE, MMMM d")} href="/admin/flex-club?tab=flex" />
         {openCounts ? (
           <>
             <Stat label="Supplies needed" value={openCounts.supply.n} sub={openCounts.supply.urgent ? `${openCounts.supply.urgent} urgent` : "on the list"} href="/admin/flex-club?tab=supplies" tone={openCounts.supply.urgent ? "warning" : undefined} />
@@ -225,8 +225,8 @@ function ClubTab({ rows, today }: { rows: MemberRow[]; today: string }) {
                   {m.earlyBird ? " + Early Bird" : ""}
                 </span>
                 <span className="text-[0.82rem] text-ink-soft">
-                  {m.status === "upcoming" ? `Starts ${fmtDate(m.startsOn, "d MMM")}` : `Since ${fmtDate(m.startsOn, "d MMM yyyy")}`}
-                  {m.endsOn ? ` · until ${fmtDate(m.endsOn, "d MMM yyyy")}` : ""}
+                  {m.status === "upcoming" ? `Starts ${fmtDate(m.startsOn, "MMM d")}` : `Since ${fmtDate(m.startsOn, "MMM d, yyyy")}`}
+                  {m.endsOn ? ` · until ${fmtDate(m.endsOn, "MMM d, yyyy")}` : ""}
                 </span>
                 {m.status !== "active" ? <Pill tone={m.status === "paused" ? "warning" : "info"}>{m.status === "paused" ? "Paused" : "Starting soon"}</Pill> : null}
                 <Link href={`/admin/families/${f.id}`} className="ml-auto text-[0.78rem] text-blue hover:underline">

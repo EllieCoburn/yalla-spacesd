@@ -397,7 +397,7 @@ export function EnrollmentCalendar({ programs, today, initial, showMoney = false
                   }}
                   onMouseEnter={() => raw.length && void fetchDay(program, d).catch(() => {})}
                   aria-pressed={sel}
-                  aria-label={`${fmtDate(d, "EEEE d MMMM")}: ${raw.length ? `${coming} booked, ${open} spots open` : closed ? `Yalla closed, ${closed}` : "nothing scheduled"}`}
+                  aria-label={`${fmtDate(d, "EEEE, MMMM d")}: ${raw.length ? `${coming} booked, ${open} spots open` : closed ? `Yalla closed, ${closed}` : "nothing scheduled"}`}
                   className={`group relative flex flex-col border-ink/[0.07] p-1.5 text-left transition-colors duration-200 outline-none focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-blue sm:p-2.5 ${busyWeek.has(Math.floor(i / 7)) ? "min-h-[4.25rem] sm:min-h-[8.5rem]" : "min-h-[3.25rem] sm:min-h-[4.5rem]"} ${i % 7 !== 6 ? "border-r" : ""} ${i < dates.length - 7 ? "border-b" : ""} ${
                     sel ? "z-[1] bg-blue/[0.05]" : out ? "bg-[#faf9f5]" : raw.length ? "hover:bg-[#f7f6fb]" : "hover:bg-ink/[0.015]"
                   }`}
@@ -518,7 +518,7 @@ function DayPanel({ date, program, today, data }: { date: string | null; program
     <aside className="rounded-2xl bg-white shadow-[0_0_0_1px_rgba(41,44,69,0.08),0_8px_30px_-12px_rgba(41,44,69,0.12)]">
       <div className="border-b border-ink/[0.07] px-5 pt-5 pb-4">
         <p className="text-[0.7rem] font-semibold tracking-[0.12em] text-ink-soft uppercase">{date === today ? "Today" : date && date < today ? "Past day" : "Day"}</p>
-        <h2 className="display mt-1 text-[1.5rem] leading-tight text-ink">{date ? fmtDate(date, "EEEE d MMMM") : "Choose a day"}</h2>
+        <h2 className="display mt-1 text-[1.5rem] leading-tight text-ink">{date ? fmtDate(date, "EEEE, MMMM d") : "Choose a day"}</h2>
         {date && data && list.length ? (
           <p className="mt-1 text-[0.82rem] text-ink-soft">
             <span className="font-medium text-ink">{coming}</span> {coming === 1 ? "child" : "children"} coming

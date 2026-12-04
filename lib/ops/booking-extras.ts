@@ -114,7 +114,7 @@ export async function startExtrasCheckout(db: DB, actor: Actor, input: { familyI
       seen.add(k);
       lines.push({
         kind: "charge",
-        description: `${offer.label} (${offer.time}) · ${s.title} · ${fmtDate(input.date, "EEE d MMM")}${fam ? "" : ` · ${child!.name}`}`,
+        description: `${offer.label} (${offer.time}) · ${s.title} · ${fmtDate(input.date, "EEE, MMM d")}${fam ? "" : ` · ${child!.name}`}`,
         unitCents: offer.priceCents,
         bookingItemId: itemId,
         key: offer.key,
@@ -124,7 +124,7 @@ export async function startExtrasCheckout(db: DB, actor: Actor, input: { familyI
   if (!lines.length) throw new OpsError("invalid", "Choose at least one extra to add.");
   const inv = await createInvoice(db, actor, {
     familyId: input.familyId,
-    description: `Extras for ${fmtDate(input.date, "EEE d MMM")}`,
+    description: `Extras for ${fmtDate(input.date, "EEE, MMM d")}`,
     lines: lines.map(({ key: _k, ...l }) => l),
     // Extras join the booking only once paid, so the wallet is used below (when it covers them), not here.
     applyWallet: false,
@@ -148,7 +148,7 @@ export async function startExtrasCheckout(db: DB, actor: Actor, input: { familyI
   const checkout = await provider.createCheckout({
     paymentId,
     amountCents: t.balance,
-    description: `Yalla extras · ${fmtDate(input.date, "EEE d MMM")}`,
+    description: `Yalla extras · ${fmtDate(input.date, "EEE, MMM d")}`,
     details: `Invoice ${inv.number}`,
     customerEmail: g?.email,
     successUrl: `${input.baseUrl}${invoiceStatusPath(inv.number)}`,

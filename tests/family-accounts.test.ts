@@ -319,4 +319,20 @@ describe("Joining with a Play Pass", () => {
     await join();
     await expect(startGuestSignup(db(), guest({ guardian: { firstName: "M", lastName: "R", email: "maya@example.com", phone: "619-555-0100" } }))).rejects.toThrow(/sign in/);
   });
+
+  it("an email the team added (no portal yet) can't be used to add children or change details", async () => {
+    await plan();
+    const { guardian, family: fam } = await createFamily(db(), owner, { guardian: { firstName: "Sam", lastName: "Staff", email: "sam@example.com", phone: "619-555-0111", portalAccess: false } });
+    await expect(startGuestSignup(db(), guest({ guardian: { firstName: "Sam", lastName: "Staff", email: "sam@example.com", phone: "619-555-0199" } }))).rejects.toThrow(/call us/);
+    expect(await db().select().from(s.children).where(eq(s.children.familyId, fam.id))).toHaveLength(0);
+    expect((await db().select().from(s.guardians).where(eq(s.guardians.id, guardian.id)))[0].phone).not.toContain("0199");
+  });
+
+  it("an unfinished online sign-up can be retried by the same person, but not under another name", async () => {
+    await plan();
+    await startGuestSignup(db(), guest());
+    await expect(startGuestSignup(db(), guest({ guardian: { firstName: "Someone", lastName: "Else", email: "pat@example.com", phone: "619-555-0100" } }))).rejects.toThrow(/call us/);
+    const again = await startGuestSignup(db(), guest());
+    expect(again.url).toBeTruthy();
+  });
 });

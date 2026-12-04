@@ -294,7 +294,7 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
                         <div>
                           <p className="text-[0.9rem] font-medium text-ink">{s.title ?? `${s.weekdays.map((w) => WEEKDAY[w]).join(", ")}`}</p>
                           <p className="text-[0.78rem] text-ink-soft">
-                            {s.weekdays.map((w) => WEEKDAY[w]).join(", ")} · {s.startTime}–{s.endTime} · {fmtDate(s.startsOn, "d MMM")} – {fmtDate(s.endsOn, "d MMM yyyy")} · capacity {s.capacity}
+                            {s.weekdays.map((w) => WEEKDAY[w]).join(", ")} · {s.startTime}–{s.endTime} · {fmtDate(s.startsOn, "MMM d")} – {fmtDate(s.endsOn, "MMM d, yyyy")} · capacity {s.capacity}
                             {s.hardCapacity ? ` (hard ${s.hardCapacity})` : ""}
                             {s.cohortId ? ` · ${cohortName.get(s.cohortId)}` : ""}
                             {s.bookAsSeries ? " · booked as a series" : ""}
@@ -334,7 +334,7 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
                     <li key={s.id}>
                       <Link href={`/admin/sessions/${s.id}`} className="grid items-center gap-3 px-5 py-3 hover:bg-mist/30 sm:grid-cols-[1fr_9rem_7rem]">
                         <span>
-                          <span className="block text-[0.88rem] text-ink">{fmtDate(s.localDate, "EEE d MMM")}</span>
+                          <span className="block text-[0.88rem] text-ink">{fmtDate(s.localDate, "EEE, MMM d")}</span>
                           <span className="text-[0.78rem] text-ink-soft">
                             {fmtTime(s.startsAt)}–{fmtTime(s.endsAt)}
                             {s.cohortId ? ` · ${cohortName.get(s.cohortId)}` : ""}

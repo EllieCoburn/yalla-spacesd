@@ -126,8 +126,8 @@ export default async function MembershipsPage({ searchParams }: { searchParams: 
                   </span>
                 </td>
                 <td className="whitespace-nowrap">
-                  {fmtDate(m.startsOn, "d MMM yyyy")}
-                  <span className="block text-[0.75rem] text-ink-soft">{m.endsOn ? `to ${fmtDate(m.endsOn, "d MMM yyyy")}` : "Ongoing"}</span>
+                  {fmtDate(m.startsOn, "MMM d, yyyy")}
+                  <span className="block text-[0.75rem] text-ink-soft">{m.endsOn ? `to ${fmtDate(m.endsOn, "MMM d, yyyy")}` : "Ongoing"}</span>
                 </td>
                 {money ? (
                   <td className="whitespace-nowrap">

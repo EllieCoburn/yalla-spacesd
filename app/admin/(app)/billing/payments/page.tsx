@@ -15,7 +15,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const succeeded = rows.filter((r) => r.p.status === "succeeded" && r.p.method !== "credit").reduce((s, r) => s + r.p.amountCents, 0);
   return (
     <>
-      <PageHeader title="Payments" subtitle={`${fmtDate(period.from, "d MMM")} – ${fmtDate(period.to, "d MMM yyyy")} · ${(succeeded / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} collected in this view`} />
+      <PageHeader title="Payments" subtitle={`${fmtDate(period.from, "MMM d")} – ${fmtDate(period.to, "MMM d, yyyy")} · ${(succeeded / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} collected in this view`} />
       <FilterBar action="/admin/billing/payments">
         <FilterField label="Status">
           <select name="status" defaultValue={sp.status ?? "all"} className={inputCls}>

@@ -106,7 +106,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
       const t = await moveTargets(db, i.program.id, i.session.id, today);
       targetsByItem.set(
         i.item.id,
-        t.map((s) => ({ id: s.id, label: `${fmtDate(s.localDate, "EEE d MMM")} · ${fmtTime(s.startsAt)}${s.cohortName ? ` · ${s.cohortName}` : ""}`, remaining: s.remaining })),
+        t.map((s) => ({ id: s.id, label: `${fmtDate(s.localDate, "EEE, MMM d")} · ${fmtTime(s.startsAt)}${s.cohortName ? ` · ${s.cohortName}` : ""}`, remaining: s.remaining })),
       );
     }
   // Sessions this booking covers, for adding a child.
@@ -242,12 +242,12 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                           ) : (
                             "Family booking"
                           )}
-                          {child ? <span className="ml-2 text-[0.8rem] font-normal text-ink-soft">{ageLabel(child.birthDate, i.session.localDate)} on {fmtDate(i.session.localDate, "d MMM")}</span> : null}
+                          {child ? <span className="ml-2 text-[0.8rem] font-normal text-ink-soft">{ageLabel(child.birthDate, i.session.localDate)} on {fmtDate(i.session.localDate, "MMM d")}</span> : null}
                         </p>
                         <p className="mt-0.5 text-[0.85rem] text-ink">
                           {i.program.name} ·{" "}
                           <Link href={`/admin/sessions/${i.session.id}`} className="hover:text-blue">
-                            {fmtDate(i.session.localDate, "EEEE d MMMM")}, {fmtTime(i.session.startsAt)}–{fmtTime(childDay(i.program, i.session, i.item.addons).endsAt)}
+                            {fmtDate(i.session.localDate, "EEEE, MMMM d")}, {fmtTime(i.session.startsAt)}–{fmtTime(childDay(i.program, i.session, i.item.addons).endsAt)}
                             {childDay(i.program, i.session, i.item.addons).label ? <span className="ml-1.5 rounded-full bg-[#e9e9fb] px-2 py-0.5 text-[0.72rem] font-medium text-[#3d40b8]">{childDay(i.program, i.session, i.item.addons).label}</span> : null}
                           </Link>
                         </p>
@@ -527,7 +527,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                                 {who} · {p.enforcement === "blocks_booking" ? "Required to book" : p.enforcement === "before_attendance" ? "Required before attending" : "Informational"}
                               </span>
                             </span>
-                            <Status kind="paperwork" value={p.state} suffix={p.state === "complete" && p.signedAt ? fmtDate(localDateOf(p.signedAt), "d MMM yy") : undefined} />
+                            <Status kind="paperwork" value={p.state} suffix={p.state === "complete" && p.signedAt ? fmtDate(localDateOf(p.signedAt), "MMM d, yy") : undefined} />
                           </div>
                           {p.submissionId ? (
                             <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[0.76rem]">
@@ -652,7 +652,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                 <SelectField
                   name="sessionId"
                   label="Session"
-                  options={bookingSessions.map((i) => ({ value: i.session.id, label: `${i.program.name} · ${fmtDate(i.session.localDate, "EEE d MMM")} ${fmtTime(i.session.startsAt)}` }))}
+                  options={bookingSessions.map((i) => ({ value: i.session.id, label: `${i.program.name} · ${fmtDate(i.session.localDate, "EEE, MMM d")} ${fmtTime(i.session.startsAt)}` }))}
                 />
                 <p className="text-[0.75rem] text-ink-soft">Same capacity rules as any booking. If there’s no room, nothing is changed.</p>
                 {can(staff, "capacity.override") ? (

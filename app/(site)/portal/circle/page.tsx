@@ -179,7 +179,7 @@ export default async function MyPlayPass({ searchParams }: { searchParams: Promi
                   <span className="block">{b.title}</span>
                   <span className="text-[0.78rem] text-ink-soft">
                     {b.child ? `${b.child} · ` : ""}
-                    {fmtDate(b.localDate, "EEE MMM d")}
+                    {fmtDate(b.localDate, "EEE, MMM d")}
                     {b.dayLabel ? ` · ${b.dayLabel.toLowerCase()}` : ""}
                   </span>
                 </li>

@@ -60,7 +60,7 @@ export default async function ExtrasPage({ params }: { params: Promise<{ date: s
             <div className="mt-4 flex flex-wrap gap-2">
               {other.map((d) => (
                 <Link key={d} href={"/portal/extras/" + d} className="border border-line px-4 py-2 text-[0.9rem] hover:border-ink">
-                  {fmtDate(d, "EEE MMM d")}
+                  {fmtDate(d, "EEE, MMM d")}
                 </Link>
               ))}
             </div>

@@ -34,10 +34,10 @@ export default async function ChildDayPage({ params }: { params: Promise<{ sessi
       <PageHeader
         back={{ href: "/admin/my-day", label: "Day feed" }}
         title={c.name}
-        subtitle={`${c.preferredName ? `Goes by ${c.preferredName} · ` : ""}Born ${fmtDate(c.birthDate, "MMM d, yyyy")} · ${c.age} · ${session.title ?? "Session"} ${fmtTime(session.startsAt)}–${fmtTime(session.endsAt)}, ${fmtDate(session.localDate, "EEE d MMM")}`}
+        subtitle={`${c.preferredName ? `Goes by ${c.preferredName} · ` : ""}Born ${fmtDate(c.birthDate, "MMM d, yyyy")} · ${c.age} · ${session.title ?? "Session"} ${fmtTime(session.startsAt)}–${fmtTime(session.endsAt)}, ${fmtDate(session.localDate, "EEE, MMM d")}`}
       />
       {!can(staff, "feed.manage") ? (
-        <p className="-mt-3 mb-5 text-[0.8rem] text-ink-soft">This profile closes at {fmtTime(new Date(closes.getTime() - 60_000))} on {fmtDate(session.localDate, "EEE d MMM")}.</p>
+        <p className="-mt-3 mb-5 text-[0.8rem] text-ink-soft">This profile closes at {fmtTime(new Date(closes.getTime() - 60_000))} on {fmtDate(session.localDate, "EEE, MMM d")}.</p>
       ) : null}
       {restricted.length ? (
         <div className="mb-5">

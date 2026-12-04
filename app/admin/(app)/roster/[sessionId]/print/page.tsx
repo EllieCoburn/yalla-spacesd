@@ -41,7 +41,7 @@ export default async function PrintRoster({ params }: { params: Promise<{ sessio
       </div>
       <h1 className="font-serif text-[1.6rem] text-ink">{r.session.title ?? r.program.name}</h1>
       <p className="mb-4 text-[0.9rem] text-ink-soft">
-        {fmtDate(r.session.localDate, "EEEE d MMMM yyyy")} · {fmtTime(r.session.startsAt)}–{fmtTime(r.session.endsAt)} · {expected.length} expected
+        {fmtDate(r.session.localDate, "EEEE, MMMM d, yyyy")} · {fmtTime(r.session.startsAt)}–{fmtTime(r.session.endsAt)} · {expected.length} expected
       </p>
       <table className="w-full border-collapse text-left text-[0.85rem]">
         <thead>

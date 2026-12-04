@@ -65,7 +65,7 @@ export default async function ScheduledPage({ searchParams }: { searchParams: Pr
             {rows.map(({ c, f }) => (
               <tr key={c.id}>
                 <td className="whitespace-nowrap">
-                  {fmtDate(c.scheduledFor, "EEE d MMM yyyy")}
+                  {fmtDate(c.scheduledFor, "EEE, MMM d, yyyy")}
                   {c.status === "scheduled" && c.scheduledFor <= today ? (
                     <span className="ml-2">
                       <Pill tone="warning" icon="clock">

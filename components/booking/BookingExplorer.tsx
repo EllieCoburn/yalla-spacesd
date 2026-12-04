@@ -365,7 +365,7 @@ export function BookingExplorer({
                   key={key}
                   disabled={!has}
                   onClick={() => setDay(active ? null : key)}
-                  aria-label={`${fmtDate(key, "EEEE d MMMM")}${has ? (bookable ? ", spaces available" : ", fully booked or closed") : ", nothing offered"}`}
+                  aria-label={`${fmtDate(key, "EEEE, MMMM d")}${has ? (bookable ? ", spaces available" : ", fully booked or closed") : ", nothing offered"}`}
                   className={`relative flex h-[4.25rem] w-12 shrink-0 flex-col items-center justify-center rounded-t-full border transition-all ${
                     active
                       ? "border-ink bg-ink text-chalk"
@@ -435,7 +435,7 @@ export function BookingExplorer({
                       {fmtDate(key, "EEEE")}
                     </span>
                     <span className="font-serif text-ink-soft italic">
-                      {fmtDate(key, "d MMMM")}
+                      {fmtDate(key, "MMMM d")}
                     </span>
                   </h2>
                   {playSessionGroups(list).map((g) => (
@@ -885,7 +885,7 @@ function Basket({
                     {row.session.title}
                   </span>
                   <span className="text-[0.78rem] text-ink-soft">
-                    {fmtDate(row.session.localDate, "EEE d MMM")} ·{" "}
+                    {fmtDate(row.session.localDate, "EEE, MMM d")} ·{" "}
                     {fmtTime(row.session.startsAt)} ·{" "}
                     {row.session.halfPriceCents != null ? `${usd(row.session.priceCents)} full · ${usd(row.session.halfPriceCents)} half` : usd(row.session.priceCents)}
                     {n(row.session) > 1 ? ` × ${n(row.session)}` : ""}
@@ -917,7 +917,7 @@ function Basket({
                   </span>
                 </div>
                 <span className="text-[0.78rem] text-ink-soft">
-                  {fmtDate(row.sessions[0].localDate, "EEE d MMM")} ·{" "}
+                  {fmtDate(row.sessions[0].localDate, "EEE, MMM d")} ·{" "}
                   {fmtTime(row.sessions[0].startsAt)} –{" "}
                   {fmtTime(row.sessions[0].endsAt)}
                 </span>

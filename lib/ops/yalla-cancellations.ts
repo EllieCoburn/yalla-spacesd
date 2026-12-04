@@ -155,7 +155,7 @@ async function staffCancelBookingInner(db: DB, actor: Actor, input: { bookingId:
       bookingId: b.id,
       itemIds: rows.map((r) => r.i.id),
       valueCents: rows.reduce((s, r) => s + itemValue(r.i, r.p.kind, r.p.slug), 0),
-      description: `${b.reference}: ${[...new Set(rows.map((r) => `${r.s.title ?? r.p.name}, ${fmtDate(r.s.localDate, "EEE MMM d")}`))].join("; ")}`,
+      description: `${b.reference}: ${[...new Set(rows.map((r) => `${r.s.title ?? r.p.name}, ${fmtDate(r.s.localDate, "EEE, MMM d")}`))].join("; ")}`,
       reason: input.reason,
     });
     return { credited: 0, offered: offer?.amountCents ?? 0 };
@@ -197,7 +197,7 @@ export async function staffCancelSpace(db: DB, actor: Actor, input: { groupId: s
     spaceGroupId: g.id,
     invoiceIds: invs.map((i) => i.id),
     valueCents: g.totalCents,
-    description: `${g.reference}: ${ws?.name ?? "Workspace"}${first ? `, ${fmtDate(first.localDate, "EEE MMM d")}` : ""}`,
+    description: `${g.reference}: ${ws?.name ?? "Workspace"}${first ? `, ${fmtDate(first.localDate, "EEE, MMM d")}` : ""}`,
     reason: input.reason,
   });
   await tell(await yallaChoice(db, offer?.amountCents ?? 0));

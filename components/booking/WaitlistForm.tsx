@@ -27,7 +27,7 @@ export function WaitlistForm({ session, guardian, savedChildren, onClose }: { se
         <Mark name="sun" className="h-7 w-7 text-blue" />
         <h2 className="display mt-5 text-[1.8rem]">Join the waitlist</h2>
         <p className="mt-2 text-[0.88rem] text-ink-soft">
-          {session.title} · {fmtDate(session.localDate, "EEEE d MMMM")} · {fmtTime(session.startsAt)}. If a spot opens, we’ll hold it for you and send a link to accept. Nothing is charged until you accept.
+          {session.title} · {fmtDate(session.localDate, "EEEE, MMMM d")} · {fmtTime(session.startsAt)}. If a spot opens, we’ll hold it for you and send a link to accept. Nothing is charged until you accept.
         </p>
         {msg?.ok ? (
           <p className="mt-6 border-l-2 border-blue pl-4 text-[0.92rem]">{msg.text}</p>

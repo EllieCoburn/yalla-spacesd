@@ -15,7 +15,7 @@ export default async function RefundsPage({ searchParams }: { searchParams: Prom
   const issues = rows.filter((r) => r.r.status !== "succeeded");
   return (
     <>
-      <PageHeader title="Refunds" subtitle={`${fmtDate(period.from, "d MMM yyyy")} – ${fmtDate(period.to, "d MMM yyyy")}`} />
+      <PageHeader title="Refunds" subtitle={`${fmtDate(period.from, "MMM d, yyyy")} – ${fmtDate(period.to, "MMM d, yyyy")}`} />
       {issues.length ? (
         <div className="mb-5">
           <Notice tone="warning" title={`${issues.length} refund(s) need follow-up`}>
