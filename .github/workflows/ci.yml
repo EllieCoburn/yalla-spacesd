@@ -1,0 +1,72 @@
+# Continuous integration: typecheck and the full test suite against a throwaway Postgres.
+#
+# Safety: this workflow never sees production configuration. It uses no repository
+# secrets, a temporary database inside the job, synthetic credentials, the "test"
+# payment provider (no Stripe key) and captured notifications (NOTIFICATIONS_MODE=test).
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+# One run per branch or PR at a time. A newer push cancels the older run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Typecheck and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Skip the duplicate push run when a PR from this same repository is also open.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: yalla_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Synthetic, job-local values only. The database name must contain "test" (tests/setup.ts enforces it).
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/yalla_test
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/yalla_test
+      AUTH_SECRET: ci-only-auth-secret-not-used-anywhere-else-0000
+      NOTIFICATIONS_MODE: test
+      NEXT_TELEMETRY_DISABLED: "1"
+      TZ: UTC
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies from the lockfile
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Migrate the temporary test database
+        run: npx tsx scripts/migrate.mts
+
+      - name: Run the full test suite
+        run: npx vitest run
