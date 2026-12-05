@@ -6,17 +6,26 @@ const preview = process.env.VERCEL_ENV === "preview";
 /**
  * Content Security Policy. Scripts and styles come only from this site (Next.js needs inline
  * bootstrap scripts, hence 'unsafe-inline'); the only embedded third party is the Google Maps
- * frame on Book a tour. Nothing may frame Yalla's pages. Card payments happen on Stripe's own
+ * frame on Book a tour, plus the Google tag (Tag Manager / Google Ads measurement) on public pages.
+ * Nothing may frame Yalla's pages. Card payments happen on Stripe's own
  * hosted page, reached by redirect.
  */
+// Google tag (GTM-KKFHJL8K) for Google Ads: Tag Manager, Analytics and Ads conversion endpoints.
+const google = {
+  script: "https://www.googletagmanager.com https://*.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com",
+  connect: "https://*.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://*.doubleclick.net https://www.google.com https://google.com",
+  img: "https://*.googletagmanager.com https://*.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://*.doubleclick.net https://www.google.com https://google.com",
+  frame: "https://www.googletagmanager.com https://td.doubleclick.net https://*.doubleclick.net",
+};
+
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}${preview ? " https://vercel.live" : ""}`,
+  `script-src 'self' 'unsafe-inline' ${google.script}${dev ? " 'unsafe-eval'" : ""}${preview ? " https://vercel.live" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob: ${google.img}`,
   "font-src 'self' data:",
-  `connect-src 'self'${preview ? " https://vercel.live wss://ws-us3.pusher.com" : ""}`,
-  `frame-src https://www.google.com${preview ? " https://vercel.live" : ""}`,
+  `connect-src 'self' ${google.connect}${preview ? " https://vercel.live wss://ws-us3.pusher.com" : ""}`,
+  `frame-src https://www.google.com ${google.frame}${preview ? " https://vercel.live" : ""}`,
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
