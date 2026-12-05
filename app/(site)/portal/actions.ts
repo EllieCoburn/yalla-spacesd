@@ -193,7 +193,8 @@ export async function previewCancelAction(itemId: string): Promise<CancelPreview
 
 /** Cancels with the amount the family saw. If it changed in the meantime, nothing happens and they see the new amount. */
 export async function cancelItemAction(_: PortalState, form: FormData): Promise<PortalState> {
-  return run(async () => {
+  const itemId = String(form.get("itemId") ?? "");
+  const state = await run(async () => {
     const g = await guardianOrFail();
     const expected = form.get("expectedCents");
     const r = await familyCancelItem(getDb(), g, String(form.get("itemId")), new Date(), { expectedCreditCents: expected === null || expected === "" ? undefined : Number(expected) });
@@ -204,6 +205,9 @@ export async function cancelItemAction(_: PortalState, form: FormData): Promise<
         ? "Cancelled. This cancellation wasn’t eligible for credit. If your child is unwell, please reply to your cancellation email and let us know."
         : "Cancelled.";
   });
+  // The cancelled row re-renders without the form, so the result is shown at the top of the page instead.
+  if (state?.ok) redirect(`/portal/home?tab=bookings&cancelled=${encodeURIComponent(itemId)}`);
+  return state;
 }
 
 export async function signFormAction(_: PortalState, form: FormData): Promise<PortalState> {

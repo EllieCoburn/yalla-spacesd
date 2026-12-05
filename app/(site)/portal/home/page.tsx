@@ -27,7 +27,7 @@ const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toFixed(
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STATE_LABEL: Record<string, string> = { complete: "Complete", missing: "Needed", unsigned: "Needs signature", expired: "Expired — please renew", needs_resign: "Updated — please sign again" };
 
-export default async function PortalHome({ searchParams }: { searchParams: Promise<{ tab?: string; signed?: string; welcome?: string; paid?: string; payError?: string }> }) {
+export default async function PortalHome({ searchParams }: { searchParams: Promise<{ tab?: string; signed?: string; welcome?: string; paid?: string; payError?: string; cancelled?: string }> }) {
   const g = isDbConfigured() ? await getGuardian() : null;
   if (!g && !PORTAL_OPEN_PREVIEW) {
     // Signed-out visitors always go to sign-in (there is no sample portal once it's locked).
@@ -36,7 +36,9 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
   // Open preview: no one is signed in, so show a made-up sample family instead of real records.
   const preview = !g;
   const who = g ?? previewGuardian;
-  const { tab = "overview", signed, welcome, paid, payError } = await searchParams;
+  const { tab = "overview", signed, welcome, paid, payError, cancelled } = await searchParams;
+  // Straight after a cancellation: what happened to the money, from the cancellation's own record.
+  const cancelledNote = g && cancelled && tab === "bookings" ? await cancellationNotice(getDb(), g.familyId, cancelled) : null;
   const data = g ? await familyPortalData(getDb(), g) : samplePortalData();
   const outstanding = data.forms.filter((f) => f.state !== "complete");
   const signedCopies = g && tab === "forms" ? await familySignedCopies(getDb(), g) : [];
@@ -388,6 +390,11 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
             </div>
           ) : tab === "bookings" ? (
             <div className="grid gap-6 lg:grid-cols-2">
+              {cancelledNote ? (
+                <p role="status" className="border-l-2 border-blue/50 pl-4 text-[0.92rem] text-blue lg:col-span-2">
+                  {cancelledNote}
+                </p>
+              ) : null}
               <div className="border border-line bg-paper p-7">
                 <p className="display text-[1.6rem]">Upcoming</p>
                 {bookingList(data.upcoming, true)}
@@ -545,4 +552,17 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
       </div>
     </div>
   );
+}
+
+/** The family's own summary of a cancellation they just made (only their own family's records). */
+async function cancellationNotice(db: ReturnType<typeof getDb>, familyId: string, itemId: string) {
+  const { bookingReconciliations } = await import("@/lib/db/schema");
+  const { and, desc, eq, sql } = await import("drizzle-orm");
+  const [r] = await db
+    .select({ summary: bookingReconciliations.familySummary })
+    .from(bookingReconciliations)
+    .where(and(eq(bookingReconciliations.familyId, familyId), sql`${bookingReconciliations.changes} @> ${JSON.stringify([{ itemId: itemId.slice(0, 64) }])}::jsonb`))
+    .orderBy(desc(bookingReconciliations.createdAt))
+    .limit(1);
+  return r?.summary ? `Cancelled. ${r.summary}` : null;
 }
