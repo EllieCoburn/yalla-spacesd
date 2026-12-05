@@ -81,8 +81,8 @@ export function samplePortalData(): PortalData {
       outstandingCents: 6000,
       creditCents: 0,
       invoices: [
-        { id: "preview-i1", number: "INV-SAMPLE-2", description: "Weekend Play · AM play session", issuedAt: `${addDaysISO(today, -2)}T18:00:00Z`, status: "open", totalCents: 6000, paidCents: 0, refundedCents: 0, balanceCents: 6000 },
-        { id: "preview-i0", number: "INV-SAMPLE-1", description: "Club Yalla membership", issuedAt: `${addDaysISO(today, -27)}T18:00:00Z`, status: "paid", totalCents: 180000, paidCents: 180000, refundedCents: 0, balanceCents: 0 },
+        { id: "preview-i1", number: "INV-SAMPLE-2", description: "Weekend Play · AM play session", issuedAt: `${addDaysISO(today, -2)}T18:00:00Z`, status: "open", totalCents: 6000, paidCents: 0, refundedCents: 0, returnedCents: 0, balanceCents: 6000 },
+        { id: "preview-i0", number: "INV-SAMPLE-1", description: "Club Yalla membership", issuedAt: `${addDaysISO(today, -27)}T18:00:00Z`, status: "paid", totalCents: 180000, paidCents: 180000, refundedCents: 0, returnedCents: 0, balanceCents: 0 },
       ],
     },
   };

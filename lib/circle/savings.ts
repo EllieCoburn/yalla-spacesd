@@ -99,7 +99,7 @@ export async function applyCircleSavings(db: Executor, actor: Actor, invoiceId: 
     const rest = u.cents - (covered.get(u.bookingItemId ?? "") ?? 0);
     const off = rest > 0 ? percentOf(rest, percent) : 0;
     if (off <= 0) continue;
-    add.push({ invoiceId, kind: "discount", description: `${SAVINGS_PREFIX} (${percent}%)`, quantity: 1, unitCents: -off, amountCents: -off, bookingItemId: u.bookingItemId ?? null, createdBy: actor.name });
+    add.push({ invoiceId, kind: "discount", description: `${SAVINGS_PREFIX} (${percent}%)`, quantity: 1, unitCents: -off, amountCents: -off, bookingItemId: u.bookingItemId ?? null, discountType: "circle_saving", createdBy: actor.name });
   }
   if (!add.length) return 0;
   await db.insert(invoiceLines).values(add);

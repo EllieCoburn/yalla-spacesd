@@ -74,6 +74,11 @@ export async function returnPaid(
      * (grant by grant); only the rest comes from other payments.
      */
     bookingItemIds?: string[];
+    /**
+     * Whether each return also lowers what the invoice says is owed (default). False when the caller has already
+     * re-priced the invoice itself (the cancellation engine), so it isn't lowered twice.
+     */
+    reduceAmountOwed?: boolean;
   },
 ) {
   let want = input.amountCents;
@@ -88,7 +93,7 @@ export async function returnPaid(
       paymentId: p.id,
       amountCents: amount,
       reason: input.reason,
-      reduceAmountOwed: true,
+      reduceAmountOwed: input.reduceAmountOwed !== false,
       idempotencyKey: `${input.key}:${p.id}${step}`,
       toWallet: !isStored && input.to === "wallet",
       creditSource: "booking_return",

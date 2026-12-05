@@ -114,8 +114,10 @@ export async function openGrants(db: Executor, familyId: string, account: Accoun
     .orderBy(asc(walletAllocations.periodStart), asc(walletAllocations.createdAt));
   const open = rows.filter((r) => r.left > 0 && usable(r.a, today)).map((r) => ({ ...r.a, left: r.left }));
   if (account === "wallet") {
-    const promo = open.filter((g) => g.expiryPolicy === PROMO_POLICY && g.expiresOn).sort((a, b) => a.expiresOn!.localeCompare(b.expiresOn!));
-    return [...promo, ...open.filter((g) => !(g.expiryPolicy === PROMO_POLICY && g.expiresOn))];
+    // Value with a deadline first (promotional credit, and complimentary Circle credit returned from a cancellation).
+    const dated = (g: Grant) => EXPIRING.includes(g.expiryPolicy) && !!g.expiresOn;
+    const promo = open.filter(dated).sort((a, b) => a.expiresOn!.localeCompare(b.expiresOn!));
+    return [...promo, ...open.filter((g) => !dated(g))];
   }
   // Circle: Yalla's complimentary credit is used before what the family paid for, soonest expiry first.
   const comp = open.filter((g) => !g.paidOrigin).sort((a, b) => (a.expiresOn ?? "9999").localeCompare(b.expiresOn ?? "9999"));
@@ -159,7 +161,7 @@ export async function walletSummary(db: Executor, familyId: string, today = toda
     availableCents: passCents + creditCents,
     passCents,
     creditCents,
-    walletPaidCents: Math.max(0, walletLeft - walletPromoCents),
+    walletPaidCents: Math.max(0, walletLeft - walletPromoCents - wallet.filter((g) => g.expiryPolicy === CIRCLE_BONUS_POLICY).reduce((s, g) => s + g.left, 0)),
     walletPromoCents,
     promoExpiries,
     nextCreditExpiry: promoExpiries[0]?.expiresOn ?? null,
@@ -214,7 +216,9 @@ export async function allocate(tx: Executor, input: AllocateInput) {
   if (input.account === "play_pass" && !["membership_payment", "membership_bonus", "paid_correction"].includes(input.source)) throw new OpsError("invalid", "Circle balance comes only from a membership payment.");
   if (input.account === "play_pass" && input.source === "membership_bonus" && input.paidOrigin !== false) throw new OpsError("invalid", "Complimentary Circle credit is recorded as complimentary.");
   const promo = input.source === "promotional" ? input.promo : null;
-  if (input.bonusExpiresOn && !(input.account === "play_pass" && input.source === "membership_bonus")) throw new OpsError("invalid", "Only complimentary Circle credit expires at month end.");
+  // Complimentary Circle credit (and that same credit returned from a cancelled booking) is the only value that expires at month end.
+  if (input.bonusExpiresOn && !((input.account === "play_pass" && input.source === "membership_bonus") || (input.account === "wallet" && input.source === "play_pass_return" && input.paidOrigin === false)))
+    throw new OpsError("invalid", "Only complimentary Circle credit expires at month end.");
   if (input.source === "promotional" && (input.account !== "wallet" || !promo?.basis?.trim() || !promo.approvedBy || !promo.disclosedAt)) throw new OpsError("invalid", "Promotional credit needs an approval basis and a shown expiry disclosure.");
   await lockFamily(tx, input.familyId);
   const [a] = await tx
@@ -755,6 +759,9 @@ export async function restoreWalletPayment(tx: Executor, input: { paymentId: str
     const key = `${input.key}:${i++}`;
     const [g] = await tx.select().from(walletAllocations).where(eq(walletAllocations.id, d.allocationId!));
     if (g.account === "play_pass") {
+      // Complimentary Circle credit comes back complimentary, with its own last day: a cancellation never turns
+      // Yalla's bonus into paid, never-expiring value. Purchased Circle value comes back as paid Wallet credit.
+      const complimentary = !g.paidOrigin;
       const credit = await allocate(tx, {
         familyId: p.familyId,
         account: "wallet",
@@ -763,6 +770,8 @@ export async function restoreWalletPayment(tx: Executor, input: { paymentId: str
         sourceRef: key,
         createdBy: input.createdBy,
         note: input.note,
+        paidOrigin: !complimentary,
+        bonusExpiresOn: complimentary ? g.expiresOn : null,
         origin: { paymentId: p.id, allocationId: g.id, bookingId: d.bookingId, bookingItemId: d.bookingItemId, invoiceId: p.invoiceId },
       });
       if (!credit) return out; // already returned under this key
@@ -881,7 +890,7 @@ export async function expireCredits(db: DB, today = todayLA()) {
     .from(walletAllocations)
     .where(
       and(
-        sql`((${walletAllocations.account} = 'wallet' and ${walletAllocations.expiryPolicy} = ${PROMO_POLICY}) or (${walletAllocations.account} = 'play_pass' and ${walletAllocations.expiryPolicy} = ${CIRCLE_BONUS_POLICY}))`,
+        sql`((${walletAllocations.account} = 'wallet' and ${walletAllocations.expiryPolicy} = ${PROMO_POLICY}) or ${walletAllocations.expiryPolicy} = ${CIRCLE_BONUS_POLICY})`,
         eq(walletAllocations.paidOrigin, false),
         isNotNull(walletAllocations.expiresOn),
         lt(walletAllocations.expiresOn, today),

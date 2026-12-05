@@ -11,7 +11,6 @@ import { markAbsent, undoAttendance } from "@/lib/ops/attendance";
 import {
   addBookingNote,
   addChildToBooking,
-  cancelBooking,
   confirmAdminBooking,
   createHold,
   decideRequest,
@@ -80,12 +79,14 @@ export const moveAction = adminAction("bookings.manage", async ({ db, actor, str
   redirect(`/admin/bookings/${res.booking.id}?done=moved`);
 });
 
-export const cancelAction = adminAction("bookings.manage", async ({ db, actor, str, all, bool }) => {
+export const cancelAction = adminAction("bookings.manage", async ({ db, actor, staff, str, all, bool }) => {
   const itemIds = all("itemIds").filter(Boolean);
   const mode = str("mode") as StaffCancelMode;
   if (!STAFF_CANCEL_MODES.some((m) => m.value === mode)) throw new OpsError("invalid", "Choose who cancelled.");
+  // A courtesy credit is money the policy doesn't owe, so it needs refund permission (and the reason is required).
+  if (mode === "family_courtesy" && !can(staff, "billing.refund")) throw new OpsError("forbidden", "You don’t have permission to give a courtesy credit.");
   const r = await staffCancelBooking(db, actor, { bookingId: str("bookingId"), itemIds: itemIds.length ? itemIds : undefined, reason: str("reason"), notify: bool("notify"), mode });
-  redirect(`/admin/bookings/${str("bookingId")}?done=${r.offered ? "cancelled_offer" : r.credited ? "cancelled_credit" : "cancelled"}`);
+  redirect(`/admin/bookings/${str("bookingId")}?done=${r.review ? "cancelled_review" : r.offered ? "cancelled_offer" : r.credited ? "cancelled_credit" : "cancelled"}`);
 });
 
 export const addChildAction = adminAction("bookings.manage", async ({ db, actor, staff, str, bool }) => {
@@ -97,7 +98,7 @@ export const addChildAction = adminAction("bookings.manage", async ({ db, actor,
 
 export const absenceAction = adminAction("bookings.manage", async ({ db, actor, str }) => {
   await markAbsent(db, actor, { sessionId: str("sessionId"), childId: str("childId"), note: str("note") || undefined });
-  return "Absence recorded. The booking and its payment are unchanged.";
+  return "Absence recorded as a no-show. The payment is kept, and a sibling who attended now pays full price from it, so nothing is charged or credited.";
 });
 
 export const undoAbsenceAction = adminAction("bookings.manage", async ({ db, actor, str }) => {
@@ -166,3 +167,26 @@ export const applyBookingCouponAction = adminAction(["bookings.manage", "billing
     : `${r.code} applied: ${off} off invoice ${r.invoice.number}.`;
 });
 
+
+/**
+ * An admin approves credit for a late cancellation or a no-show (illness or something unexpected): the item is treated
+ * as if it had been cancelled in time, with the same sibling re-working, and what that returns goes to the Yalla Wallet.
+ * Needs refund permission and a reason. The amount shown is checked again before anything changes.
+ */
+export const creditExceptionAction = adminAction("billing.refund", async ({ db, actor, str }) => {
+  const bookingId = str("bookingId");
+  const itemId = str("itemId");
+  const expected = Number(str("expectedCents"));
+  const { applyReconciliation, bookingReconciliationHistory } = await import("@/lib/ops/reconcile");
+  const n = (await bookingReconciliationHistory(db, bookingId)).length;
+  const r = await applyReconciliation(db, actor, {
+    bookingId,
+    changes: [{ itemId, outcome: "released" }],
+    kind: "exception",
+    reason: `Credit exception: ${str("reason")}`,
+    idempotencyKey: `exception:${itemId}:${n}`,
+    expectedCreditCents: Number.isFinite(expected) ? expected : undefined,
+    familyReason: "Team Yalla approved credit for a reservation that was cancelled late or missed, so what you paid for it was returned to your Yalla Wallet.",
+  });
+  return r.review ? "Sent to Billing → Cancellation reviews. The payment on this booking needs a look before anything is credited." : r.creditCents ? `Approved. ${usd(r.creditCents)} returned to the family’s Yalla Wallet.` : "Approved. Nothing had been paid for it, so nothing was returned.";
+});

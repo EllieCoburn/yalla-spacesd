@@ -129,3 +129,13 @@ export const deleteInvoiceAction = adminAction("staff.manage", async ({ db, acto
   await deleteInvoicePermanently(db, actor, { invoiceId: str("invoiceId"), confirmNumber: str("confirmNumber") });
   redirect("/admin/billing/invoices");
 });
+
+/** Settle a cancellation the engine sent for review: recalculate it, or record a discretionary amount. */
+export const resolveReconciliationAction = adminAction("billing.refund", async ({ db, actor, str, cents }) => {
+  const { resolveReconciliationReview } = await import("@/lib/ops/reconcile");
+  const { usd } = await import("@/lib/ops/billing");
+  const action = str("action") === "settle" ? "settle" : "retry";
+  const r = await resolveReconciliationReview(db, actor, { id: str("id"), action, creditCents: action === "settle" ? (cents("amount") ?? 0) : undefined, note: str("note") });
+  if (!r.resolved) return `Still needs review: ${(r.reasons ?? []).join(" ")}`;
+  return r.creditCents ? `Resolved. ${usd(r.creditCents)} returned to the family’s Yalla Wallet.` : "Resolved. Nothing was returned.";
+});

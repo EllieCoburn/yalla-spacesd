@@ -11,20 +11,21 @@ import { requirePermission } from "@/lib/auth/session";
 import { can } from "@/lib/auth/staff";
 import { getDb } from "@/lib/db";
 import { attendanceRecords } from "@/lib/db/schema";
-import { previewCancel } from "@/lib/ops/bookings";
 import { usd } from "@/lib/ops/billing";
 import { PAPERWORK_LABEL } from "@/lib/ops/forms";
 import { ageLabel, fmtDate, fmtDateTime, fmtTime, todayLA, localDateOf } from "@/lib/time";
 import { emailedPhrase } from "@/lib/notify";
 import { STAFF_LINK_HOLD_HOURS } from "@/lib/ops/bookings";
 import { and, eq, inArray } from "drizzle-orm";
-import { staffCancelModeOptions } from "@/lib/ops/yalla-cancellations";
+import { staffCancelModeOptions, staffCancelPreview } from "@/lib/ops/yalla-cancellations";
+import { bookingReconciliationHistory, previewReconciliation } from "@/lib/ops/reconcile";
 import { getPolicy } from "@/lib/ops/settings";
 import {
   absenceAction,
   addChildAction,
   cancelAction,
   confirmNowAction,
+  creditExceptionAction,
   decideAction,
   moveAction,
   noteAction,
@@ -59,6 +60,7 @@ const DONE: Record<string, string> = {
   moved: "Moved. The booking history was updated, and any price difference was invoiced separately.",
   cancelled: "Cancelled and the spots released. Nothing was paid back.",
   cancelled_credit: "Cancelled and the spots released. What the family paid is back in their Yalla Wallet as credit.",
+  cancelled_review: "Cancelled and the spots released. The payment on this booking needs a look before anything returns to the family, so it’s waiting in Billing → Cancellation reviews.",
   cancelled_offer: "Cancelled and the spots released. The family has been asked to choose Yalla Wallet credit (plus the bonus) or a full refund in their Family Portal.",
   child_added: "Child added. Any charge for the extra place was added as a new invoice.",
 };
@@ -79,7 +81,17 @@ export default async function BookingDetailPage({ params, searchParams }: { para
   const contacts = can(staff, "families.view");
   const active = items.filter((i) => i.item.status === "held" || i.item.status === "confirmed");
   const shown = items.filter((i) => i.item.status !== "moved");
-  const cancelPreview = active.length ? await previewCancel(db, id) : null;
+  const refund = can(staff, "billing.refund");
+  // What each cancellation choice would return, from the same engine the cancellation runs (lib/ops/reconcile.ts).
+  const cancelPreview = billing && active.length ? await staffCancelPreview(db, id) : null;
+  const itemPreviews = new Map<string, Awaited<ReturnType<typeof staffCancelPreview>>>();
+  if (billing && active.length > 1) for (const i of active.filter((x) => x.item.status === "confirmed")) itemPreviews.set(i.item.id, await staffCancelPreview(db, id, [i.item.id]));
+  // Late cancellations and no-shows an admin could approve credit for.
+  const exceptions = new Map<string, Awaited<ReturnType<typeof previewReconciliation>>>();
+  if (refund)
+    for (const i of items.filter((x) => x.item.financialOutcome === "forfeited" || (x.item.status === "confirmed" && !x.item.financialOutcome && ["absent", "no_show"].includes(x.item.attendance ?? ""))))
+      exceptions.set(i.item.id, await previewReconciliation(db, id, [{ itemId: i.item.id, outcome: "released" }]));
+  const history = billing ? await bookingReconciliationHistory(db, id) : [];
   const cancelModes = staffCancelModeOptions(await getPolicy(db, "booking.creditCutoffHours"));
   const att = items.length
     ? await db
@@ -310,7 +322,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                               </ActionForm>
                             ) : (
                               <ActionForm action={absenceAction} submit={{ label: "Record absence", variant: "secondary" }}>
-                                <p className="text-[0.8rem] text-ink-soft">Records attendance only. The booking, its payment and any refund are unaffected.</p>
+                                <p className="text-[0.8rem] text-ink-soft">Records a no-show. The payment is kept, and no credit is given unless you approve an exception afterwards.</p>
                                 <input type="hidden" name="sessionId" value={i.session.id} />
                                 <input type="hidden" name="childId" value={child.id} />
                                 <TextField name="note" label="Note (optional)" />
@@ -323,8 +335,9 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                             <ActionForm
                               action={cancelAction}
                               submit={{ label: "Cancel this item", variant: "danger" }}
-                              confirm={{ title: "Cancel this item?", body: "The spot is released, and any money is handled as chosen above.", confirmLabel: "Yes, cancel item", danger: true }}
+                              confirm={{ title: "Cancel this item?", body: "The spot is released, and the payment is handled as chosen.", confirmLabel: "Yes, cancel item", danger: true }}
                             >
+                              {itemPreviews.get(i.item.id) ? <CancelAmounts p={itemPreviews.get(i.item.id)!} /> : null}
                               <input type="hidden" name="bookingId" value={b.id} />
                               <input type="hidden" name="itemIds" value={i.item.id} />
                               <SelectField name="mode" label="Who’s cancelling?" defaultValue="family_policy" options={cancelModes} />
@@ -333,6 +346,21 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                             </ActionForm>
                           </Disclosure>
                         ) : null}
+                      </div>
+                    ) : null}
+                    {exceptions.get(i.item.id) ? (
+                      <div className="mt-3">
+                        <Disclosure label="Approve a credit exception">
+                          <ActionForm action={creditExceptionAction} submit={{ label: exceptions.get(i.item.id)!.review ? "Send to review" : `Approve and return ${usd(exceptions.get(i.item.id)!.creditCents)}`, variant: "secondary" }}>
+                            <p className="text-[0.8rem] text-ink-soft">
+                              {i.item.status === "cancelled" ? "This was cancelled after the credit cutoff, so the payment was kept." : "This was marked as a no-show, so the payment was kept."} Approving treats it as cancelled in time. {exceptions.get(i.item.id)!.familySummary}
+                            </p>
+                            <input type="hidden" name="bookingId" value={b.id} />
+                            <input type="hidden" name="itemId" value={i.item.id} />
+                            <input type="hidden" name="expectedCents" value={exceptions.get(i.item.id)!.creditCents} />
+                            <TextField name="reason" label="Reason (illness, emergency…)" required />
+                          </ActionForm>
+                        </Disclosure>
                       </div>
                     ) : null}
                   </li>
@@ -476,11 +504,19 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                             </dd>
                           </>
                         ) : null}
-                        {inv.totals.refunded ? (
+                        {inv.totals.refunded - inv.totals.returnedToWallet ? (
                           <>
                             <dt className="text-ink-soft">Refunded</dt>
                             <dd className="text-right">
-                              <Money cents={inv.totals.refunded} />
+                              <Money cents={inv.totals.refunded - inv.totals.returnedToWallet} />
+                            </dd>
+                          </>
+                        ) : null}
+                        {inv.totals.returnedToWallet ? (
+                          <>
+                            <dt className="text-ink-soft">Returned to Yalla Wallet</dt>
+                            <dd className="text-right">
+                              <Money cents={inv.totals.returnedToWallet} />
                             </dd>
                           </>
                         ) : null}
@@ -679,15 +715,15 @@ export default async function BookingDetailPage({ params, searchParams }: { para
             </Card>
           ) : null}
 
-          {manage && active.length && cancelPreview ? (
+          {manage && active.length ? (
             <Card title="Cancel booking">
-              <p className="mb-3 text-[0.85rem] text-ink-soft">{billing ? cancelPreview.note : "Cancelling releases the spots. Refunds are handled separately by billing staff."}</p>
+              {cancelPreview ? <CancelAmounts p={cancelPreview} /> : <p className="mb-3 text-[0.85rem] text-ink-soft">{billing ? "Nothing has been confirmed or paid on this booking, so cancelling only releases the spots." : "Cancelling releases the spots. What returns to the family follows “Who’s cancelling?”."}</p>}
               <ActionForm
                 action={cancelAction}
                 submit={{ label: "Cancel booking", variant: "danger" }}
                 confirm={{
                   title: `Cancel all ${active.length} item(s) on ${b.reference}?`,
-                  body: billing && cancelPreview.paidCents > 0 ? `${usd(cancelPreview.paidCents)} has been paid. It’s handled as chosen: Yalla Wallet credit, the family’s choice of credit or refund, or nothing.` : "The spots will be released immediately.",
+                  body: cancelPreview && cancelPreview.collectedCents > 0 ? `${usd(cancelPreview.collectedCents)} has been paid. It’s handled as chosen, with the amounts shown on the page.` : "The spots will be released immediately.",
                   confirmLabel: "Yes, cancel booking",
                   danger: true,
                 }}
@@ -698,6 +734,26 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                 <Checkbox name="notify" label="Email the family a cancellation notice" defaultChecked />
               </ActionForm>
               {hasHeld ? <p className="mt-2 text-[0.75rem] text-ink-soft">Held spots are also released when the hold expires.</p> : null}
+            </Card>
+          ) : null}
+
+          {history.length ? (
+            <Card title="Cancellations and credits" padded={false}>
+              <ul className="divide-y divide-ink/6">
+                {history.map((h) => (
+                  <li key={h.id} className="px-5 py-3">
+                    <p className="text-[0.8rem] font-medium text-ink">
+                      {RECON_KIND[h.kind] ?? h.kind}
+                      {h.status === "needs_review" ? <span className="ml-2 rounded-full bg-[#fdf0d5] px-2 py-0.5 text-[0.7rem] text-[#7a5200]">Needs review</span> : h.creditCents ? ` · ${usd(h.creditCents)} to the Yalla Wallet` : " · no credit"}
+                    </p>
+                    <p className="text-[0.78rem] text-ink-soft">{h.familySummary}</p>
+                    <p className="text-[0.72rem] text-ink-soft">
+                      Owed {usd(h.owedBeforeCents)} → {usd(h.owedAfterCents)} · paid {usd(h.collectedCents)} · {h.reason} · {h.actorName}, {fmtDateTime(h.createdAt)}
+                    </p>
+                    {h.reviewReasons?.length ? <p className="text-[0.72rem] text-[#7a5200]">{h.reviewReasons.join(" ")}</p> : null}
+                  </li>
+                ))}
+              </ul>
             </Card>
           ) : null}
 
@@ -718,5 +774,43 @@ export default async function BookingDetailPage({ params, searchParams }: { para
         </div>
       </div>
     </>
+  );
+}
+
+const RECON_KIND: Record<string, string> = {
+  cancel: "Cancelled",
+  no_show: "No-show",
+  exception: "Credit exception approved",
+  attendance: "Attendance corrected",
+  review_resolution: "Review resolved",
+};
+
+/** What each "Who’s cancelling?" choice would return, worked out by the cancellation engine. */
+function CancelAmounts({ p }: { p: NonNullable<Awaited<ReturnType<typeof staffCancelPreview>>> }) {
+  if (p.review)
+    return <p className="mb-3 text-[0.85rem] text-[#7a5200]">The payment on this booking needs a look before anything is credited: {p.reviewReasons.join(" ")} Cancelling releases the spots and sends it to Billing → Cancellation reviews.</p>;
+  const rows = [
+    { label: `Family cancelled (${p.cutoff}+ hours ahead earns credit)`, value: `${usd(p.family_policy.creditCents)} to the Yalla Wallet${p.late ? ` (${p.late} inside the cutoff)` : ""}` },
+    { label: "Courtesy credit", value: `${usd(p.family_courtesy.creditCents)} to the Yalla Wallet` },
+    { label: "No credit", value: "$0.00" },
+    { label: "Yalla is cancelling", value: p.yallaOfferCents ? `the family chooses credit plus the thank-you, or a refund of ${usd(p.yallaOfferCents)}` : "nothing was paid" },
+  ];
+  const sibling = p.family_policy.items.filter((i) => !i.changed && i.outcome === "attending" && i.discountChangeCents !== 0);
+  return (
+    <div className="mb-3 text-[0.82rem] text-ink-soft">
+      <p>Paid so far: {usd(p.collectedCents)}. What would return:</p>
+      <ul className="mt-1 space-y-0.5">
+        {rows.map((r) => (
+          <li key={r.label}>
+            <span className="text-ink">{r.label}:</span> {r.value}
+          </li>
+        ))}
+      </ul>
+      {sibling.map((i) => (
+        <p key={i.itemId} className="mt-1">
+          {i.child} stays booked on {i.label.split(" · ")[1]}, so {i.discountChangeCents > 0 ? `the ${usd(i.discountChangeCents)} sibling discount comes off their booking` : `their booking gains a ${usd(-i.discountChangeCents)} sibling discount`}. The amounts above already include this.
+        </p>
+      ))}
+    </div>
   );
 }

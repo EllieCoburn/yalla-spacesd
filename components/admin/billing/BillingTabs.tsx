@@ -12,6 +12,7 @@ const TABS = [
   { href: "/admin/billing/scheduled", label: "Scheduled charges" },
   { href: "/admin/billing/discounts", label: "Discounts" },
   { href: "/admin/billing/late", label: "Late sign-outs" },
+  { href: "/admin/billing/reviews", label: "Cancellation reviews" },
 ];
 
 export function BillingTabs() {

@@ -221,9 +221,17 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
               <div className="flex justify-between">
                 <dt className="text-ink-soft">Amount refunded</dt>
                 <dd>
-                  <Money cents={t.refunded} />
+                  <Money cents={t.refunded - t.returnedToWallet} />
                 </dd>
               </div>
+              {t.returnedToWallet ? (
+                <div className="flex justify-between">
+                  <dt className="text-ink-soft">Returned to Yalla Wallet</dt>
+                  <dd>
+                    <Money cents={t.returnedToWallet} />
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex justify-between border-t border-ink/10 pt-2 text-[1.05rem] font-semibold">
                 <dt>Remaining balance</dt>
                 <dd>

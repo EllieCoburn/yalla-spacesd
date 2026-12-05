@@ -14,6 +14,7 @@ import { OpsError, type Actor } from "@/lib/audit";
 import type { DB, Executor } from "@/lib/db";
 import {
   bookingItems,
+  bookingReconciliations,
   bookings,
   children,
   cohorts,
@@ -43,7 +44,6 @@ import { getPolicy } from "./settings";
 import { notifyFamily } from "@/lib/notify";
 import { addonsFor, childDay } from "@/lib/booking/addons";
 import { heldReservation } from "@/lib/circle/wallet";
-import { itemValue, returnPaid } from "./credits";
 import { findCoupon } from "./coupons";
 import { bookingConfirmationVars, bookingLines, cancelBooking, checkoutLabel, createHold, describeLine, releaseEarlierAttempts, startCheckout } from "./bookings";
 import { availabilityFor, publicState, type PublicState } from "./capacity";
@@ -1003,7 +1003,7 @@ export async function familyPortalData(db: Executor, g: GuardianContext) {
       ? {
           outstandingCents: billing.outstanding,
           creditCents: billing.credit,
-          invoices: billing.invoices.map((i) => ({ id: i.id, number: i.number, description: i.description, issuedAt: i.issuedAt.toISOString(), status: i.status, totalCents: i.totals.total, paidCents: i.totals.paid + i.totals.creditApplied, refundedCents: i.totals.refunded, balanceCents: i.totals.balance })),
+          invoices: billing.invoices.map((i) => ({ id: i.id, number: i.number, description: i.description, issuedAt: i.issuedAt.toISOString(), status: i.status, totalCents: i.totals.total, paidCents: i.totals.paid + i.totals.creditApplied, refundedCents: i.totals.refunded - i.totals.returnedToWallet, returnedCents: i.totals.returnedToWallet, balanceCents: i.totals.balance })),
         }
       : null,
   };
@@ -1017,21 +1017,12 @@ export async function familyUpdateCare(db: Executor, g: GuardianContext, childId
 }
 
 /**
- * A family cancels one booked child-session from the portal, any time before it starts. Cancelling within the
- * credit window returns exactly what was paid for that item (net of its discounts) to their Yalla Wallet as
- * paid credit that doesn't expire: Wallet value back to the grant it came from, Circle balance and card
- * payments as new Wallet credit. Circle balance is never restored as spendable Circle balance.
+ * A family cancels one booked child-session from the portal, any time before it starts. It goes through the
+ * cancellation engine (lib/ops/reconcile.ts): cancelling within the credit window returns exactly what was paid for
+ * it to the Yalla Wallet, after re-working any sibling discount on the children still coming. Later than that, the
+ * payment is kept. Nothing ever goes back to a card for a family's own cancellation.
  */
-/** What was paid for one item: its net price on the booking invoice (never more than its listed value). */
-async function paidForItem(db: Executor, bookingId: string, item: typeof bookingItems.$inferSelect, p: typeof programs.$inferSelect) {
-  const listed = itemValue(item, p.kind, p.slug);
-  const [inv] = await db.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
-  if (!inv) return listed;
-  const { itemNetCents } = await import("@/lib/circle/wallet");
-  return Math.min(listed, await itemNetCents(db, inv.id, item.id));
-}
-
-export async function familyCancelItem(db: DB, g: GuardianContext, itemId: string, now = new Date()) {
+export async function familyCancelItem(db: DB, g: GuardianContext, itemId: string, now = new Date(), opts: { expectedCreditCents?: number } = {}) {
   const [x] = await db
     .select({ i: bookingItems, b: bookings, s: sessions, p: programs })
     .from(bookingItems)
@@ -1041,37 +1032,39 @@ export async function familyCancelItem(db: DB, g: GuardianContext, itemId: strin
     .where(eq(bookingItems.id, itemId));
   if (!x || x.b.familyId !== g.familyId) throw new OpsError("not_found", "Booking not found.");
   if (!g.canBook) throw new OpsError("forbidden", "Your account can’t change bookings.");
-  if (x.i.status !== "confirmed") throw new OpsError("invalid", "This booking is already cancelled.");
-  const hoursAhead = (x.s.startsAt.getTime() - now.getTime()) / 3600_000;
-  if (hoursAhead <= 0) throw new OpsError("started", "This session has already started. Please contact Yalla.");
-  const cutoff = await getPolicy(db, "booking.creditCutoffHours");
-  const kid = x.i.childId ? (await db.select({ first: children.firstName, preferred: children.preferredName }).from(children).where(eq(children.id, x.i.childId)))[0] : undefined;
-  const childName = kid ? kid.preferred || kid.first : null;
-  await cancelBooking(db, guardianActor(g), { bookingId: x.b.id, itemIds: [itemId], reason: "Cancelled by family in the portal", notify: false });
-  const credited =
-    hoursAhead >= cutoff
-      ? (
-          await returnPaid(db, guardianActor(g), {
-            bookingId: x.b.id,
-            amountCents: await paidForItem(db, x.b.id, x.i, x.p),
-            bookingItemIds: [x.i.id],
-            key: `family-cancel:${x.i.id}`,
-            reason: "Cancelled by the family",
-            to: "wallet",
-            familyReason: `You cancelled ${x.s.title ?? x.p.name} on ${fmtDate(x.s.localDate, "EEEE, MMMM d")}${childName ? ` for ${childName}` : ""} at least ${cutoff} hours before it began, so what you paid for it was returned to your Yalla Wallet.`,
-          })
-        ).total
-      : 0;
+  const key = `family-cancel:${x.i.id}`;
+  if (x.i.status !== "confirmed") {
+    // A second click, a refresh or another tab: the first request already did it.
+    const [done] = await db.select().from(bookingReconciliations).where(eq(bookingReconciliations.idempotencyKey, key));
+    if (done) return { credited: 0, late: done.changes.some((c) => c.outcome === "forfeited"), review: done.status === "needs_review", duplicate: true, summary: done.familySummary ?? "" };
+    throw new OpsError("invalid", "This booking is already cancelled.");
+  }
+  const { eligible, cutoff } = await cancellationWindow(db, x.s.startsAt, now);
+  const { applyReconciliation } = await import("./reconcile");
+  const r = await applyReconciliation(db, guardianActor(g), {
+    bookingId: x.b.id,
+    changes: [{ itemId, outcome: eligible ? "released" : "forfeited" }],
+    kind: "cancel",
+    reason: eligible ? "Cancelled by the family in the portal" : `Cancelled by the family in the portal, less than ${cutoff} hours ahead`,
+    idempotencyKey: key,
+    expectedCreditCents: opts.expectedCreditCents,
+    familyReason: eligible
+      ? `You cancelled ${x.s.title ?? x.p.name} on ${fmtDate(x.s.localDate, "EEEE, MMMM d")}${x.i.childId ? ` for ${await childFirstName(db, x.i.childId)}` : ""} at least ${cutoff} hours before it began, so what you paid for it was returned to your Yalla Wallet.`
+      : undefined,
+    now,
+  });
   const { cancellationVars } = await import("./bookings");
   await notifyFamily(db, {
     key: "booking_cancellation",
     familyId: x.b.familyId,
     vars: await cancellationVars(db, x.b.id, [itemId], {
-      walletCents: credited,
-      note:
-        hoursAhead >= cutoff
+      walletCents: r.creditCents,
+      note: r.review
+        ? "Our team is reviewing the payment on this booking, and we’ll let you know what returns to your Yalla Wallet."
+        : eligible
           ? "Nothing was paid for this booking, so there’s nothing to return."
           : `Because this was cancelled less than ${cutoff} hours before it began, it isn’t eligible for credit. If your child is unwell or something unexpected came up, just reply to this email and let us know.`,
+      explanation: siblingNote(r.preview),
     }),
     related: { type: "booking", id: x.b.id },
   });
@@ -1080,14 +1073,64 @@ export async function familyCancelItem(db: DB, g: GuardianContext, itemId: strin
     bookingId: x.b.id,
     itemIds: [itemId],
     actor: guardianActor(g),
-    walletCents: credited,
-    money: credited
-      ? `We returned ${usd(credited)} to their Yalla Wallet.`
-      : hoursAhead >= cutoff
-        ? "Nothing had been paid for this booking, so nothing was returned."
-        : `They cancelled less than ${cutoff} hours before it began, so no credit was given.`,
+    walletCents: r.creditCents,
+    money: r.review
+      ? `Waiting for review in Billing: ${r.preview.reviewReasons.join(" ")}`
+      : r.creditCents
+        ? `We returned ${usd(r.creditCents)} to their Yalla Wallet. ${siblingNote(r.preview) ?? ""}`.trim()
+        : eligible
+          ? "Nothing had been paid for this booking, so nothing was returned."
+          : `They cancelled less than ${cutoff} hours before it began, so no credit was given.`,
   });
-  return { credited, late: hoursAhead < cutoff };
+  return { credited: r.creditCents, late: !eligible, review: r.review, duplicate: r.duplicate, summary: r.preview.familySummary };
+}
+
+async function childFirstName(db: Executor, childId: string) {
+  const [c] = await db.select({ first: children.firstName, preferred: children.preferredName }).from(children).where(eq(children.id, childId));
+  return c?.preferred || c?.first || "";
+}
+
+/** Whether a session can still be cancelled for credit: at least `booking.creditCutoffHours` before it starts (exactly at the cutoff counts). */
+export async function cancellationWindow(db: Executor, startsAt: Date, now = new Date()) {
+  const cutoff = await getPolicy(db, "booking.creditCutoffHours");
+  const hoursAhead = (startsAt.getTime() - now.getTime()) / 3600_000;
+  if (hoursAhead <= 0) throw new OpsError("started", "This session has already started. Please contact Yalla.");
+  return { eligible: hoursAhead >= cutoff, cutoff, hoursAhead };
+}
+
+/** The sentence about a sibling whose discount changed, if any (for emails and the team). */
+export function siblingNote(p: { items: { changed: boolean; outcome: string; discountChangeCents: number; child: string; label: string }[] }) {
+  const o = p.items.filter((i) => !i.changed && i.outcome === "attending" && i.discountChangeCents > 0);
+  if (!o.length) return undefined;
+  return o.map((i) => `This includes a ${usd(i.discountChangeCents)} sibling discount adjustment to ${i.child}’s remaining booking on ${i.label.split(" · ")[1]}.`).join(" ");
+}
+
+/** What cancelling one item would do, for the family to see before they confirm. */
+export async function previewFamilyCancel(db: Executor, g: GuardianContext, itemId: string, now = new Date()) {
+  const [x] = await db
+    .select({ i: bookingItems, b: bookings, s: sessions })
+    .from(bookingItems)
+    .innerJoin(bookings, eq(bookings.id, bookingItems.bookingId))
+    .innerJoin(sessions, eq(sessions.id, bookingItems.sessionId))
+    .where(eq(bookingItems.id, itemId));
+  if (!x || x.b.familyId !== g.familyId) throw new OpsError("not_found", "Booking not found.");
+  if (x.i.status !== "confirmed") throw new OpsError("invalid", "This booking is already cancelled.");
+  const { eligible, cutoff } = await cancellationWindow(db, x.s.startsAt, now);
+  const { previewReconciliation } = await import("./reconcile");
+  const p = await previewReconciliation(db, x.b.id, [{ itemId, outcome: eligible ? "released" : "forfeited" }]);
+  const item = p.items.find((i) => i.itemId === itemId)!;
+  return {
+    eligible,
+    cutoff,
+    child: item.child,
+    label: item.label,
+    time: item.time,
+    paidCents: item.beforeCents,
+    creditCents: p.creditCents,
+    review: p.review,
+    siblings: p.items.filter((i) => !i.changed && i.outcome === "attending" && i.discountChangeCents !== 0).map((i) => ({ child: i.child, label: i.label, changeCents: i.discountChangeCents })),
+    summary: p.familySummary,
+  };
 }
 
 export async function familySignForm(db: Executor, g: GuardianContext, input: { templateId: string; childId: string | null; signatureText: string; consent: boolean; answers?: Record<string, string>; ip?: string; userAgent?: string }) {

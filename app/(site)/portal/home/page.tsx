@@ -513,6 +513,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                     <span className="text-[0.88rem] sm:text-right">
                       Total {usd(i.totalCents)} · Paid {usd(i.paidCents)}
                       {i.refundedCents ? ` · Refunded ${usd(i.refundedCents)}` : ""}
+                      {i.returnedCents ? ` · Returned to Yalla Wallet ${usd(i.returnedCents)}` : ""}
                       <span className={`block text-[0.8rem] ${i.balanceCents > 0 && i.status === "open" ? "text-oxblood" : "text-ink-soft"}`}>
                         {i.status === "void" ? "Void" : i.balanceCents > 0 ? `Balance ${usd(i.balanceCents)}` : "Paid in full"}
                       </span>

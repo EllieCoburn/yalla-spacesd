@@ -112,5 +112,5 @@ export function couponLine(d: Coupon, lines: LineInput[], eligibleItemIds: Set<s
   if (base <= 0) return null;
   const off = d.kind === "percent" ? Math.round((base * d.value) / 100) : Math.min(d.value, base);
   if (off <= 0) return null;
-  return { kind: "discount", description: `Coupon ${d.code} (${d.kind === "percent" ? `${d.value}% off` : "discount"})`, unitCents: -off };
+  return { kind: "discount", description: `Coupon ${d.code} (${d.kind === "percent" ? `${d.value}% off` : "discount"})`, unitCents: -off, discountType: "coupon" };
 }

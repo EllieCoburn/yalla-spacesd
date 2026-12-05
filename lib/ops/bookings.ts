@@ -64,7 +64,7 @@ export const BOOKING_STATUS_LABEL: Record<string, string> = {
 
 const newReference = () => `YL-${randomToken(5).toUpperCase().replace(/[^A-Z0-9]/g, "7").slice(0, 6)}`;
 
-async function event(db: Executor, bookingId: string, actor: Actor, type: string, detail?: Record<string, unknown>) {
+export async function event(db: Executor, bookingId: string, actor: Actor, type: string, detail?: Record<string, unknown>) {
   await db.insert(bookingEvents).values({ bookingId, actorName: actor.name, type, detail: detail ?? null });
 }
 
@@ -437,7 +437,7 @@ async function siblingDiscountLines(db: Executor, rows: Awaited<ReturnType<typeo
   for (const group of byDay.values()) {
     const ordered = [...group].sort((a, b) => (b.item.priceCents ?? 0) - (a.item.priceCents ?? 0));
     for (const r of ordered.slice(1)) {
-      if (r.item.priceCents) out.push({ kind: "discount", description: `Sibling discount (${percent}%) · ${r.child?.firstName}`, unitCents: -Math.round((r.item.priceCents * percent) / 100), bookingItemId: r.item.id });
+      if (r.item.priceCents) out.push({ kind: "discount", description: `Sibling discount (${percent}%) · ${r.child?.firstName}`, unitCents: -Math.round((r.item.priceCents * percent) / 100), bookingItemId: r.item.id, discountType: "sibling" });
     }
   }
   return out;
@@ -456,7 +456,7 @@ function familyRateLines(rows: Awaited<ReturnType<typeof bookingLines>>): LineIn
     const prices = group.map((r) => r.item.priceCents ?? 0);
     const saving = prices.reduce((a, b) => a + b, 0) - familyRateTotal(prices);
     if (saving > 0)
-      out.push({ kind: "discount", description: `Family rate · ${group[0].program.name} · ${fmtDate(group[0].session.localDate, "EEE, MMM d")} · ${group.length} children`, unitCents: -saving });
+      out.push({ kind: "discount", description: `Family rate · ${group[0].program.name} · ${fmtDate(group[0].session.localDate, "EEE, MMM d")} · ${group.length} children`, unitCents: -saving, discountType: "family_rate" });
   }
   return out;
 }
@@ -801,12 +801,12 @@ async function confirmationVars(db: Executor, bookingId: string) {
  * Variables for a family's cancellation email, about exactly what was cancelled. `refund` says what
  * happened to the money: returned to the Yalla Wallet, too late for credit, or nothing was paid.
  */
-export async function cancellationVars(db: Executor, bookingId: string, itemIds: string[], refund: { walletCents?: number; note?: string }) {
+export async function cancellationVars(db: Executor, bookingId: string, itemIds: string[], refund: { walletCents?: number; note?: string; explanation?: string }) {
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   const rows = (await bookingLines(db, bookingId)).filter((r) => itemIds.includes(r.item.id));
   const base = await siteBase();
   const credit = refund.walletCents
-    ? `!! ${usd(refund.walletCents)} | has been returned to your Yalla Wallet. Use it toward Camp Yalla or Yalla Happenings; returned credit doesn’t expire.`
+    ? `!! ${usd(refund.walletCents)} | has been returned to your Yalla Wallet. Use it toward Camp Yalla or Yalla Happenings. Credit returned from what you paid doesn’t expire.${refund.explanation ? ` ${refund.explanation}` : ""}`
     : `~~ ${refund.note ?? "If a refund or credit applies, we’ll confirm it separately."}`;
   return {
     reference: b.reference,
@@ -814,7 +814,7 @@ export async function cancellationVars(db: Executor, bookingId: string, itemIds:
     date: rows[0] ? fmtDate(rows[0].session.localDate) : "",
     booking_details: rows.map((r) => `• ${describeLine(r)}`).join("\n"),
     booking_summary: [...sessionBlocks(rows, { cancelled: true }), `Reference: ${b.reference}\nStatus: Cancelled`].join("\n\n"),
-    refund_note: refund.walletCents ? `${usd(refund.walletCents)} has been returned to your Yalla Wallet. Credit from a cancellation can be used toward Camp Yalla and Yalla Happenings, and it doesn’t expire.` : (refund.note ?? "If a refund or credit applies, we’ll confirm it separately."),
+    refund_note: refund.walletCents ? `${usd(refund.walletCents)} has been returned to your Yalla Wallet. Credit from a cancellation can be used toward Camp Yalla and Yalla Happenings, and credit returned from what you paid doesn’t expire.${refund.explanation ? ` ${refund.explanation}` : ""}` : (refund.note ?? "If a refund or credit applies, we’ll confirm it separately."),
     refund_summary: credit,
     book_link: `${base}/book`,
     policy_link: `${base}/policies#cancellation-refund`,
@@ -1053,39 +1053,6 @@ export async function decideRequest(db: DB, actor: Actor, bookingId: string, app
 
 /* ── Cancellation ── */
 
-export type CancelPreview = {
-  items: { id: string; label: string; priceCents: number | null }[];
-  paidCents: number;
-  balanceCents: number;
-  policy: string;
-  note: string;
-};
-
-export async function previewCancel(db: Executor, bookingId: string, itemIds?: string[]): Promise<CancelPreview> {
-  const rows = (await bookingLines(db, bookingId)).filter((r) => r.item.status === "confirmed" || r.item.status === "held");
-  const target = itemIds?.length ? rows.filter((r) => itemIds.includes(r.item.id)) : rows;
-  const invs = await db.select().from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
-  const totals = await invoiceTotals(
-    db,
-    invs.map((i) => i.id),
-  );
-  const paid = [...totals.values()].reduce((s, t) => s + t.paid + t.creditApplied - t.refunded, 0);
-  const balance = [...totals.values()].reduce((s, t) => s + t.balance, 0);
-  const policy = await getPolicy(db, "booking.refundOnCancel");
-  return {
-    items: target.map((r) => ({ id: r.item.id, label: describeLine(r), priceCents: r.item.priceCents })),
-    paidCents: paid,
-    balanceCents: balance,
-    policy,
-    note:
-      paid > 0
-        ? `The family has paid ${usd(paid)}. What happens to it follows “Who’s cancelling?” below, so there’s no need to refund or credit it again in Billing.`
-        : balance > 0
-          ? `There is an unpaid balance of ${usd(balance)}. Cancelling doesn’t change the invoice, so adjust or void it in Billing if it should no longer be owed.`
-          : "No payments are associated with these items.",
-  };
-}
-
 /** `familyNote` replaces the email's refund line (e.g. a declined request, where nothing was charged). */
 export async function cancelBooking(db: DB, actor: Actor, input: { bookingId: string; itemIds?: string[]; reason: string; notify: boolean; now?: Date; familyNote?: string }) {
   if (!input.reason.trim()) throw new OpsError("invalid", "Give a reason for the cancellation.");
@@ -1099,6 +1066,17 @@ export async function cancelBooking(db: DB, actor: Actor, input: { bookingId: st
       .where(and(eq(bookingItems.bookingId, b.id), inArray(bookingItems.status, ["held", "confirmed"])));
     const target = input.itemIds?.length ? active.filter((i) => input.itemIds!.includes(i.id)) : active;
     if (!target.length) throw new OpsError("invalid", "Nothing left to cancel on this booking.");
+    // Paid care is cancelled only through the cancellation engine (staffCancelBooking, familyCancelItem), which works
+    // out what returns to the family. Cancelling it here would release the spot and leave the money unaccounted for.
+    if (b.status === "confirmed") {
+      const [paid] = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
+        .where(and(eq(invoices.bookingId, b.id), eq(payments.status, "succeeded")))
+        .limit(1);
+      if (paid) throw new OpsError("invalid", "This booking has been paid for. Cancel it from the booking page so the payment is reconciled.");
+    }
     await lockSessions(
       tx,
       target.map((i) => i.sessionId),
@@ -1202,7 +1180,7 @@ export async function moveItem(db: DB, actor: Actor, input: { itemId: string; ta
     await tx.update(bookingItems).set({ status: "moved", cancelledAt: new Date() }).where(eq(bookingItems.id, item.id));
     const [moved] = await tx
       .insert(bookingItems)
-      .values({ bookingId: item.bookingId, sessionId: input.targetSessionId, childId: item.childId, adults: item.adults, spots: item.spots, addons: preview.addons, status: "confirmed", priceCents: preview.newPriceCents ?? item.priceCents })
+      .values({ bookingId: item.bookingId, sessionId: input.targetSessionId, childId: item.childId, adults: item.adults, spots: item.spots, addons: preview.addons, movedFromItemId: item.id, status: "confirmed", priceCents: preview.newPriceCents ?? item.priceCents })
       .returning();
     const [b] = await tx.select().from(bookings).where(eq(bookings.id, item.bookingId));
     await event(tx, b.id, actor, "moved", { from: item.sessionId, to: input.targetSessionId, difference: preview.differenceCents });

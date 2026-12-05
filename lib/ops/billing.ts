@@ -40,13 +40,15 @@ export type InvoiceTotals = {
   /** "Paid from Circle balance" (method play_pass). */
   playPassApplied: number;
   refunded: number;
+  /** The part of `refunded` that went back to the Yalla Wallet or Circle balance, not to a card or as cash. */
+  returnedToWallet: number;
   balance: number;
 };
 
 export async function invoiceTotals(db: Executor, invoiceIds: string[]): Promise<Map<string, InvoiceTotals>> {
   const out = new Map<string, InvoiceTotals>();
   if (!invoiceIds.length) return out;
-  for (const id of invoiceIds) out.set(id, { invoiceId: id, charges: 0, discounts: 0, tax: 0, adjustments: 0, total: 0, paid: 0, creditApplied: 0, walletApplied: 0, playPassApplied: 0, refunded: 0, balance: 0 });
+  for (const id of invoiceIds) out.set(id, { invoiceId: id, charges: 0, discounts: 0, tax: 0, adjustments: 0, total: 0, paid: 0, creditApplied: 0, walletApplied: 0, playPassApplied: 0, refunded: 0, returnedToWallet: 0, balance: 0 });
   const lines = await db
     .select({ invoiceId: invoiceLines.invoiceId, kind: invoiceLines.kind, amount: sql<number>`sum(${invoiceLines.amountCents})::int` })
     .from(invoiceLines)
@@ -76,11 +78,14 @@ export async function invoiceTotals(db: Executor, invoiceIds: string[]): Promise
     } else t.paid += p.amount;
   }
   const refs = await db
-    .select({ invoiceId: refunds.invoiceId, amount: sql<number>`sum(${refunds.amountCents})::int` })
+    .select({ invoiceId: refunds.invoiceId, wallet: sql<boolean>`${refunds.providerRef} = 'yalla_wallet'`, amount: sql<number>`sum(${refunds.amountCents})::int` })
     .from(refunds)
     .where(and(inArray(refunds.invoiceId, invoiceIds), eq(refunds.status, "succeeded")))
-    .groupBy(refunds.invoiceId);
-  for (const r of refs) out.get(r.invoiceId)!.refunded += r.amount;
+    .groupBy(refunds.invoiceId, sql`${refunds.providerRef} = 'yalla_wallet'`);
+  for (const r of refs) {
+    out.get(r.invoiceId)!.refunded += r.amount;
+    if (r.wallet) out.get(r.invoiceId)!.returnedToWallet += r.amount;
+  }
   for (const t of out.values()) {
     t.total = t.charges + t.discounts + t.tax + t.adjustments;
     t.balance = t.total - t.paid - t.creditApplied + t.refunded;
@@ -93,7 +98,8 @@ async function nextInvoiceNumber(db: Executor) {
   return `INV-${r.n}-${randomToken(2).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`;
 }
 
-export type LineInput = { kind: "charge" | "discount" | "fee" | "tax" | "adjustment"; description: string; quantity?: number; unitCents: number; bookingItemId?: string | null; programId?: string | null };
+/** `discountType` says how a cancellation treats the line (lib/billing/discount-types.ts). */
+export type LineInput = { kind: "charge" | "discount" | "fee" | "tax" | "adjustment"; description: string; quantity?: number; unitCents: number; bookingItemId?: string | null; programId?: string | null; discountType?: string | null };
 
 export async function createInvoice(
   db: Executor,
@@ -142,6 +148,7 @@ export async function createInvoice(
         amountCents: (l.quantity ?? 1) * l.unitCents,
         bookingItemId: l.bookingItemId ?? null,
         programId: l.programId ?? null,
+        discountType: l.discountType ?? null,
         createdBy: actor.name,
       })),
     );

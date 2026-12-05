@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
-import { cancelItemAction, createAccountAction,
+import { cancelItemAction, previewCancelAction, type CancelPreviewState, createAccountAction,
   resendConfirmationAction, requestLinkAction, setPasswordAction, signOutOtherDevicesAction, signFormAction, signInAction, updateCareAction, type PortalState } from "@/app/(site)/portal/actions";
 
 const field = "w-full border-0 border-b border-ink/20 bg-transparent px-0 py-2.5 text-[1rem] focus:border-blue focus:ring-0 focus:outline-none";
@@ -86,25 +86,92 @@ export function CareForm({ childId, care }: { childId: string; care: { allergies
   );
 }
 
-export function CancelForm({ itemId, label, credit }: { itemId: string; label: string; credit: boolean }) {
+const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+/**
+ * Cancel one child's session. The family first sees exactly what returns to their Yalla Wallet (worked out on the
+ * server by the same engine that runs the cancellation), then confirms that amount. If it changed in the meantime,
+ * nothing is cancelled and the new amount is shown to confirm again.
+ */
+export function CancelForm({ itemId }: { itemId: string; label?: string; credit?: boolean }) {
   const [state, action] = useActionState(cancelItemAction, undefined);
+  const [preview, setPreview] = useState<CancelPreviewState | null>(null);
+  const [loading, startLoading] = useTransition();
+  const load = () => startLoading(async () => setPreview(await previewCancelAction(itemId)));
+  // A failed confirmation (usually "the amount has changed") reloads the preview so the family sees the new amount.
+  useEffect(() => {
+    if (state && !state.ok && preview) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.at]);
+
+  if (state?.ok) return <p className="max-w-xs text-right text-[0.82rem] text-blue">{state.message}</p>;
+  if (!preview)
+    return (
+      <div className="flex flex-col items-end gap-1">
+        <button type="button" onClick={load} disabled={loading} className="h-10 rounded-full border border-ink/25 px-5 text-[0.82rem] transition-colors hover:border-ink disabled:opacity-40">
+          {loading ? "One moment…" : "Cancel"}
+        </button>
+      </div>
+    );
+  if (!preview.ok)
+    return (
+      <div className="flex max-w-xs flex-col items-end gap-2 text-right">
+        <p role="alert" className="text-[0.85rem] text-oxblood">
+          {preview.error}
+        </p>
+        <button type="button" onClick={() => setPreview(null)} className="text-[0.8rem] text-ink-soft underline underline-offset-4">
+          Close
+        </button>
+      </div>
+    );
+  const p = preview;
+  const lostDiscount = p.siblings.filter((x) => x.changeCents > 0);
   return (
-    <form
-      action={action}
-      onSubmit={(e) => {
-        const msg = credit
-          ? `Cancel ${label}? What you paid will be returned to your Yalla Wallet as credit for Camp Yalla and Yalla Happenings. Returned credit doesn’t expire.`
-          : `Cancel ${label}? It’s less than 24 hours away, so this cancellation isn’t eligible for credit. If your child is unwell, please contact us instead: illness may be an exception.`;
-        if (!confirm(msg)) e.preventDefault();
-      }}
-      className="flex flex-col items-end gap-1"
-    >
-      <input type="hidden" name="itemId" value={itemId} />
-      <Submit variant="outline" pending="Cancelling…">
-        Cancel
-      </Submit>
-      <Message state={state} />
-    </form>
+    <div role="dialog" aria-label="Cancel this booking?" className="w-full max-w-sm border border-line bg-chalk p-5 text-left sm:w-96">
+      <p className="font-display text-[1.15rem] text-ink">Cancel this booking?</p>
+      <p className="mt-2 text-[0.88rem] text-ink">
+        {p.child} · {p.label}
+      </p>
+      <p className="text-[0.8rem] text-ink-soft">{p.time}</p>
+      <dl className="mt-4 space-y-1.5 text-[0.88rem]">
+        <div className="flex justify-between gap-4">
+          <dt className="text-ink-soft">Amount paid for this booking</dt>
+          <dd className="text-ink">{money(p.paidCents)}</dd>
+        </div>
+        {p.eligible && !p.review
+          ? lostDiscount.map((x) => (
+              <div key={x.child + x.label} className="flex justify-between gap-4">
+                <dt className="text-ink-soft">Sibling discount adjustment for {x.child}</dt>
+                <dd className="text-ink">−{money(x.changeCents)}</dd>
+              </div>
+            ))
+          : null}
+        <div className="flex justify-between gap-4 border-t border-line pt-1.5">
+          <dt className="text-ink">Yalla Wallet credit</dt>
+          <dd className="font-medium text-ink">{p.review ? "To be confirmed" : money(p.creditCents)}</dd>
+        </div>
+      </dl>
+      <p className="mt-3 text-[0.82rem] leading-relaxed text-ink-soft">
+        {p.review
+          ? "Our team needs to take a quick look at the payment on this booking. Your child’s spot is released right away, and we’ll let you know what returns to your Yalla Wallet."
+          : !p.eligible
+            ? `This booking is less than ${p.cutoff} hours away, so it isn’t eligible for Yalla Wallet credit. If your child is unwell or something unexpected came up, please reply to your cancellation email and let us know.`
+            : p.summary}
+      </p>
+      {state && !state.ok ? (
+        <p role="alert" className="mt-3 text-[0.82rem] text-oxblood">
+          {state.error}
+        </p>
+      ) : null}
+      <form action={action} className="mt-5 flex flex-wrap justify-end gap-2">
+        <input type="hidden" name="itemId" value={itemId} />
+        {p.review ? null : <input type="hidden" name="expectedCents" value={p.creditCents} />}
+        <button type="button" onClick={() => setPreview(null)} className="h-10 rounded-full border border-ink/25 px-5 text-[0.82rem] transition-colors hover:border-ink">
+          Keep booking
+        </button>
+        <Submit pending="Cancelling…">{p.creditCents > 0 && !p.review ? `Cancel and receive ${money(p.creditCents)}` : "Cancel booking"}</Submit>
+      </form>
+    </div>
   );
 }
 

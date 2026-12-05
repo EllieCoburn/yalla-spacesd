@@ -3,11 +3,11 @@
  * permissions on the server: care alerts and pickups need `children.care`, paperwork needs
  * `forms.view`, contact details need `families.view`. Billing never appears on a roster.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { audit, OpsError, type Actor } from "@/lib/audit";
 import type { Permission } from "@/lib/auth/permissions";
 import type { DB, Executor } from "@/lib/db";
-import { attendanceRecords, authorizedPickups, bookingItems, bookings, children, cohorts, emergencyContacts, guardians, lateFees, membershipExceptions, programs, sessions } from "@/lib/db/schema";
+import { attendanceRecords, authorizedPickups, bookingItems, bookingReconciliations, bookings, children, cohorts, emergencyContacts, guardians, lateFees, membershipExceptions, programs, sessions } from "@/lib/db/schema";
 import { flagLateCheckout, waiveLateFee } from "./late-fees";
 import { ageLabel, fmtTime, zonedDateTime } from "@/lib/time";
 import { paperworkStatusMany, type PaperworkItem } from "./forms";
@@ -182,7 +182,11 @@ export async function checkIn(db: DB, actor: Actor, input: { sessionId: string; 
     .set({ status: "checked_in", checkedInAt: input.at ?? new Date(), checkedInBy: actor.name, notes: input.note ?? rec.notes, updatedAt: new Date() })
     .where(eq(attendanceRecords.id, rec.id))
     .returning();
-  if (rec.bookingItemId) await db.update(bookingItems).set({ attendance: "present" }).where(eq(bookingItems.id, rec.bookingItemId));
+  if (rec.bookingItemId) {
+    await db.update(bookingItems).set({ attendance: "present" }).where(eq(bookingItems.id, rec.bookingItemId));
+    // A child who was marked as a no-show (or given credit) and then arrives is attending after all.
+    await settleAttendance(db, actor, rec.bookingItemId, "attending", ["forfeited", "released"], "present");
+  }
   await audit(db, actor, { action: "attendance.check_in", entityType: "child", entityId: input.childId, summary: "Checked in" });
   return r;
 }
@@ -257,7 +261,12 @@ export async function correctTimes(db: DB, actor: Actor, input: { sessionId: str
 export async function markAbsent(db: DB, actor: Actor, input: { sessionId: string; childId: string; note?: string }) {
   const rec = await ensureRecord(db, input.sessionId, input.childId);
   await db.update(attendanceRecords).set({ status: "absent", notes: input.note ?? rec.notes, updatedAt: new Date() }).where(eq(attendanceRecords.id, rec.id));
-  if (rec.bookingItemId) await db.update(bookingItems).set({ attendance: "absent" }).where(eq(bookingItems.id, rec.bookingItemId));
+  if (rec.bookingItemId) {
+    await db.update(bookingItems).set({ attendance: "absent" }).where(eq(bookingItems.id, rec.bookingItemId));
+    // A no-show keeps its payment. A sibling who did come pays full price, and the absent child's booking keeps the
+    // rest, so the family is neither credited nor charged more (lib/ops/reconcile.ts).
+    await settleAttendance(db, actor, rec.bookingItemId, "forfeited", [null], "absent");
+  }
   if (rec.membershipId) {
     const [s] = await db.select().from(sessions).where(eq(sessions.id, input.sessionId));
     const release = (await getPolicy(db, "membership.absenceReleasesSpot")) === true && s.startsAt > new Date();
@@ -275,10 +284,40 @@ export async function undoAttendance(db: DB, actor: Actor, input: { sessionId: s
     .update(attendanceRecords)
     .set({ status: "expected", checkedInAt: null, checkedInBy: null, checkedOutAt: null, checkedOutBy: null, collectedByName: null, collectedByPickupId: null, updatedAt: new Date() })
     .where(eq(attendanceRecords.id, rec.id));
-  if (rec.bookingItemId) await db.update(bookingItems).set({ attendance: "expected" }).where(eq(bookingItems.id, rec.bookingItemId));
+  if (rec.bookingItemId) {
+    await db.update(bookingItems).set({ attendance: "expected" }).where(eq(bookingItems.id, rec.bookingItemId));
+    // An absence marked by mistake. A credit exception an admin approved is left as it is.
+    await settleAttendance(db, actor, rec.bookingItemId, "attending", ["forfeited"], "expected");
+  }
   // A sign-out recorded by mistake shouldn't leave a late fee behind.
   const [fee] = await db.select().from(lateFees).where(and(eq(lateFees.sessionId, input.sessionId), eq(lateFees.childId, input.childId), inArray(lateFees.status, ["flagged", "charged"])));
   if (fee) await waiveLateFee(db, actor, { feeId: fee.id, reason: "Attendance reset" }).catch(() => undefined);
   await audit(db, actor, { action: "attendance.reset", entityType: "child", entityId: input.childId, summary: "Reset attendance" });
 }
 
+
+/**
+ * Records what an attendance change means for the booking's money through the cancellation engine, only when the
+ * item's current financial outcome is one of `from`. A billing problem never blocks the door: it is logged, and an
+ * unexpected amount goes to Billing → Cancellation reviews instead.
+ */
+async function settleAttendance(db: DB, actor: Actor, itemId: string, outcome: "attending" | "forfeited", from: (string | null)[], attendance: string) {
+  try {
+    const [item] = await db.select().from(bookingItems).where(eq(bookingItems.id, itemId));
+    if (!item || !["confirmed", "held"].includes(item.status) || !from.includes(item.financialOutcome)) return;
+    const [b] = await db.select({ status: bookings.status }).from(bookings).where(eq(bookings.id, item.bookingId));
+    if (b?.status !== "confirmed") return;
+    const { applyReconciliation } = await import("./reconcile");
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(bookingReconciliations).where(eq(bookingReconciliations.bookingId, item.bookingId));
+    await applyReconciliation(db, actor, {
+      bookingId: item.bookingId,
+      changes: [{ itemId, outcome }],
+      kind: outcome === "forfeited" ? "no_show" : "attendance",
+      reason: outcome === "forfeited" ? "Marked absent (no-show)" : `Attendance corrected to ${attendance}`,
+      idempotencyKey: `attendance:${itemId}:${n}`,
+      attendance,
+    });
+  } catch (e) {
+    console.error("attendance reconciliation failed", itemId, e);
+  }
+}

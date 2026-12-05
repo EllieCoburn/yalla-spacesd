@@ -599,8 +599,17 @@ export const bookingItems = pgTable(
     adults: integer("adults").notNull().default(0),
     spots: integer("spots").notNull().default(1),
     status: text("status").notNull(), // held | confirmed | cancelled | moved
-    attendance: text("attendance").notNull().default("expected"), // expected | present | absent | no_show | late_cancel
+    attendance: text("attendance").notNull().default("expected"), // expected | present | absent | no_show | late_cancel | excused
     priceCents: integer("price_cents"),
+    /**
+     * How a cancelled (or missed) item was settled by the cancellation engine (lib/billing/reconcile.ts):
+     * released (nothing owed; what was paid returns to the Yalla Wallet) | forfeited (late cancel or no-show: the
+     * payment is kept) | yalla (Yalla cancelled: the family chooses credit or a refund) | review (waiting for an admin).
+     * Null for attending items, and for items cancelled before the engine existed (their value is left as it was).
+     */
+    financialOutcome: text("financial_outcome"),
+    /** The item this one replaced when a booking was moved to another session, so its price history follows it. */
+    movedFromItemId: text("moved_from_item_id"),
     /** Optional extras for this child on this day, e.g. Camp Yalla Early Bird or late stay (see lib/booking/addons.ts). */
     addons: text("addons").array().notNull().default(sql`'{}'::text[]`),
     createdAt: createdAt(),
@@ -909,6 +918,13 @@ export const invoiceLines = pgTable("invoice_lines", {
   bookingItemId: text("booking_item_id"),
   /** The program a line belongs to when it isn't tied to a booking item (e.g. a late fee): decides balance eligibility. */
   programId: text("program_id"),
+  /**
+   * What kind of discount (or adjustment) a line is, which decides how a cancellation treats it
+   * (lib/billing/discount-types.ts): sibling | family_rate | coupon | circle_saving | admin | reconciliation.
+   */
+  discountType: text("discount_type"),
+  /** The cancellation reconciliation that added this line. */
+  reconciliationId: text("reconciliation_id"),
   createdBy: text("created_by"),
   createdAt: createdAt(),
 });
@@ -987,6 +1003,48 @@ export const cancellationOffers = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("cancellation_offers_family_idx").on(t.familyId, t.status)],
+);
+
+/**
+ * One run of the cancellation engine on a booking: what changed, the full before-and-after of every item's price,
+ * the wallet credit, and whether it waits for an admin. Never edited after it's applied (an admin's resolution of a
+ * review is recorded on it, and the money moves in a new run).
+ */
+export const bookingReconciliations = pgTable(
+  "booking_reconciliations",
+  {
+    id: id(),
+    familyId: text("family_id")
+      .notNull()
+      .references(() => families.id),
+    bookingId: text("booking_id")
+      .notNull()
+      .references(() => bookings.id),
+    /** Repeated requests with the same key return the first result instead of crediting again. */
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    kind: text("kind").notNull(), // cancel | no_show | exception | attendance | review_resolution
+    status: text("status").notNull(), // applied | needs_review | resolved
+    reason: text("reason").notNull(),
+    actorType: text("actor_type").notNull(),
+    actorName: text("actor_name").notNull(),
+    /** The items this run changed and the outcome each was given. */
+    changes: jsonb("changes").$type<{ itemId: string; outcome: string; eligible: boolean }[]>().notNull(),
+    /** Every item's price before and after, with the discount adjustments (see ReconcileSnapshot). */
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+    collectedCents: integer("collected_cents").notNull(),
+    owedBeforeCents: integer("owed_before_cents").notNull(),
+    owedAfterCents: integer("owed_after_cents").notNull(),
+    creditCents: integer("credit_cents").notNull().default(0),
+    /** Why it waits for an admin, when it does. */
+    reviewReasons: text("review_reasons").array().notNull().default(sql`'{}'::text[]`),
+    /** What the family was told (preview text), for the record. */
+    familySummary: text("family_summary"),
+    resolvedBy: text("resolved_by"),
+    resolvedAt: ts("resolved_at"),
+    resolutionNote: text("resolution_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("booking_reconciliations_booking_idx").on(t.bookingId), index("booking_reconciliations_status_idx").on(t.status)],
 );
 
 /** Late departures: the fee charged (or waived) for one child on one session. */

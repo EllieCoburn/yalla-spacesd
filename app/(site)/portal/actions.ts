@@ -5,7 +5,8 @@ import { redirect } from "next/navigation";
 import { OpsError } from "@/lib/audit";
 import { getDb } from "@/lib/db";
 import { claimPortal, redeemFamilyLink, revokeOtherFamilySessions, sendEmailConfirmation, registerFamilyAccount, requestMagicLink, revokeFamilySession, safeNextPath, setFamilyPassword, signInWithPassword } from "@/lib/family-auth";
-import { familyCancelItem, familySignForm, familyUpdateCare } from "@/lib/ops/public-booking";
+import { familyCancelItem, familySignForm, familyUpdateCare, previewFamilyCancel } from "@/lib/ops/public-booking";
+import { usd } from "@/lib/ops/billing";
 import { resolveOffer } from "@/lib/ops/yalla-cancellations";
 import { guardianActor } from "@/lib/family-auth";
 import { clearFamilyCookie, getGuardian, requestContext, setFamilyCookie } from "./session";
@@ -174,14 +175,33 @@ export async function updateCareAction(_: PortalState, form: FormData): Promise<
   });
 }
 
+export type CancelPreviewState =
+  | { ok: true; eligible: boolean; cutoff: number; child: string; label: string; time: string; paidCents: number; creditCents: number; review: boolean; siblings: { child: string; label: string; changeCents: number }[]; summary: string }
+  | { ok: false; error: string };
+
+/** What cancelling would return, before the family confirms. The same calculation the cancellation runs. */
+export async function previewCancelAction(itemId: string): Promise<CancelPreviewState> {
+  try {
+    const g = await guardianOrFail();
+    return { ok: true, ...(await previewFamilyCancel(getDb(), g, String(itemId))) };
+  } catch (e) {
+    if (e instanceof OpsError) return { ok: false, error: e.message };
+    console.error("[portal cancel preview failed]", (e as Error).message?.slice(0, 200));
+    return { ok: false, error: "We couldn’t work out this cancellation just now. Please try again." };
+  }
+}
+
+/** Cancels with the amount the family saw. If it changed in the meantime, nothing happens and they see the new amount. */
 export async function cancelItemAction(_: PortalState, form: FormData): Promise<PortalState> {
   return run(async () => {
     const g = await guardianOrFail();
-    const r = await familyCancelItem(getDb(), g, String(form.get("itemId")));
+    const expected = form.get("expectedCents");
+    const r = await familyCancelItem(getDb(), g, String(form.get("itemId")), new Date(), { expectedCreditCents: expected === null || expected === "" ? undefined : Number(expected) });
+    if (r.review) return "Cancelled, and the spot is released. Our team is reviewing the payment on this booking, and we’ll let you know what returns to your Yalla Wallet.";
     return r.credited
-      ? `Cancelled. $${(r.credited / 100).toFixed(2)} is back in your Yalla Wallet.`
+      ? `Cancelled. ${usd(r.credited)} is back in your Yalla Wallet.`
       : r.late
-        ? "Cancelled. This cancellation wasn’t eligible for credit. If your child is unwell, please contact us."
+        ? "Cancelled. This cancellation wasn’t eligible for credit. If your child is unwell, please reply to your cancellation email and let us know."
         : "Cancelled.";
   });
 }

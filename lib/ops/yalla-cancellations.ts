@@ -17,7 +17,8 @@ import { issueCredit, usd } from "@/lib/circle/wallet";
 import { recordWalletCredit } from "@/lib/circle/credit-notice";
 import { fmtDate } from "@/lib/time";
 import { cancelBooking } from "./bookings";
-import { itemValue, returnableCents, returnPaid } from "./credits";
+import { returnableCents, returnPaid } from "./credits";
+import type { ChangeOutcome } from "./reconcile";
 import { getPolicy } from "./settings";
 import { cancelSpaceGroup } from "@/lib/spaces/engine";
 
@@ -114,13 +115,14 @@ export async function staffCancelBooking(db: DB, actor: Actor, input: { bookingI
   // Only confirmed care is news to the team (an abandoned checkout hold isn't a cancellation).
   if (b?.status === "confirmed" && before.length) {
     const { notifyTeamOfCancellation } = await import("./staff-notices");
-    const money =
-      input.mode === "yalla"
+    const money = r.review
+      ? "The payment on this booking needs a look before anything returns to the family. It’s waiting in Billing → Cancellation reviews."
+      : input.mode === "yalla"
         ? r.offered
           ? await yallaChoice(db, r.offered)
           : "Because Yalla cancelled, the family would choose credit or a refund, but nothing had been paid."
         : r.credited
-          ? `We returned ${usd(r.credited)} to their Yalla Wallet.`
+          ? `We returned ${usd(r.credited)} to their Yalla Wallet.${r.explanation ? ` ${r.explanation}` : ""}`
           : input.mode === "family_none"
             ? "No credit was given (chosen when cancelling)."
             : "No credit was given (cancelled inside the credit cutoff, or nothing had been paid).";
@@ -130,7 +132,9 @@ export async function staffCancelBooking(db: DB, actor: Actor, input: { bookingI
     if (input.notify && !(input.mode === "yalla" && r.offered)) {
       const { cancellationVars } = await import("./bookings");
       const paidAnything = r.credited > 0 || (await returnableCents(db, { bookingId: b.id })) > 0;
-      const note = !paidAnything
+      const note = r.review
+        ? "Our team is reviewing the payment on this booking, and we’ll let you know what returns to your Yalla Wallet."
+        : !paidAnything
         ? "Nothing had been paid for this booking, so there’s nothing to return."
         : input.mode === "yalla"
           ? "We’re sorry we had to cancel. Please reply to this email and we’ll help you find another day."
@@ -138,7 +142,7 @@ export async function staffCancelBooking(db: DB, actor: Actor, input: { bookingI
       await notifyFamily(db, {
         key: "booking_cancellation",
         familyId: b.familyId,
-        vars: await cancellationVars(db, b.id, before.map((x) => x.id), { walletCents: r.credited, note }),
+        vars: await cancellationVars(db, b.id, before.map((x) => x.id), { walletCents: r.credited, note, explanation: r.explanation }),
         related: { type: "booking", id: b.id },
       });
     }
@@ -146,49 +150,112 @@ export async function staffCancelBooking(db: DB, actor: Actor, input: { bookingI
   return r;
 }
 
-async function staffCancelBookingInner(db: DB, actor: Actor, input: { bookingId: string; itemIds?: string[]; reason: string; notify: boolean; mode: StaffCancelMode; now?: Date }) {
+async function staffCancelBookingInner(
+  db: DB,
+  actor: Actor,
+  input: { bookingId: string; itemIds?: string[]; reason: string; notify: boolean; mode: StaffCancelMode; now?: Date },
+): Promise<{ credited: number; offered: number; review: boolean; explanation?: string }> {
   const now = input.now ?? new Date();
   const [b] = await db.select().from(bookings).where(eq(bookings.id, input.bookingId));
   if (!b) throw new OpsError("not_found", "Booking not found.");
+  if (!input.reason.trim()) throw new OpsError("invalid", "Give a reason for cancelling.");
   const rows = await db
     .select({ i: bookingItems, s: sessions, p: programs })
     .from(bookingItems)
     .innerJoin(sessions, eq(sessions.id, bookingItems.sessionId))
     .innerJoin(programs, eq(programs.id, sessions.programId))
     .where(and(eq(bookingItems.bookingId, b.id), eq(bookingItems.status, "confirmed"), input.itemIds?.length ? inArray(bookingItems.id, input.itemIds) : undefined));
-  // Confirmed care: the family's email is sent below, once we know what happened to the money.
-  await cancelBooking(db, actor, { bookingId: b.id, itemIds: input.itemIds, reason: input.reason, notify: input.notify && input.mode !== "yalla" && b.status !== "confirmed" });
-  if (b.status !== "confirmed" || !rows.length) return { credited: 0, offered: 0 };
-  if (input.mode === "family_none") return { credited: 0, offered: 0 };
-  if (input.mode === "yalla") {
-    const offer = await createOffer(db, actor, {
-      familyId: b.familyId,
-      bookingId: b.id,
-      itemIds: rows.map((r) => r.i.id),
-      valueCents: rows.reduce((s, r) => s + itemValue(r.i, r.p.kind, r.p.slug), 0),
-      description: `${b.reference}: ${[...new Set(rows.map((r) => `${r.s.title ?? r.p.name}, ${fmtDate(r.s.localDate, "EEE, MMM d")}`))].join("; ")}`,
-      reason: input.reason,
-      notify: input.notify,
-    });
-    return { credited: 0, offered: offer?.amountCents ?? 0 };
+  // A hold or a request that was never confirmed has nothing paid to reconcile.
+  if (b.status !== "confirmed" || !rows.length) {
+    await cancelBooking(db, actor, { bookingId: b.id, itemIds: input.itemIds, reason: input.reason, notify: input.notify && input.mode !== "yalla" });
+    return { credited: 0, offered: 0, review: false };
   }
   const cutoff = await getPolicy(db, "booking.creditCutoffHours");
-  const eligible = rows.filter((r) => input.mode === "family_courtesy" || (r.s.startsAt.getTime() - now.getTime()) / 3600_000 >= cutoff);
-  const value = eligible.reduce((s, r) => s + itemValue(r.i, r.p.kind, r.p.slug), 0);
-  if (!value) return { credited: 0, offered: 0 };
-  const r = await returnPaid(db, actor, {
+  const outcomeFor = (r: (typeof rows)[number]): ChangeOutcome =>
+    input.mode === "yalla"
+      ? "yalla"
+      : input.mode === "family_courtesy"
+        ? "released"
+        : input.mode === "family_none"
+          ? "forfeited"
+          : (r.s.startsAt.getTime() - now.getTime()) / 3600_000 >= cutoff
+            ? "released"
+            : "forfeited";
+  const changes = rows.map((r) => ({ itemId: r.i.id, outcome: outcomeFor(r) }));
+  const released = rows.filter((r) => outcomeFor(r) === "released");
+  const { applyReconciliation } = await import("./reconcile");
+  const r = await applyReconciliation(db, actor, {
     bookingId: b.id,
-    amountCents: value,
-    key: `staff-cancel:${eligible.map((e) => e.i.id).sort().join(",")}`,
-    reason: input.mode === "family_courtesy" ? `Courtesy credit: ${input.reason}` : `Cancelled by the family: ${input.reason}`,
-    to: "wallet",
-    // What the family reads in their "added to your Yalla Wallet" email (the staff note above stays internal).
-    familyReason:
-      input.mode === "family_courtesy"
-        ? `Your booking for ${sessionList(eligible)} was cancelled, and Team Yalla returned what you paid for it to your Yalla Wallet as a courtesy credit.`
-        : `Your booking for ${sessionList(eligible)} was cancelled at least ${cutoff} hours before it began, so what you paid for it was returned to your Yalla Wallet.`,
+    changes,
+    kind: "cancel",
+    reason:
+      input.mode === "yalla"
+        ? `Yalla cancelled: ${input.reason}`
+        : input.mode === "family_courtesy"
+          ? `Courtesy credit: ${input.reason}`
+          : `Cancelled by the family: ${input.reason}`,
+    idempotencyKey: `staff-cancel:${input.mode}:${changes.map((c) => c.itemId).sort().join(",")}`,
+    familyReason: released.length
+      ? input.mode === "family_courtesy"
+        ? `Your booking for ${sessionList(released)} was cancelled, and Team Yalla returned what you paid for it to your Yalla Wallet as a courtesy credit.`
+        : `Your booking for ${sessionList(released)} was cancelled at least ${cutoff} hours before it began, so what you paid for it was returned to your Yalla Wallet.`
+      : undefined,
+    now,
   });
-  return { credited: r.total, offered: 0 };
+  const explanation = r.preview.items
+    .filter((i) => !i.changed && i.outcome === "attending" && i.discountChangeCents > 0)
+    .map((i) => `This includes a ${usd(i.discountChangeCents)} sibling discount adjustment to ${i.child}’s remaining booking on ${i.label.split(" · ")[1]}.`)
+    .join(" ") || undefined;
+  if (input.mode !== "yalla" || r.review) return { credited: r.creditCents, offered: 0, review: r.review, explanation };
+  // Yalla cancelled: the family chooses credit plus the thank-you, or a refund, of exactly what they paid for these
+  // reservations after discounts (never the list price), as the engine worked it out.
+  const offer = await createOffer(db, actor, {
+    familyId: b.familyId,
+    bookingId: b.id,
+    itemIds: rows.map((x) => x.i.id),
+    valueCents: r.preview.items.filter((i) => i.changed).reduce((sum, i) => sum + i.beforeCents, 0),
+    description: `${b.reference}: ${[...new Set(rows.map((x) => `${x.s.title ?? x.p.name}, ${fmtDate(x.s.localDate, "EEE, MMM d")}`))].join("; ")}`,
+    reason: input.reason,
+    notify: input.notify,
+  });
+  return { credited: 0, offered: offer?.amountCents ?? 0, review: false };
+}
+
+/**
+ * What cancelling would do under each "Who's cancelling?" choice, from the same engine the cancellation runs, so the
+ * booking page shows staff the exact amount before they confirm. Null when nothing confirmed is left to cancel.
+ */
+export async function staffCancelPreview(db: Executor, bookingId: string, itemIds?: string[], now = new Date()) {
+  const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
+  if (!b || b.status !== "confirmed") return null;
+  const rows = await db
+    .select({ i: bookingItems, s: sessions })
+    .from(bookingItems)
+    .innerJoin(sessions, eq(sessions.id, bookingItems.sessionId))
+    .where(and(eq(bookingItems.bookingId, b.id), eq(bookingItems.status, "confirmed"), itemIds?.length ? inArray(bookingItems.id, itemIds) : undefined));
+  if (!rows.length) return null;
+  const cutoff = await getPolicy(db, "booking.creditCutoffHours");
+  const { previewReconciliation } = await import("./reconcile");
+  const run = (pick: (r: (typeof rows)[number]) => ChangeOutcome) => previewReconciliation(db, b.id, rows.map((r) => ({ itemId: r.i.id, outcome: pick(r) })));
+  const [policy, courtesy, none, yalla] = await Promise.all([
+    run((r) => ((r.s.startsAt.getTime() - now.getTime()) / 3600_000 >= cutoff ? "released" : "forfeited")),
+    run(() => "released"),
+    run(() => "forfeited"),
+    run(() => "yalla"),
+  ]);
+  const late = rows.filter((r) => (r.s.startsAt.getTime() - now.getTime()) / 3600_000 < cutoff).length;
+  return {
+    cutoff,
+    late,
+    collectedCents: policy.collectedCents,
+    review: policy.review,
+    reviewReasons: policy.reviewReasons,
+    family_policy: policy,
+    family_courtesy: courtesy,
+    family_none: none,
+    /** What the family would choose between (credit plus the thank-you, or a refund): what they paid for these reservations. */
+    yallaOfferCents: yalla.items.filter((i) => i.changed).reduce((sum, i) => sum + i.beforeCents, 0),
+  };
 }
 
 /** Staff cancel a paid workspace reservation because Yalla can't honor it. */
