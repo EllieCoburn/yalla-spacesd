@@ -498,7 +498,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     order: 480,
     status: "published",
     question: "Can I use my membership for weekend care?",
-    answer: "Yes. [Weekend Play Sessions](/programs/yalla-happenings#weekend-play) on Saturdays, at the current price per child.",
+    answer: "Yes. [Weekend Play Sessions](/programs/yalla-happenings#about-weekend) on Saturdays, at the current price per child.",
   },
   {
     id: "circle-evening",
@@ -508,7 +508,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for evening care?",
     answer:
-      "Yes. [After Hours Evenings](/programs/yalla-happenings#after-hours), at the current price per child, with the family rate for siblings on the same evening.",
+      "Yes. [After Hours Evenings](/programs/yalla-happenings#about-evening), at the current price per child, with the family rate for siblings on the same evening.",
   },
   {
     id: "circle-parents-night-out",
@@ -518,7 +518,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for Parents’ Night Out?",
     answer:
-      "Yes. [After Hours Evenings](/programs/yalla-happenings#after-hours) are Yalla’s Parents’ Night Out: an evening of play for your children while you head out. Your Circle balance pays for them like anything else.",
+      "Yes. [After Hours Evenings](/programs/yalla-happenings#about-evening) are Yalla’s Parents’ Night Out: an evening of play for your children while you head out. Your Circle balance pays for them like anything else.",
   },
   {
     id: "circle-camps",
@@ -538,7 +538,7 @@ export const CIRCLE_FAQS: (Faq & { group: CircleFaqGroup })[] = [
     status: "published",
     question: "Can I use my membership for Immersive Play Sessions?",
     answer:
-      "Yes. [Immersive Play Sessions](/programs/yalla-happenings#immersive-play), along with the optional coworking for the grown-up who stays.",
+      "Yes. [Immersive Play Sessions](/programs/yalla-happenings#about-immersive), along with the optional coworking for the grown-up who stays.",
   },
   {
     id: "circle-coworking",

@@ -11,7 +11,8 @@ import { familySignedCopies } from "@/lib/ops/forms";
 import { walletSummary } from "@/lib/circle/wallet";
 import { PORTAL_OPEN_PREVIEW, previewGuardian, samplePortalData } from "@/lib/portal-preview";
 import { ageLabel, fmtDate, fmtTime, todayLA } from "@/lib/time";
-import { signOutAction } from "../actions";
+import { payInvoiceAction, signOutAction } from "../actions";
+import { getPolicy } from "@/lib/ops/settings";
 import { familyCampLists, familyFlexLists } from "@/lib/ops/what-to-bring";
 import { ensureCheckinCode } from "@/lib/ops/checkin";
 import { familyTodayFeeds } from "@/lib/ops/day-feed";
@@ -26,7 +27,7 @@ const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toFixed(
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STATE_LABEL: Record<string, string> = { complete: "Complete", missing: "Needed", unsigned: "Needs signature", expired: "Expired — please renew", needs_resign: "Updated — please sign again" };
 
-export default async function PortalHome({ searchParams }: { searchParams: Promise<{ tab?: string; signed?: string; welcome?: string }> }) {
+export default async function PortalHome({ searchParams }: { searchParams: Promise<{ tab?: string; signed?: string; welcome?: string; paid?: string; payError?: string }> }) {
   const g = isDbConfigured() ? await getGuardian() : null;
   if (!g && !PORTAL_OPEN_PREVIEW) {
     // Signed-out visitors always go to sign-in (there is no sample portal once it's locked).
@@ -35,7 +36,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
   // Open preview: no one is signed in, so show a made-up sample family instead of real records.
   const preview = !g;
   const who = g ?? previewGuardian;
-  const { tab = "overview", signed, welcome } = await searchParams;
+  const { tab = "overview", signed, welcome, paid, payError } = await searchParams;
   const data = g ? await familyPortalData(getDb(), g) : samplePortalData();
   const outstanding = data.forms.filter((f) => f.state !== "complete");
   const signedCopies = g && tab === "forms" ? await familySignedCopies(getDb(), g) : [];
@@ -44,6 +45,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
   const walletBalance = balances?.creditCents ?? 0;
   const passBalance = balances?.passCents ?? 0;
   const today = todayLA();
+  const cutoffHours = isDbConfigured() ? await getPolicy(getDb(), "booking.creditCutoffHours") : 24;
   // Children with upcoming Flex days get a what-to-bring list (private, in the portal only).
   const flexLists = g ? await familyFlexLists(getDb(), g.familyId, today) : [];
   const campLists = g ? await familyCampLists(getDb(), g.familyId, today) : [];
@@ -400,7 +402,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                     <span aria-hidden className="text-blue">→</span>
                   </Link>
                 ) : null}
-                <p className="mt-6 text-[0.78rem] text-ink-soft">Cancel at least 24 hours ahead and what you paid returns to your Yalla Wallet as credit. Club Yalla days are managed with the Yalla team.</p>
+                <p className="mt-6 text-[0.78rem] text-ink-soft">Cancel at least {cutoffHours} hours ahead and what you paid returns to your Yalla Wallet as credit. Club Yalla days are managed with the Yalla team.</p>
               </div>
               <div className="border border-line bg-paper p-7">
                 <p className="display text-[1.6rem]">Past & cancelled</p>
@@ -478,6 +480,16 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
             </>
           ) : tab === "payments" && data.billing ? (
             <div className="border border-line bg-paper p-7">
+              {paid ? (
+                <p role="status" className="mb-6 border-l-2 border-blue/50 pl-4 text-[0.92rem] text-blue">
+                  Invoice {paid.slice(0, 40)} is paid in full from your Yalla Wallet. Thank you.
+                </p>
+              ) : null}
+              {payError ? (
+                <p role="alert" className="mb-6 border-l-2 border-oxblood/60 pl-4 text-[0.92rem] text-oxblood">
+                  {payError.slice(0, 300)}
+                </p>
+              ) : null}
               <div className="grid gap-6 sm:grid-cols-2">
                 <div>
                   <p className="eyebrow text-[0.6rem] text-ink-soft">Outstanding</p>
@@ -504,6 +516,14 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                       <span className={`block text-[0.8rem] ${i.balanceCents > 0 && i.status === "open" ? "text-oxblood" : "text-ink-soft"}`}>
                         {i.status === "void" ? "Void" : i.balanceCents > 0 ? `Balance ${usd(i.balanceCents)}` : "Paid in full"}
                       </span>
+                      {i.status === "open" && i.balanceCents > 0 && !preview ? (
+                        <form action={payInvoiceAction} className="my-2">
+                          <input type="hidden" name="invoiceId" value={i.id} />
+                          <button type="submit" className="h-10 rounded-full bg-ink px-5 text-[0.85rem] text-chalk hover:bg-blue">
+                            Pay {usd(i.balanceCents)}
+                          </button>
+                        </form>
+                      ) : null}
                       <a href={`/portal/invoices/${i.id}/pdf`} className="mt-1 inline-block text-[0.8rem] text-ink underline decoration-blue/40 underline-offset-4 hover:text-blue">
                         Download PDF
                       </a>
@@ -511,7 +531,7 @@ export default async function PortalHome({ searchParams }: { searchParams: Promi
                   </li>
                 ))}
               </ul>
-              <p className="mt-4 text-[0.78rem] text-ink-soft">Questions about an invoice? Reply to any Yalla email or speak with the team.</p>
+              <p className="mt-4 text-[0.78rem] text-ink-soft">When you pay a balance, anything in your Yalla Wallet is applied first and the rest goes to your card. Questions about an invoice? Reply to any Yalla email or speak with the team.</p>
             </div>
           ) : (
             <p className="text-ink-soft">Choose a section above.</p>

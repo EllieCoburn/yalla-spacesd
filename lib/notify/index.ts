@@ -364,7 +364,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   late_fee: {
     name: "Late departure fee",
     subject: "A late departure fee for {{child_name}}",
-    body: "Hi {{guardian_first_name}},\n\n{{child_name}} was collected {{minutes_late}} minutes after the end of their session on {{date}} (after our five-minute grace period). As set out in our policies, a late fee of {{amount}} applies and has been added to your account.\n\nYou can see and pay it in your Family Portal under Payments. Questions? Just reply to this email.\n\nTeam Yalla",
+    body: "Hi {{guardian_first_name}},\n\n{{child_name}} was collected {{minutes_late}} minutes after the end of their session on {{date}} (after our five-minute grace period). As set out in our policies, a late fee of {{amount}} applies and has been added to your account.\n\n{{payment_note}} Questions? Just reply to this email.\n\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
@@ -393,7 +393,7 @@ export const DEFAULT_TEMPLATES: Record<TemplateKey, { name: string; subject: str
   payment_failed: {
     name: "Failed payment notice",
     subject: "We couldn’t process your payment for {{invoice_number}}",
-    body: "Hi {{guardian_first_name}},\n\nYour payment of {{amount}} for invoice {{invoice_number}} didn’t go through ({{reason}}). Your spot is held until {{hold_until}}.\n\nPlease try again from the link in the Family Portal.\n\nTeam Yalla",
+    body: "Hi {{guardian_first_name}},\n\nYour payment of {{amount}} for invoice {{invoice_number}} didn’t go through ({{reason}}), and nothing was charged.{{hold_note}}\n\n[Try your payment again]({{pay_link}})\n\nYou can also pay anytime in your Family Portal, under Payments. Questions? Just reply to this email.\n\nTeam Yalla",
     essential: true,
     audience: "billing",
   },
@@ -516,6 +516,11 @@ export function redactSecrets(text: string) {
 
 export function notificationsMode(): "test" | "live" {
   return process.env.NOTIFICATIONS_MODE === "live" && process.env.POSTMARK_SERVER_TOKEN && process.env.NOTIFICATIONS_FROM ? "live" : "test";
+}
+
+/** How staff are told an email went out: "emailed" when live; in test mode, where to find it instead. */
+export function emailedPhrase() {
+  return notificationsMode() === "live" ? "emailed" : "saved in Messages (test mode, so nothing was emailed)";
 }
 
 export function render(text: string, vars: Record<string, string | number | null | undefined>) {
@@ -659,7 +664,7 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   booking_cancellation: ["guardian_first_name", "reference", "booking_summary", "refund_summary", "book_link", "policy_link", "booking_details", "refund_note"],
   forms_missing: ["guardian_first_name", "child_name", "missing_forms"],
   payment_receipt: ["guardian_first_name", "service", "invoice_number", "amount", "paid_at", "receipt", "line_items", "balance", "book_link"],
-  payment_failed: ["guardian_first_name", "invoice_number", "amount", "reason", "hold_until"],
+  payment_failed: ["guardian_first_name", "invoice_number", "amount", "reason", "hold_note", "pay_link", "hold_until"],
   payment_request: ["guardian_first_name", "request_subject", "note", "invoice_number", "service", "hold_note", "amount", "payment_summary", "pay_prompt", "pay_button", "line_items", "payment_link"],
   waitlist_welcome: ["guardian_first_name", "welcome_intro", "program", "date", "child_names", "waitlist_details", "waitlist_how", "link"],
   waitlist_joined: ["guardian_first_name", "program", "date", "child_names", "waitlist_details", "waitlist_how"],
@@ -684,7 +689,7 @@ export const TEMPLATE_VARIABLES: Record<TemplateKey, string[]> = {
   circle_low_balance: ["guardian_first_name", "balance", "next_renewal", "portal_link"],
   staff_membership_update: ["event", "family_name", "details", "link"],
   yalla_cancellation: ["guardian_first_name", "booking_details", "reason", "amount", "credit_amount", "bonus_percent"],
-  late_fee: ["guardian_first_name", "child_name", "minutes_late", "date", "amount"],
+  late_fee: ["guardian_first_name", "child_name", "minutes_late", "date", "amount", "payment_note"],
   staff_new_enquiry: ["kind", "kind_label", "name", "details", "link"],
   enquiry_received: ["name", "kind", "details"],
   tour_received: ["name", "details", "interests", "explore"],
@@ -779,6 +784,8 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
   balance: "$0.00",
   reason: "Card declined",
   hold_until: "Mon, Nov 2 2026, 9:30am",
+  payment_note: "You can see and pay it in your Family Portal, under Payments.",
+  pay_link: "https://example.com/pay/complete?invoice=INV-SAMPLE&cancelled=1",
   payment_link: "https://example.com/pay/sample",
   request_subject: "Looks like we almost made plans!",
   calendar_link: "https://example.com/book-a-tour/calendar?r=sample",

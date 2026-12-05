@@ -130,10 +130,21 @@ async function apply(db: DB, evt: NormalizedEvent): Promise<string> {
           await db.update(spaceReservations).set({ holdExpiresAt: spaceHold }).where(sql`${spaceReservations.groupId} = ${g.id} AND ${spaceReservations.status} = 'held'`);
         }
       }
+      const heldUntil = b && b.status === "held" && b.holdExpiresAt && b.holdExpiresAt > new Date() ? b.holdExpiresAt : spaceHold;
+      const { trustedBaseUrl } = await import("@/lib/base-url");
+      const { invoiceStatusPath } = await import("@/lib/links");
       await notifyFamily(db, {
         key: "payment_failed",
         familyId: inv.familyId,
-        vars: { invoice_number: inv.number, amount: usd(res.amountCents), reason: evt.reason, hold_until: b?.holdExpiresAt ? fmtDateTime(b.holdExpiresAt) : spaceHold ? fmtDateTime(spaceHold) : "—" },
+        vars: {
+          invoice_number: inv.number,
+          amount: usd(res.amountCents),
+          reason: evt.reason,
+          // Only a booking or space still on hold has a time to state. A confirmed booking or a plain invoice has none.
+          hold_note: heldUntil ? ` Your spots are saved until ${fmtDateTime(heldUntil)}.` : "",
+          hold_until: heldUntil ? fmtDateTime(heldUntil) : "",
+          pay_link: `${trustedBaseUrl()}${invoiceStatusPath(inv.number, { cancelled: "1" })}`,
+        },
         related: { type: "invoice", id: inv.id },
       });
       return "failure recorded";

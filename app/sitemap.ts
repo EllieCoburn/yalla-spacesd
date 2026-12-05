@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { programs } from "@/content/programs";
+import { TEAM_PUBLIC } from "@/content/team";
 
 /** Yalla's public address, as Google should list it. */
 export const SITE_URL = "https://www.yallaspacesd.com";
@@ -21,7 +22,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/experience", priority: 0.6 },
     { path: "/approach", priority: 0.6 },
     { path: "/about", priority: 0.6 },
-    { path: "/about/team", priority: 0.5 },
+    ...(TEAM_PUBLIC ? [{ path: "/about/team", priority: 0.5 }] : []),
     { path: "/belonging", priority: 0.5 },
     { path: "/faq", priority: 0.5 },
     { path: "/policies", priority: 0.4 },

@@ -15,8 +15,11 @@ import { previewCancel } from "@/lib/ops/bookings";
 import { usd } from "@/lib/ops/billing";
 import { PAPERWORK_LABEL } from "@/lib/ops/forms";
 import { ageLabel, fmtDate, fmtDateTime, fmtTime, todayLA, localDateOf } from "@/lib/time";
+import { emailedPhrase } from "@/lib/notify";
+import { STAFF_LINK_HOLD_HOURS } from "@/lib/ops/bookings";
 import { and, eq, inArray } from "drizzle-orm";
-import { STAFF_CANCEL_MODES } from "@/lib/ops/yalla-cancellations";
+import { staffCancelModeOptions } from "@/lib/ops/yalla-cancellations";
+import { getPolicy } from "@/lib/ops/settings";
 import {
   absenceAction,
   addChildAction,
@@ -77,6 +80,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
   const active = items.filter((i) => i.item.status === "held" || i.item.status === "confirmed");
   const shown = items.filter((i) => i.item.status !== "moved");
   const cancelPreview = active.length ? await previewCancel(db, id) : null;
+  const cancelModes = staffCancelModeOptions(await getPolicy(db, "booking.creditCutoffHours"));
   const att = items.length
     ? await db
         .select()
@@ -151,7 +155,9 @@ export default async function BookingDetailPage({ params, searchParams }: { para
       {created ? (
         <div className="mb-5">
           <Notice tone="positive" title="Booking created">
-            {b.status === "pending_payment" ? "Spots are held while the family pays. The payment link was captured in Messages (test mode)." : "Saved and confirmed."}
+            {b.status === "held" || b.status === "pending_payment"
+              ? `The spots are held until ${b.holdExpiresAt ? fmtDateTime(b.holdExpiresAt) : "the hold ends"}, and the payment link was ${emailedPhrase()}. The booking confirms as soon as they pay.`
+              : "Saved and confirmed."}
           </Notice>
         </div>
       ) : null}
@@ -187,7 +193,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
 
       {b.status === "requested" && manage ? (
         <Card title="Awaiting your approval" className="mb-5">
-          <p className="mb-3 text-[0.85rem] text-ink-soft">The spots are held until you decide. Approving gives the family time to pay; declining cancels the request and releases the spots.</p>
+          <p className="mb-3 text-[0.85rem] text-ink-soft">The spots are held until you decide. Approving emails the family a payment link that holds the spots for {STAFF_LINK_HOLD_HOURS} hours (or until the first session, if sooner), and the booking confirms when they pay. Declining cancels the request, releases the spots and emails the family.</p>
           <ActionForm action={decideAction} submit={{ label: "Record decision" }} className="space-y-3">
             <input type="hidden" name="bookingId" value={b.id} />
             <SelectField
@@ -198,7 +204,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                 { value: "decline", label: "Decline" },
               ]}
             />
-            <TextField name="note" label="Note (optional, shared in the decline email)" />
+            <TextField name="note" label="Note for the family (optional, included in the email)" />
           </ActionForm>
         </Card>
       ) : null}
@@ -206,7 +212,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
       {(b.status === "held" || b.status === "pending_payment") && manage ? (
         <Card title="Spots are on hold" className="mb-5">
           <p className="mb-3 text-[0.85rem] text-ink-soft">
-            Held until {b.holdExpiresAt ? fmtDateTime(b.holdExpiresAt) : "—"}. After that, the spots are released automatically. Payment status changes only when the payment provider confirms it.
+            Held until {b.holdExpiresAt ? fmtDateTime(b.holdExpiresAt) : "—"}. After that, the spots are released automatically. Sending a payment link keeps them held for as long as the link works: {STAFF_LINK_HOLD_HOURS} hours, or until the first session starts if that’s sooner. The booking confirms when the payment goes through.
           </p>
           <div className="flex flex-wrap gap-3">
             <ActionForm action={paymentLinkAction} submit={{ label: "Send payment link", variant: "secondary", pending: "Sending…" }}>
@@ -321,7 +327,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                             >
                               <input type="hidden" name="bookingId" value={b.id} />
                               <input type="hidden" name="itemIds" value={i.item.id} />
-                              <SelectField name="mode" label="Who’s cancelling?" defaultValue="family_policy" options={STAFF_CANCEL_MODES} />
+                              <SelectField name="mode" label="Who’s cancelling?" defaultValue="family_policy" options={cancelModes} />
                               <TextField name="reason" label="Reason" required />
                               <Checkbox name="notify" label="Email the family" defaultChecked />
                             </ActionForm>
@@ -485,6 +491,14 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                       </dl>
                     </li>
                   ))}
+                  {manage && b.status === "confirmed" && d.payment.invoices.some((inv) => inv.status === "open" && inv.totals.balance > 0) ? (
+                    <li>
+                      <ActionForm action={paymentLinkAction} submit={{ label: "Email a payment link", variant: "secondary", pending: "Sending…" }}>
+                        <input type="hidden" name="bookingId" value={b.id} />
+                        <TextArea name="note" label="Personal note (optional)" rows={2} hint="Shown at the top of the email. The link is for the balance due." />
+                      </ActionForm>
+                    </li>
+                  ) : null}
                 </ul>
               ) : (
                 <p className="text-[0.85rem] text-ink-soft">No invoice is attached to this booking.</p>
@@ -679,7 +693,7 @@ export default async function BookingDetailPage({ params, searchParams }: { para
                 }}
               >
                 <input type="hidden" name="bookingId" value={b.id} />
-                <SelectField name="mode" label="Who’s cancelling?" defaultValue="family_policy" options={STAFF_CANCEL_MODES} hint="Family cancellations follow the 24-hour credit rule. When Yalla cancels, the family chooses credit plus the bonus or a full refund." />
+                <SelectField name="mode" label="Who’s cancelling?" defaultValue="family_policy" options={cancelModes} hint="Family cancellations follow the credit cutoff in Settings. When Yalla cancels, the family chooses credit plus the bonus or a full refund." />
                 <TextField name="reason" label="Reason" required />
                 <Checkbox name="notify" label="Email the family a cancellation notice" defaultChecked />
               </ActionForm>

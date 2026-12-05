@@ -9,6 +9,7 @@ import { programs } from "@/lib/db/schema";
 import { FLEX_GROUPS } from "@/lib/booking/flex";
 import { FAMILY_RATE } from "@/lib/booking/family-rate";
 import { addonsFor } from "@/lib/booking/addons";
+import { programPublicHref } from "@/lib/programs/public-href";
 
 export type CircleService = {
   programId: string;
@@ -20,15 +21,6 @@ export type CircleService = {
   perFamily: boolean;
   href: string;
   ages: { min: number | null; max: number | null };
-};
-
-const HREF: Record<string, string> = {
-  "yalla-flex": "/programs/yalla-flex",
-  "camp-yalla": "/programs/camp-yalla",
-  "immersive-play": "/programs/yalla-happenings#immersive-play",
-  "yalla-weekends": "/programs/yalla-happenings#weekend-play",
-  "yalla-after-hours": "/programs/yalla-happenings#after-hours",
-  "yalla-happenings": "/programs/yalla-happenings",
 };
 
 const usd = (c: number) => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
@@ -45,7 +37,7 @@ export async function circleServices(db: Executor): Promise<CircleService[]> {
       name: p.name,
       priceCents: p.priceCents,
       perFamily: p.bookingUnit === "per_family",
-      href: HREF[p.slug] ?? `/programs/${p.slug}`,
+      href: programPublicHref(p.slug) ?? "/book",
       ages: { min: p.minAgeMonths, max: p.maxAgeMonths },
     }));
 }

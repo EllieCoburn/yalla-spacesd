@@ -254,3 +254,33 @@ export async function feedReplyAction(_: PortalState, form: FormData): Promise<P
     return "Sent to the team.";
   });
 }
+
+/**
+ * Pay what's left on an invoice by card, from the Payments tab. Anything in the family's Yalla Wallet is used first.
+ * Goes straight to checkout, or back to Payments when the wallet covered it.
+ */
+export async function payInvoiceAction(form: FormData) {
+  const g = await getGuardian();
+  if (!g) redirect("/portal?signin=1&next=%2Fportal%2Fhome%3Ftab%3Dpayments");
+  const invoiceId = String(form.get("invoiceId") ?? "");
+  const back = "/portal/home?tab=payments";
+  let to: string;
+  try {
+    if (!g.canViewBilling) throw new OpsError("forbidden", "Billing isn’t shared with your sign-in. Please ask the family’s primary contact to pay.");
+    const db = getDb();
+    const { invoices } = await import("@/lib/db/schema");
+    const { eq } = await import("drizzle-orm");
+    const [inv] = await db.select({ familyId: invoices.familyId }).from(invoices).where(eq(invoices.id, invoiceId));
+    if (!inv || inv.familyId !== g.familyId) throw new OpsError("not_found", "We couldn’t find that invoice.");
+    const { payInvoiceOnline } = await import("@/lib/ops/billing");
+    const r = await payInvoiceOnline(db, guardianActor(g), invoiceId, (await requestContext()).baseUrl);
+    to = r.url ?? `${back}&paid=${encodeURIComponent(r.invoiceNumber)}`;
+  } catch (e) {
+    if (!(e instanceof OpsError)) {
+      console.error("[portal pay failed]", (e as Error).message?.slice(0, 200));
+      to = `${back}&payError=${encodeURIComponent("Something went wrong and nothing was charged. Please try again.")}`;
+    } else to = `${back}&payError=${encodeURIComponent(e.message)}`;
+  }
+  revalidatePath("/portal/home");
+  redirect(to);
+}

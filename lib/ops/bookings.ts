@@ -30,6 +30,7 @@ import {
   programs,
   sessions,
   waitlistEntries,
+  walletReservations,
 } from "@/lib/db/schema";
 import { notifyFamily } from "@/lib/notify";
 import { activeProvider, providerFor } from "@/lib/payments/provider";
@@ -569,6 +570,45 @@ export async function openInvoiceForBooking(db: DB, actor: Actor, bookingId: str
   return (await invoiceForBooking(db, actor, bookingId, { applyWallet: false })).id;
 }
 
+/** How long a payment link staff send for a booking on hold keeps the spots (never past the first session's start). */
+export const STAFF_LINK_HOLD_HOURS = 23;
+
+/**
+ * Staff email a family a card payment link for a booking. The one path for every "send a payment link" button.
+ * - On hold: the spots stay held for as long as the link works, up to STAFF_LINK_HOLD_HOURS and never past the
+ *   first session's start, so a family who pays in time always gets their spot. Paying confirms the booking.
+ * - Confirmed with money still owed: a link for what's left.
+ * Their Yalla Wallet pays first; if it covers everything, a held booking is confirmed and no link is sent (see billing).
+ */
+export async function sendBookingPaymentLink(db: DB, actor: Actor, bookingId: string, baseUrl: string, opts: { note?: string | null; now?: Date } = {}) {
+  const now = opts.now ?? new Date();
+  const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
+  if (!b) throw new OpsError("not_found", "Booking not found.");
+  const onHold = b.status === "held" || b.status === "pending_payment";
+  if (!onHold && b.status !== "confirmed") throw new OpsError("invalid", `This booking is ${BOOKING_STATUS_LABEL[b.status]?.toLowerCase()}, so there’s nothing to pay.`);
+  if (onHold) {
+    if (!b.holdExpiresAt || b.holdExpiresAt <= now) throw new OpsError("expired", "The hold on these spots has ended and they’ve been released. Make a new booking for the family.");
+    const [first] = await db
+      .select({ startsAt: sql<Date>`min(${sessions.startsAt})` })
+      .from(bookingItems)
+      .innerJoin(sessions, eq(sessions.id, bookingItems.sessionId))
+      .where(and(eq(bookingItems.bookingId, b.id), inArray(bookingItems.status, ["held", "confirmed"])));
+    const firstStart = first?.startsAt ? new Date(first.startsAt) : null;
+    if (firstStart && firstStart <= now) throw new OpsError("invalid", "This booking’s first session has already started. Confirm it and bill later instead.");
+    const until = new Date(Math.min(now.getTime() + STAFF_LINK_HOLD_HOURS * 3600_000, firstStart ? firstStart.getTime() : Infinity));
+    // A Flex waitlist offer keeps its own end (booking for the day closes); every other hold is extended to the link's life.
+    if (!b.waitlistChainId && until > b.holdExpiresAt) {
+      await db.update(bookings).set({ status: "held", holdExpiresAt: until, updatedAt: now }).where(eq(bookings.id, b.id));
+      await db.update(walletReservations).set({ expiresAt: until }).where(and(eq(walletReservations.bookingId, b.id), eq(walletReservations.status, "held")));
+    }
+  }
+  const invoiceId = await openInvoiceForBooking(db, actor, b.id);
+  const { sendInvoicePaymentLink } = await import("./billing");
+  const res = await sendInvoicePaymentLink(db, actor, invoiceId, baseUrl, { note: opts.note });
+  await event(db, b.id, actor, res.paidInFull ? "paid_from_wallet" : "payment_link_sent", { note: opts.note?.trim() || undefined });
+  return res;
+}
+
 /* ── Checkout (public & payment links) ── */
 
 export async function startCheckout(db: DB, actor: Actor, bookingId: string, urls: { base: string }, choice: BalanceChoice = {}) {
@@ -619,9 +659,13 @@ export async function startCheckout(db: DB, actor: Actor, bookingId: string, url
   const paymentId = crypto.randomUUID();
   let idem = `checkout:${b.id}:${inv.id}:${due}:${b.holdExpiresAt.getTime()}`;
   const existing = await db.select().from(payments).where(eq(payments.idempotencyKey, idem));
-  // A declined or abandoned attempt gets a fresh key so the family can try again.
-  if (existing[0] && existing[0].status !== "pending") idem = `${idem}:retry-${randomToken(6)}`;
-  if (existing[0]?.checkoutRef && existing[0].status === "pending") {
+  const { isLiveCheckout } = await import("./billing");
+  // A declined, abandoned or timed-out attempt gets a fresh key so the family can try again.
+  if (existing[0] && !isLiveCheckout(existing[0])) {
+    if (existing[0].status === "pending") await db.update(payments).set({ status: "cancelled" }).where(eq(payments.id, existing[0].id));
+    idem = `${idem}:retry-${randomToken(6)}`;
+  }
+  if (existing[0] && isLiveCheckout(existing[0])) {
     return { url: provider.name === "test" ? `${urls.base}/pay/test/${existing[0].checkoutRef}` : existing[0].providerRef ?? `${urls.base}${bookingStatusPath(b.reference)}`, free: false };
   }
   const held = await heldSplit(db, b.id);
@@ -716,7 +760,7 @@ async function paymentCard(db: Executor, bookingId: string) {
   if (sum("walletApplied")) lines.push(`From your Circle membership: ${usd(sum("walletApplied"))}`);
   if (sum("creditApplied") - sum("walletApplied") > 0) lines.push(`From your Yalla Wallet credit: ${usd(sum("creditApplied") - sum("walletApplied"))}`);
   if (sum("paid")) lines.push(`Paid by card: ${usd(sum("paid"))}`);
-  if (sum("balance") > 0) lines.push(`Still due: ${usd(sum("balance"))}`);
+  if (sum("balance") > 0) lines.push(`Still due: ${usd(sum("balance"))}. You can pay it anytime in your Family Portal, under Payments.`);
   return lines.join("\n");
 }
 
@@ -948,49 +992,62 @@ export async function confirmBooking(db: DB, actor: Actor, bookingId: string, op
       console.error("[camp welcome failed]", (e as Error).message?.slice(0, 160));
     }
   }
-  if (result.status === "confirmed" && result.changed && opts.notify !== false) {
-    const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
-    const vars = await confirmationVars(db, bookingId);
-    const { sendTeamBookingEmail, welcomeNewClient } = await import("@/lib/family-auth");
-    const { trustedBaseUrl } = await import("@/lib/base-url");
-    if (b.source === "admin") {
-      // Booked by the team (by email, or in person): one email, worded for whether the family is
-      // already in the Family Portal. The portal doesn't open by itself for a family new to it.
-      await sendTeamBookingEmail(db, actor, { familyId: b.familyId, bookingId, vars }, trustedBaseUrl());
-    } else {
-      await notifyFamily(db, { key: "booking_confirmation", familyId: b.familyId, vars, related: { type: "booking", id: bookingId } });
-      // A booking made and paid on the website is a family's way into the Family Portal.
-      try {
-        await welcomeNewClient(db, b.familyId, trustedBaseUrl(), "booking");
-      } catch (e) {
-        console.error("[portal welcome failed]", (e as Error).message?.slice(0, 160));
-      }
-    }
-  }
+  if (result.status === "confirmed" && result.changed && opts.notify !== false) await sendBookingConfirmation(db, actor, bookingId);
   return result;
 }
 
 /** Admin: confirm a booking now and bill later (invoice left open), or with no invoice when free. */
 export async function confirmAdminBooking(db: DB, actor: Actor, bookingId: string, opts: { createInvoice: boolean; notify: boolean; now?: Date }) {
-  const res = await confirmBooking(db, actor, bookingId, { reason: "Confirmed by staff", notify: opts.notify, now: opts.now });
+  // The invoice comes first, so the family's confirmation shows what's still due.
+  const res = await confirmBooking(db, actor, bookingId, { reason: "Confirmed by staff", notify: false, now: opts.now });
   if (res.status === "confirmed" && opts.createInvoice) {
     const existing = await db.select().from(invoices).where(and(eq(invoices.bookingId, bookingId), ne(invoices.status, "void")));
     if (!existing.length) await invoiceForBooking(db, actor, bookingId);
   }
+  if (res.status === "confirmed" && res.changed && opts.notify) await sendBookingConfirmation(db, actor, bookingId);
   return res;
 }
 
-export async function decideRequest(db: DB, actor: Actor, bookingId: string, approve: boolean, note?: string) {
+/**
+ * Approve or decline a booking request. Approving emails the family straight away: a payment link that holds the spots
+ * for as long as it works (see sendBookingPaymentLink), or a confirmation when there's nothing to pay.
+ * Declining cancels the request, releases the spots and emails the family, with the note when one is given.
+ */
+export async function decideRequest(db: DB, actor: Actor, bookingId: string, approve: boolean, note?: string, opts: { baseUrl?: string; now?: Date } = {}) {
+  const now = opts.now ?? new Date();
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   if (!b || b.status !== "requested") throw new OpsError("invalid", "This booking isn’t awaiting approval.");
-  if (approve) {
-    const holdMinutes = await getPolicy(db, "booking.holdMinutes");
-    // Approval converts the request into a payment hold so the family can pay.
-    await db.update(bookings).set({ status: "held", holdExpiresAt: new Date(Date.now() + Math.max(holdMinutes, 24 * 60) * 60_000), updatedAt: new Date() }).where(eq(bookings.id, b.id));
+  if (!approve) {
+    const why = note?.trim();
+    await cancelBooking(db, actor, {
+      bookingId,
+      reason: why || "Request declined",
+      notify: true,
+      now,
+      familyNote: `${why ? `${why.replace(/[.!?]?$/, ".")} ` : ""}Nothing was charged for this request.`,
+    });
+    return { outcome: "declined" as const };
+  }
+  // Approval turns the request into a hold. sendBookingPaymentLink then extends it for the life of the link.
+  await db.update(bookings).set({ status: "held", holdExpiresAt: new Date(now.getTime() + 60_000), updatedAt: now }).where(eq(bookings.id, b.id));
+  try {
+    const invoiceId = await openInvoiceForBooking(db, actor, b.id);
+    const t = (await invoiceTotals(db, [invoiceId])).get(invoiceId);
+    let outcome: "confirmed" | "link_sent" | "paid_from_wallet";
+    if (!t || t.balance <= 0) {
+      await confirmBooking(db, actor, b.id, { reason: "Request approved, nothing to pay", now });
+      outcome = "confirmed";
+    } else {
+      const res = await sendBookingPaymentLink(db, actor, b.id, opts.baseUrl ?? (await siteBase()), { note, now });
+      outcome = res.paidInFull ? "paid_from_wallet" : "link_sent";
+    }
     await event(db, b.id, actor, "approved", { note });
     await audit(db, actor, { action: "booking.approve", entityType: "booking", entityId: b.id, summary: `Approved request ${b.reference}` });
-  } else {
-    await cancelBooking(db, actor, { bookingId, reason: note || "Request declined", notify: true });
+    return { outcome };
+  } catch (e) {
+    // Nothing was sent: put the request back exactly as it was, so staff can decide again.
+    await db.update(bookings).set({ status: "requested", holdExpiresAt: b.holdExpiresAt, updatedAt: now }).where(and(eq(bookings.id, b.id), eq(bookings.status, "held")));
+    throw e;
   }
 }
 
@@ -1022,14 +1079,15 @@ export async function previewCancel(db: Executor, bookingId: string, itemIds?: s
     policy,
     note:
       paid > 0
-        ? `The family has paid ${usd(paid)}. Cancelling does not issue a refund — use Billing to refund or credit if appropriate.`
+        ? `The family has paid ${usd(paid)}. What happens to it follows “Who’s cancelling?” below, so there’s no need to refund or credit it again in Billing.`
         : balance > 0
-          ? `There is an unpaid balance of ${usd(balance)}. Adjust or void the invoice separately if it should no longer be owed.`
+          ? `There is an unpaid balance of ${usd(balance)}. Cancelling doesn’t change the invoice, so adjust or void it in Billing if it should no longer be owed.`
           : "No payments are associated with these items.",
   };
 }
 
-export async function cancelBooking(db: DB, actor: Actor, input: { bookingId: string; itemIds?: string[]; reason: string; notify: boolean; now?: Date }) {
+/** `familyNote` replaces the email's refund line (e.g. a declined request, where nothing was charged). */
+export async function cancelBooking(db: DB, actor: Actor, input: { bookingId: string; itemIds?: string[]; reason: string; notify: boolean; now?: Date; familyNote?: string }) {
   if (!input.reason.trim()) throw new OpsError("invalid", "Give a reason for the cancellation.");
   const now = input.now ?? new Date();
   const released = await db.transaction(async (tx) => {
@@ -1069,6 +1127,15 @@ export async function cancelBooking(db: DB, actor: Actor, input: { bookingId: st
     });
     return { booking: b, sessionIds: [...new Set(target.map((i) => i.sessionId))], itemIds: target.map((i) => i.id) };
   });
+  // Any card checkout still open for this booking was for the old amount: close it (the family can pay what's left from the portal).
+  {
+    const { closePendingCheckouts } = await import("./billing");
+    const invs = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.bookingId, input.bookingId));
+    await closePendingCheckouts(
+      db,
+      invs.map((i) => i.id),
+    );
+  }
   // A freed Flex spot goes straight to the next family on the waitlist.
   {
     const { nudgeWaitlist } = await import("./waitlist-chain");
@@ -1078,7 +1145,7 @@ export async function cancelBooking(db: DB, actor: Actor, input: { bookingId: st
     await notifyFamily(db, {
       key: "booking_cancellation",
       familyId: released.booking.familyId,
-      vars: await cancellationVars(db, input.bookingId, released.itemIds, {}),
+      vars: await cancellationVars(db, input.bookingId, released.itemIds, { note: input.familyNote }),
       related: { type: "booking", id: input.bookingId },
     });
   }
@@ -1098,15 +1165,18 @@ export async function previewMove(db: Executor, itemId: string, targetSessionId:
   if (!target) throw new OpsError("not_found", "Target session not found.");
   const [program] = await db.select().from(programs).where(eq(programs.id, target.programId));
   const child = row.item.childId ? (await db.select().from(children).where(eq(children.id, row.item.childId)))[0] : null;
-  const prep = await prepare(db, row.booking.familyId, [{ sessionId: targetSessionId, childId: row.item.childId }], { source: "admin", now: new Date() });
+  // The child's extras (half day, Early Bird) move with them when the new program offers them, and are checked like a new booking.
+  const addons = row.item.childId ? validAddons(program.kind, row.item.addons, program.slug) : [];
+  const prep = await prepare(db, row.booking.familyId, [{ sessionId: targetSessionId, childId: row.item.childId, addons }], { source: "admin", now: new Date() });
   const cf = await conflicts(db, [{ sessionId: targetSessionId, childId: row.item.childId }], prep.sessionsById, row.booking.id, new Date());
   const avail = (await availabilityFor(db, [targetSessionId])).get(targetSessionId)!;
-  const price = await priceFor(db, target, program, child, row.item.addons);
+  const price = await priceFor(db, target, program, child, addons);
   const current = row.item.priceCents ?? 0;
   const diff = (price.cents ?? current) - current;
   return {
     target,
     program,
+    addons,
     remaining: avail.remaining,
     problems: [...prep.problems, ...cf, ...(avail.remaining < row.item.spots ? [{ code: "capacity", message: "The new session doesn’t have enough spots." }] : [])],
     currentPriceCents: current,
@@ -1132,7 +1202,7 @@ export async function moveItem(db: DB, actor: Actor, input: { itemId: string; ta
     await tx.update(bookingItems).set({ status: "moved", cancelledAt: new Date() }).where(eq(bookingItems.id, item.id));
     const [moved] = await tx
       .insert(bookingItems)
-      .values({ bookingId: item.bookingId, sessionId: input.targetSessionId, childId: item.childId, adults: item.adults, spots: item.spots, status: "confirmed", priceCents: preview.newPriceCents ?? item.priceCents })
+      .values({ bookingId: item.bookingId, sessionId: input.targetSessionId, childId: item.childId, adults: item.adults, spots: item.spots, addons: preview.addons, status: "confirmed", priceCents: preview.newPriceCents ?? item.priceCents })
       .returning();
     const [b] = await tx.select().from(bookings).where(eq(bookings.id, item.bookingId));
     await event(tx, b.id, actor, "moved", { from: item.sessionId, to: input.targetSessionId, difference: preview.differenceCents });
@@ -1184,6 +1254,27 @@ export async function addBookingNote(db: Executor, actor: Actor, bookingId: stri
   await event(db, bookingId, actor, "note", { body: body.slice(0, 2000) });
 }
 
+/** The family's confirmation email: worded for a team booking (and whether they're in the portal yet) or a website booking. */
+async function sendBookingConfirmation(db: DB, actor: Actor, bookingId: string) {
+  const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
+  const vars = await confirmationVars(db, bookingId);
+  const { sendTeamBookingEmail, welcomeNewClient } = await import("@/lib/family-auth");
+  const { trustedBaseUrl } = await import("@/lib/base-url");
+  if (b.source === "admin") {
+    // Booked by the team (by email, or in person): one email, worded for whether the family is
+    // already in the Family Portal. The portal doesn't open by itself for a family new to it.
+    await sendTeamBookingEmail(db, actor, { familyId: b.familyId, bookingId, vars }, trustedBaseUrl());
+  } else {
+    await notifyFamily(db, { key: "booking_confirmation", familyId: b.familyId, vars, related: { type: "booking", id: bookingId } });
+    // A booking made and paid on the website is a family's way into the Family Portal.
+    try {
+      await welcomeNewClient(db, b.familyId, trustedBaseUrl(), "booking");
+    } catch (e) {
+      console.error("[portal welcome failed]", (e as Error).message?.slice(0, 160));
+    }
+  }
+}
+
 export async function resendConfirmation(db: DB, actor: Actor, bookingId: string) {
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   if (!b || b.status !== "confirmed") throw new OpsError("invalid", "Only confirmed bookings have a confirmation to resend.");
@@ -1226,12 +1317,12 @@ export async function releaseEarlierAttempts(
       .returning({ id: bookings.id });
     if (!b) continue;
     await releaseForBooking(db, id);
-    const pays = await db
-      .select({ provider: payments.provider, checkoutRef: payments.checkoutRef })
-      .from(payments)
-      .innerJoin(invoices, eq(invoices.id, payments.invoiceId))
-      .where(and(eq(invoices.bookingId, id), eq(payments.status, "pending")));
-    for (const p of pays) if (p.checkoutRef) await providerFor(p.provider).expireCheckout?.(p.checkoutRef);
+    const { closePendingCheckouts } = await import("./billing");
+    const invs = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.bookingId, id));
+    await closePendingCheckouts(
+      db,
+      invs.map((i) => i.id),
+    );
   }
   return open.length;
 }

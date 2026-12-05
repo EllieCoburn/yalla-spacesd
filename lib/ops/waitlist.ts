@@ -82,8 +82,25 @@ export async function makeOffer(db: DB, actor: Actor, input: { entryId: string; 
 export async function removeEntry(db: DB, actor: Actor, entryId: string, status: "removed" | "declined", note?: string) {
   const [e] = await db.select().from(waitlistEntries).where(eq(waitlistEntries.id, entryId));
   if (!e) throw new OpsError("not_found", "Entry not found.");
-  if (e.offerBookingId && e.status === "offered")
-    await db.update(bookings).set({ status: "expired", holdExpiresAt: new Date() }).where(and(eq(bookings.id, e.offerBookingId), inArray(bookings.status, ["held", "pending_payment"])));
+  if (e.offerBookingId && e.status === "offered") {
+    // Let the offered spot go the same way an ended hold does: wallet reservations released, any open checkout closed.
+    const [ended] = await db
+      .update(bookings)
+      .set({ status: "expired", holdExpiresAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(bookings.id, e.offerBookingId), inArray(bookings.status, ["held", "pending_payment"])))
+      .returning({ id: bookings.id });
+    if (ended) {
+      const { releaseForBooking } = await import("@/lib/circle/wallet");
+      const { closePendingCheckouts } = await import("./billing");
+      const { invoices } = await import("@/lib/db/schema");
+      await releaseForBooking(db, ended.id);
+      const invs = await db.select({ id: invoices.id }).from(invoices).where(eq(invoices.bookingId, ended.id));
+      await closePendingCheckouts(
+        db,
+        invs.map((i) => i.id),
+      );
+    }
+  }
   await db.update(waitlistEntries).set({ status, notes: note ? `${e.notes ? e.notes + "\n" : ""}${note}` : e.notes, updatedAt: new Date() }).where(eq(waitlistEntries.id, entryId));
   await audit(db, actor, { action: `waitlist.${status}`, entityType: "waitlist", entityId: entryId, summary: `Waitlist entry ${status}` });
 }

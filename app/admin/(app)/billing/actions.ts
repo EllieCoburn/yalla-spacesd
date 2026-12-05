@@ -18,6 +18,7 @@ import {
   usd,
 } from "@/lib/ops/billing";
 import { todayLA } from "@/lib/time";
+import { emailedPhrase } from "@/lib/notify";
 import { trustedBaseUrl } from "@/lib/base-url";
 
 async function baseUrl() {
@@ -75,16 +76,14 @@ export const voidAction = adminAction("billing.manage", async ({ db, actor, str 
 });
 
 export const paymentLinkAction = adminAction("billing.manage", async ({ db, actor, str }) => {
-  // From a booking page the form sends the booking: use its open invoice (created now if checkout never made one).
-  let invoiceId = str("invoiceId");
-  if (!invoiceId && str("bookingId")) {
-    const { openInvoiceForBooking } = await import("@/lib/ops/bookings");
-    invoiceId = await openInvoiceForBooking(db, actor, str("bookingId"));
-  }
-  const res = await sendInvoicePaymentLink(db, actor, invoiceId, await baseUrl(), { note: str("note") });
-  const wallet = res.walletCents ? `$${(res.walletCents / 100).toFixed(2)} was paid from their Yalla Wallet first. ` : "";
+  // From a booking, the booking's own path: it keeps the spots held while the link works and confirms if the wallet covers it.
+  const res = str("bookingId") && !str("invoiceId")
+    ? await (await import("@/lib/ops/bookings")).sendBookingPaymentLink(db, actor, str("bookingId"), await baseUrl(), { note: str("note") })
+    : await sendInvoicePaymentLink(db, actor, str("invoiceId"), await baseUrl(), { note: str("note") });
+  const wallet = res.walletCents ? `${usd(res.walletCents)} was paid from their Yalla Wallet first. ` : "";
   if (res.paidInFull) return { message: `${wallet}Nothing is left to pay, so no payment link was sent.`, data: res };
-  return { message: `${wallet}${res.provider === "test" ? "Payment request for the rest captured (test mode — nothing was emailed). The family’s link uses the test checkout." : "Payment request sent for what’s left."}`, data: res };
+  const checkout = res.provider === "test" ? " The link opens the built-in test checkout, so no card is charged." : "";
+  return { message: `${wallet}Payment link for what’s left ${emailedPhrase()}.${checkout}`, data: res };
 });
 
 export const grantCreditAction = adminAction("billing.manage", async ({ db, actor, str, cents }) => {

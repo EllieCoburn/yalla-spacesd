@@ -7,6 +7,8 @@ import { discounts, programs } from "@/lib/db/schema";
 import { normalizeCode } from "@/lib/ops/coupons";
 import { todayLA } from "@/lib/time";
 
+import { hasDatesSection, programPublicHref } from "@/lib/programs/public-href";
+
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Your Yalla code", robots: { index: false } };
 
@@ -18,7 +20,7 @@ export default async function CouponPage({ params }: { params: Promise<{ code: s
   const live = !!d && d.active && (!d.startsOn || d.startsOn <= today) && (!d.endsOn || d.endsOn >= today);
   const [prog] = live && d.programId ? await getDb().select().from(programs).where(eq(programs.id, d.programId)) : [];
   const what = d ? (d.kind === "percent" ? `${d.value}% off` : `$${(d.value / 100).toFixed(d.value % 100 ? 2 : 0)} off`) : "";
-  const book = prog ? `/programs/${prog.slug}?coupon=${code}#dates` : `/book?coupon=${code}`;
+  const book = prog && hasDatesSection(prog.slug) ? `${programPublicHref(prog.slug)}?coupon=${code}#dates` : `/book?coupon=${code}`;
   return (
     <section className="pt-36 pb-24 lg:pt-44">
       <div className="shell text-center">

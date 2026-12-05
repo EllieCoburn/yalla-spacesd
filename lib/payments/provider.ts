@@ -125,8 +125,9 @@ export const stripeProvider: PaymentProvider = {
         ],
         success_url: input.successUrl,
         cancel_url: input.cancelUrl,
-        // Stripe requires at least 30 minutes.
-        expires_at: Math.max(Math.floor(input.expiresAt.getTime() / 1000), Math.floor(Date.now() / 1000) + 31 * 60),
+        // Stripe allows 30 minutes to 24 hours. A longer hold (e.g. a 48-hour waitlist offer) gets a fresh checkout each
+        // time the family opens it, so clamping here never cuts the hold itself short.
+        expires_at: Math.min(Math.max(Math.floor(input.expiresAt.getTime() / 1000), Math.floor(Date.now() / 1000) + 31 * 60), Math.floor(Date.now() / 1000) + 24 * 3600 - 120),
         metadata: { paymentId: input.paymentId },
         payment_intent_data: { metadata: { paymentId: input.paymentId } },
       },

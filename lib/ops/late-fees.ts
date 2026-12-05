@@ -67,6 +67,15 @@ export async function flagLateCheckout(db: DB, actor: Actor, input: { sessionId:
   return fee;
 }
 
+/** What the family still has to do: the invoice may already be paid, in full or in part, from their Yalla Wallet. */
+async function latePaymentNote(db: DB, invoiceId: string) {
+  const t = (await invoiceTotals(db, [invoiceId])).get(invoiceId);
+  const covered = (t?.paid ?? 0) + (t?.creditApplied ?? 0);
+  if (!t || t.balance <= 0) return "It was paid from your Yalla Wallet, so there’s nothing more to do.";
+  if (covered > 0) return `${usd(covered)} was paid from your Yalla Wallet. You can pay the remaining ${usd(t.balance)} in your Family Portal, under Payments.`;
+  return "You can see and pay it in your Family Portal, under Payments.";
+}
+
 /** An admin approves a flagged late fee: it's invoiced and the family is emailed. The amount can be lowered. */
 export async function approveLateFee(db: DB, actor: Actor, input: { feeId: string; amountCents?: number | null }) {
   // Only a person, signed in to Admin with billing access, ever charges a late fee. Never a sign-out, the kiosk or a job.
@@ -91,7 +100,7 @@ export async function approveLateFee(db: DB, actor: Actor, input: { feeId: strin
   await notifyFamily(db, {
     key: "late_fee",
     familyId: fee.familyId,
-    vars: { child_name: name, minutes_late: String(fee.minutesLate), date: fmtDate(x.s.localDate, "EEEE, MMMM d"), amount: usd(amount) },
+    vars: { child_name: name, minutes_late: String(fee.minutesLate), date: fmtDate(x.s.localDate, "EEEE, MMMM d"), amount: usd(amount), payment_note: await latePaymentNote(db, inv.id) },
     related: { type: "invoice", id: inv.id },
   });
   return done;

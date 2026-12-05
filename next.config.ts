@@ -73,9 +73,11 @@ const nextConfig: NextConfig = {
       { source: "/prospective/:path*", destination: "/membership", permanent: false },
       { source: "/programs/club-yalla", destination: "/club-yalla", permanent: true },
       // Yalla Weekends is now Weekend Play Sessions, part of Yalla Happenings.
-      { source: "/programs/yalla-weekends", destination: "/programs/yalla-happenings#weekend-play", permanent: false },
+      { source: "/programs/yalla-weekends", destination: "/programs/yalla-happenings#about-weekend", permanent: false },
       // Yalla After Hours is now After Hours Evenings, part of Yalla Happenings.
-      { source: "/programs/yalla-after-hours", destination: "/programs/yalla-happenings#after-hours", permanent: false },
+      { source: "/programs/yalla-after-hours", destination: "/programs/yalla-happenings#about-evening", permanent: false },
+      // Immersive Play Sessions are part of Yalla Happenings.
+      { source: "/programs/immersive-play", destination: "/programs/yalla-happenings#about-immersive", permanent: false },
       // Yalla Celebrations is paused for now.
       { source: "/programs/yalla-celebrations", destination: "/programs/yalla-happenings", permanent: false },
       // The parking guide is public now (it was only in the Family Portal).

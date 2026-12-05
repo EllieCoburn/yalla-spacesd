@@ -5,6 +5,7 @@ import { Mark } from "@/components/brand/Mark";
 import { OfferChoice } from "@/components/portal/OfferChoice";
 import { PromoExpiryNotice } from "@/components/portal/PromoExpiryNotice";
 import { getDb, isDbConfigured } from "@/lib/db";
+import { getPolicy } from "@/lib/ops/settings";
 import { familyOffers, bonusFor } from "@/lib/ops/yalla-cancellations";
 import { allocationsWithUse, CASH_REDEMPTION_LIMIT_CENTS, cashRedeemable, PROMO_POLICY, SOURCE_LABEL, walletActivity, walletSummary } from "@/lib/circle/wallet";
 import { ELIGIBLE_LABEL } from "@/lib/booking/balance-eligibility";
@@ -39,6 +40,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
     redirect("/portal");
   }
   const db = getDb();
+  const cutoffHours = await getPolicy(db, "booking.creditCutoffHours");
   const today = todayLA();
   const [wallet, allocations, activity, offers, cash] = await Promise.all([walletSummary(db, g.familyId), allocationsWithUse(db, g.familyId), walletActivity(db, g.familyId, 40), familyOffers(db, g.familyId), cashRedeemable(db, g.familyId)]);
   const credits = allocations
@@ -146,7 +148,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 text-[0.88rem] text-ink-soft">No credits right now. When you cancel a reservation at least 24 hours ahead, what you paid comes back here.</p>
+              <p className="mt-4 text-[0.88rem] text-ink-soft">No credits right now. When you cancel a reservation at least {cutoffHours} hours ahead, what you paid comes back here.</p>
             )}
             <p className="mt-5 text-[0.78rem] text-ink-soft">
               Credits are nontransferable and stay here whether or not you have a Circle membership. No fees, ever.{" "}

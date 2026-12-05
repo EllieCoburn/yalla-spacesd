@@ -32,6 +32,10 @@ const offerWhat = (description: string) => `your booking for ${description.repla
 
 export type StaffCancelMode ="family_policy" | "family_courtesy" | "family_none" | "yalla";
 
+/** The cancel options with the credit cutoff from Settings (booking.creditCutoffHours) in place of the default 24. */
+export const staffCancelModeOptions = (cutoffHours: number) =>
+  STAFF_CANCEL_MODES.map((m) => ({ ...m, label: m.label.replace("24+ hours", `${cutoffHours}+ hours`) }));
+
 export const STAFF_CANCEL_MODES: { value: StaffCancelMode; label: string }[] = [
   { value: "yalla", label: "Yalla is cancelling: the family chooses credit + 5% or a full refund" },
   { value: "family_policy", label: "Family cancelled: Yalla Wallet credit if 24+ hours ahead" },
@@ -43,7 +47,7 @@ export const STAFF_CANCEL_MODES: { value: StaffCancelMode; label: string }[] = [
 async function createOffer(
   db: DB,
   actor: Actor,
-  input: { familyId: string; bookingId?: string; spaceGroupId?: string; invoiceIds?: string[]; itemIds?: string[]; valueCents: number; description: string; reason: string },
+  input: { familyId: string; bookingId?: string; spaceGroupId?: string; invoiceIds?: string[]; itemIds?: string[]; valueCents: number; description: string; reason: string; notify?: boolean },
 ) {
   const returnable = await returnableCents(db, { bookingId: input.bookingId, invoiceIds: input.invoiceIds });
   // Money already set aside for other open offers on the same booking isn't offered twice.
@@ -71,19 +75,21 @@ async function createOffer(
     })
     .returning();
   await audit(db, actor, { action: "billing.yalla_cancel_offer", entityType: "family", entityId: input.familyId, summary: `Yalla cancelled ${input.description}: family to choose credit + ${bonusPercent}% or a refund of ${usd(amount)}` });
-  await notifyFamily(db, {
-    key: "yalla_cancellation",
-    familyId: input.familyId,
-    vars: {
-      booking_details: input.description,
-      reason: input.reason,
-      amount: usd(amount),
-      credit_amount: usd(amount + bonusFor(amount, bonusPercent)),
-      bonus_percent: String(bonusPercent),
-    },
-    related: input.bookingId ? { type: "booking", id: input.bookingId } : undefined,
-    createdBy: actor.name,
-  });
+  // Unchecking "Email the family" skips the email. The family still sees the choice in their Family Portal.
+  if (input.notify !== false)
+    await notifyFamily(db, {
+      key: "yalla_cancellation",
+      familyId: input.familyId,
+      vars: {
+        booking_details: input.description,
+        reason: input.reason,
+        amount: usd(amount),
+        credit_amount: usd(amount + bonusFor(amount, bonusPercent)),
+        bonus_percent: String(bonusPercent),
+      },
+      related: input.bookingId ? { type: "booking", id: input.bookingId } : undefined,
+      createdBy: actor.name,
+    });
   return offer;
 }
 
@@ -119,15 +125,20 @@ export async function staffCancelBooking(db: DB, actor: Actor, input: { bookingI
             ? "No credit was given (chosen when cancelling)."
             : "No credit was given (cancelled inside the credit cutoff, or nothing had been paid).";
     await notifyTeamOfCancellation(db, { bookingId: b.id, itemIds: before.map((x) => x.id), actor, money, walletCents: input.mode === "yalla" ? 0 : r.credited });
-    if (input.notify && input.mode !== "yalla") {
+    // The family's email. When Yalla cancels after a payment, the "choose credit or a refund" email (sent with the offer)
+    // takes its place. Otherwise the cancellation notice says truthfully what happened to the money.
+    if (input.notify && !(input.mode === "yalla" && r.offered)) {
       const { cancellationVars } = await import("./bookings");
+      const paidAnything = r.credited > 0 || (await returnableCents(db, { bookingId: b.id })) > 0;
+      const note = !paidAnything
+        ? "Nothing had been paid for this booking, so there’s nothing to return."
+        : input.mode === "yalla"
+          ? "We’re sorry we had to cancel. Please reply to this email and we’ll help you find another day."
+          : "This cancellation isn’t eligible for credit under our cancellation policy. If something unexpected came up, just reply to this email and let us know.";
       await notifyFamily(db, {
         key: "booking_cancellation",
         familyId: b.familyId,
-        vars: await cancellationVars(db, b.id, before.map((x) => x.id), {
-          walletCents: r.credited,
-          note: "This cancellation isn’t eligible for credit under our cancellation policy. If something unexpected came up, just reply to this email and let us know.",
-        }),
+        vars: await cancellationVars(db, b.id, before.map((x) => x.id), { walletCents: r.credited, note }),
         related: { type: "booking", id: b.id },
       });
     }
@@ -157,6 +168,7 @@ async function staffCancelBookingInner(db: DB, actor: Actor, input: { bookingId:
       valueCents: rows.reduce((s, r) => s + itemValue(r.i, r.p.kind, r.p.slug), 0),
       description: `${b.reference}: ${[...new Set(rows.map((r) => `${r.s.title ?? r.p.name}, ${fmtDate(r.s.localDate, "EEE, MMM d")}`))].join("; ")}`,
       reason: input.reason,
+      notify: input.notify,
     });
     return { credited: 0, offered: offer?.amountCents ?? 0 };
   }

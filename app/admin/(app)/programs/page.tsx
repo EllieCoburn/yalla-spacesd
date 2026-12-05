@@ -8,6 +8,7 @@ import { programs } from "@/lib/db/schema";
 import { BOOKING_MODES, BOOKING_UNITS, PROGRAM_KINDS, upcomingSessionCounts } from "@/lib/ops/programs";
 import { todayLA } from "@/lib/time";
 
+import { programPublicHref } from "@/lib/programs/public-href";
 export const metadata = { title: "Programs" };
 
 const label = (list: { value: string; label: string }[], v: string) => list.find((o) => o.value === v)?.label.split(" — ")[0].split(" (")[0] ?? v;
@@ -57,8 +58,8 @@ export default async function ProgramsPage({ searchParams }: { searchParams: Pro
                   <Status kind="program" value={p.status} />
                 </td>
                 <td className="text-right">
-                  {p.status === "published" && p.bookingMode !== "enroll" ? (
-                    <a href={`/programs/${p.slug}`} target="_blank" rel="noreferrer" className="text-[0.8rem] text-blue hover:underline">
+                  {p.status === "published" && programPublicHref(p.slug) ? (
+                    <a href={programPublicHref(p.slug)!} target="_blank" rel="noreferrer" className="text-[0.8rem] text-blue hover:underline">
                       Public page ↗
                     </a>
                   ) : null}

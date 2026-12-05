@@ -22,6 +22,8 @@ import {
 } from "../actions";
 import { copySeriesAction } from "../../schedule/actions";
 
+import { programPublicHref } from "@/lib/programs/public-href";
+
 export const metadata = { title: "Program" };
 
 const ENFORCEMENT: Record<string, string> = { blocks_booking: "Required before booking", before_attendance: "Required before attending", informational: "Informational" };
@@ -155,7 +157,7 @@ export default async function ProgramPage({ params, searchParams }: { params: Pr
                 items={[
                   { label: "Upcoming sessions", value: d.series.reduce((s, x) => s + x.counts.upcoming, 0) || d.upcoming.length },
                   { label: "Booking items, all time", value: activity.bookingItems },
-                  { label: "Public page", value: p.status === "published" ? <a className="text-blue hover:underline" href={`/programs/${p.slug}`} target="_blank" rel="noreferrer">/programs/{p.slug} ↗</a> : "Not published" },
+                  { label: "Public page", value: p.status !== "published" ? "Not published" : programPublicHref(p.slug) ? <a className="text-blue hover:underline" href={programPublicHref(p.slug)!} target="_blank" rel="noreferrer">{programPublicHref(p.slug)} ↗</a> : "No public page (booked from the calendar)" },
                 ]}
               />
             </Card>

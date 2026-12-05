@@ -6,12 +6,13 @@ import { invoiceTotals, usd } from "@/lib/ops/billing";
 import { Mark } from "@/components/brand/Mark";
 import { PrivateLinkNotice } from "@/components/booking/PrivateLinkNotice";
 import { mayViewStatus } from "@/lib/booking-access";
+import { retryInvoicePaymentAction } from "../actions";
 
 export const metadata: Metadata = { title: "Payment", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 /** Shown after paying an invoice link. Status comes from the database (verified by webhook), never from this page. */
-export default async function PayComplete({ searchParams }: { searchParams: Promise<{ invoice?: string; cancelled?: string; k?: string }> }) {
+export default async function PayComplete({ searchParams }: { searchParams: Promise<{ invoice?: string; cancelled?: string; k?: string; error?: string }> }) {
   const sp = await searchParams;
   const inv = isDbConfigured() && sp.invoice ? (await getDb().select().from(invoices).where(eq(invoices.number, sp.invoice)))[0] : undefined;
   if (!inv || !(await mayViewStatus("invoice", inv.number, sp.k, inv.familyId))) return <PrivateLinkNotice what="invoice" />;
@@ -28,9 +29,21 @@ export default async function PayComplete({ searchParams }: { searchParams: Prom
             : paid
               ? `Invoice ${inv.number} is paid. A receipt is on its way.`
               : sp.cancelled
-                ? `Nothing was charged. Invoice ${inv.number} still has ${usd(Math.max(t?.balance ?? 0, 0))} due.`
+                ? inv.status === "open"
+                  ? `Nothing was charged. Invoice ${inv.number} still has ${usd(Math.max(t?.balance ?? 0, 0))} due.`
+                  : `Nothing was charged. Invoice ${inv.number} is no longer open for payment. Please reply to any Yalla email if you have questions.`
                 : "This usually takes a few seconds. Refresh this page in a moment."}
         </p>
+        {sp.cancelled && sp.error ? <p role="alert" className="mt-4 text-[0.92rem] text-oxblood">{sp.error.slice(0, 300)}</p> : null}
+        {!paid && sp.cancelled && inv.status === "open" && (t?.balance ?? 0) > 0 ? (
+          <form action={retryInvoicePaymentAction} className="mt-8">
+            <input type="hidden" name="invoice" value={inv.number} />
+            <input type="hidden" name="k" value={sp.k ?? ""} />
+            <button type="submit" className="h-12 rounded-full bg-ink px-8 text-[0.95rem] text-chalk transition-colors hover:bg-blue">
+              Try again
+            </button>
+          </form>
+        ) : null}
       </div>
     </section>
   );

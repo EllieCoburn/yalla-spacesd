@@ -18,10 +18,12 @@ import {
   moveItem,
   previewMove,
   resendConfirmation,
-  startCheckout,
+  sendBookingPaymentLink,
   type ItemRequest,
 } from "@/lib/ops/bookings";
 import { fmtDate } from "@/lib/time";
+import { emailedPhrase } from "@/lib/notify";
+import { usd } from "@/lib/ops/billing";
 import { trustedBaseUrl } from "@/lib/base-url";
 
 async function baseUrl() {
@@ -50,7 +52,7 @@ export const createBookingAction = adminAction("bookings.manage", async ({ db, a
     acknowledgePaperwork: bool("ackPaperwork"),
   });
   if (mode === "link") {
-    await startCheckout(db, actor, hold.booking.id, { base: await baseUrl() });
+    await sendBookingPaymentLink(db, actor, hold.booking.id, await baseUrl());
   } else {
     await confirmAdminBooking(db, actor, hold.booking.id, { createInvoice: mode === "invoice", notify: bool("notify") });
   }
@@ -105,7 +107,7 @@ export const undoAbsenceAction = adminAction("bookings.manage", async ({ db, act
 
 export const resendAction = adminAction("bookings.manage", async ({ db, actor, str }) => {
   await resendConfirmation(db, actor, str("bookingId"));
-  return "Confirmation queued. In test mode it’s captured in Messages, not emailed.";
+  return `Confirmation ${emailedPhrase()}.`;
 });
 
 export const noteAction = adminAction("bookings.manage", async ({ db, actor, str }) => {
@@ -115,13 +117,18 @@ export const noteAction = adminAction("bookings.manage", async ({ db, actor, str
 
 export const decideAction = adminAction("bookings.manage", async ({ db, actor, str }) => {
   const approve = str("decision") === "approve";
-  await decideRequest(db, actor, str("bookingId"), approve, str("note") || undefined);
-  return approve ? "Approved. The family can now complete payment; send them a payment link." : "Declined and cancelled.";
+  const r = await decideRequest(db, actor, str("bookingId"), approve, str("note") || undefined, { baseUrl: await baseUrl() });
+  if (r.outcome === "declined") return `Declined. The spots are released and the family was ${emailedPhrase()}.`;
+  if (r.outcome === "confirmed") return `Approved and confirmed, since there’s nothing to pay. The confirmation was ${emailedPhrase()}.`;
+  if (r.outcome === "paid_from_wallet") return "Approved and confirmed. Their Yalla Wallet covered the full amount.";
+  return `Approved. A payment link was ${emailedPhrase()}, and the booking confirms when they pay.`;
 });
 
 export const paymentLinkAction = adminAction("bookings.manage", async ({ db, actor, str }) => {
-  const res = await startCheckout(db, actor, str("bookingId"), { base: await baseUrl() });
-  return res.free ? "Nothing was due, so the booking is confirmed." : `Payment link ready: ${res.url}`;
+  const res = await sendBookingPaymentLink(db, actor, str("bookingId"), await baseUrl(), { note: str("note") });
+  const wallet = res.walletCents ? `${usd(res.walletCents)} was paid from their Yalla Wallet. ` : "";
+  if (res.paidInFull) return `${wallet}Nothing is left to pay, so no link was sent.`;
+  return `${wallet}Payment link ${emailedPhrase()}.`;
 });
 
 export const confirmNowAction = adminAction("bookings.manage", async ({ db, actor, str, bool }) => {

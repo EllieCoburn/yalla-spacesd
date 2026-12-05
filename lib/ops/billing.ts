@@ -177,9 +177,31 @@ export async function addAdjustment(db: Executor, actor: Actor, invoiceId: strin
   return refreshInvoiceStatus(db, invoiceId);
 }
 
+/** Card checkouts last at most 24 hours (Stripe's limit), so an older "pending" one can no longer be paid. */
+export const CHECKOUT_MAX_MS = 24 * 3600_000 - 120_000;
+export function isLiveCheckout(p: { status: string; checkoutRef: string | null; createdAt: Date }, now = new Date()) {
+  return p.status === "pending" && !!p.checkoutRef && now.getTime() - p.createdAt.getTime() < CHECKOUT_MAX_MS;
+}
+
+/**
+ * Closes every unfinished card checkout on these invoices, so a link already emailed can't charge for something that
+ * changed or no longer exists. A payment that completes anyway is still recorded by the webhook (never lost).
+ */
+export async function closePendingCheckouts(db: Executor, invoiceIds: string[]) {
+  if (!invoiceIds.length) return 0;
+  const pending = await db
+    .update(payments)
+    .set({ status: "cancelled" })
+    .where(and(inArray(payments.invoiceId, invoiceIds), eq(payments.status, "pending")))
+    .returning({ provider: payments.provider, checkoutRef: payments.checkoutRef });
+  for (const p of pending) if (p.checkoutRef) await providerFor(p.provider).expireCheckout?.(p.checkoutRef);
+  return pending.length;
+}
+
 export async function voidInvoice(db: Executor, actor: Actor, invoiceId: string, reason: string) {
   const t = (await invoiceTotals(db, [invoiceId])).get(invoiceId)!;
   if (t.paid || t.creditApplied) throw new OpsError("has_payments", "This invoice has payments. Refund or adjust instead of voiding.");
+  await closePendingCheckouts(db, [invoiceId]);
   const [inv] = await db.update(invoices).set({ status: "void", updatedAt: new Date() }).where(eq(invoices.id, invoiceId)).returning();
   await audit(db, actor, { action: "billing.void", entityType: "invoice", entityId: invoiceId, summary: `Voided ${inv.number}: ${reason}` });
 }
@@ -426,29 +448,23 @@ export async function skipScheduledCharge(db: Executor, actor: Actor, chargeId: 
 
 /* ── Payment links for open invoices ── */
 
+type OpenInvoice = typeof invoices.$inferSelect;
+
 /**
- * Emails the family a checkout link for what's left on an invoice. `note` is an optional personal message from staff,
- * shown first (e.g. "We've added extra discounts to your booking"). A booking whose spots are still on hold says so.
+ * Gets an open invoice ready to pay by card: their Yalla Wallet pays first, then any Circle member saving.
+ * If that covers everything, a booking still on hold is confirmed. Shared by staff payment links and families
+ * paying from their portal, so both behave the same.
  */
-export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: string, baseUrl: string, opts: { note?: string | null } = {}) {
+async function prepareInvoiceForCard(db: DB, actor: Actor, invoiceId: string) {
   const [inv] = await db.select().from(invoices).where(eq(invoices.id, invoiceId));
-  if (!inv || inv.status !== "open") throw new OpsError("invalid", "Payment links can only be sent for unpaid invoices.");
-  // Their Yalla Wallet pays first; the link is only for what's left.
+  if (!inv || inv.status !== "open") throw new OpsError("invalid", "This invoice isn’t open for payment.");
   const fromWallet = await autoApplyWallet(db, actor, invoiceId);
   if (inv.bookingId) {
     const { applyCircleSavings } = await import("@/lib/circle/savings");
     await applyCircleSavings(db, actor, invoiceId, { bookingId: inv.bookingId });
   }
   const t = (await invoiceTotals(db, [invoiceId])).get(invoiceId)!;
-  if (t.balance <= 0) {
-    if (fromWallet) return { url: "", provider: "wallet" as const, walletCents: fromWallet, paidInFull: true };
-    throw new OpsError("invalid", "This invoice has no balance due.");
-  }
-  const provider = activeProvider();
-  // Itemized, with anything already taken from their wallet said up front (email and payment page).
-  const { paymentRequestVars } = await import("./receipts");
-  const summary = await paymentRequestVars(db, invoiceId);
-  // A booking that isn't paid yet: its spots are being held, so the email reads as an invitation to finish booking, not a bill.
+  // A booking that isn't paid yet: its spots are being held until this time.
   const [held] = inv.bookingId
     ? await db
         .select({ until: bookings.holdExpiresAt })
@@ -456,6 +472,86 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
         .where(and(eq(bookings.id, inv.bookingId), inArray(bookings.status, ["held", "pending_payment"])))
     : [];
   const holdUntil = held?.until && held.until > new Date() ? held.until : null;
+  if (held && !holdUntil) throw new OpsError("expired", "The hold on this booking has ended and its spots were released, so it can’t be paid now.");
+  if (t.balance <= 0 && fromWallet && holdUntil) {
+    const { confirmBooking } = await import("./bookings");
+    await confirmBooking(db, actor, inv.bookingId!, { reason: "Paid from Yalla Wallet" });
+  }
+  return { inv, t, fromWallet, holdUntil };
+}
+
+/**
+ * A card checkout for what's left on an invoice. Reuses the open checkout for the same amount and hold;
+ * a declined or abandoned attempt gets a fresh one, so a family can always try again.
+ */
+async function invoiceCheckout(db: DB, inv: OpenInvoice, balance: number, holdUntil: Date | null, baseUrl: string, details: string) {
+  const provider = activeProvider();
+  // A link for a booking on hold works exactly as long as the spots are held (Stripe needs at least 30 minutes);
+  // any other invoice link works for 23 hours.
+  const linkExpires = holdUntil ? new Date(Math.max(holdUntil.getTime(), Date.now() + 31 * 60_000)) : new Date(Date.now() + 23 * 3600 * 1000);
+  let idem = `invoice-link:${inv.id}:${balance}:${holdUntil ? holdUntil.getTime() : new Date().toISOString().slice(0, 10)}`;
+  const [existing] = await db.select().from(payments).where(eq(payments.idempotencyKey, idem));
+  if (existing && isLiveCheckout(existing)) {
+    return { url: existing.provider === "test" ? `${baseUrl}/pay/test/${existing.checkoutRef}` : (existing.providerRef ?? ""), provider: provider.name };
+  }
+  if (existing) {
+    if (existing.status === "pending") await db.update(payments).set({ status: "cancelled" }).where(eq(payments.id, existing.id));
+    idem = `${idem}:retry-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  const paymentId = crypto.randomUUID();
+  const [g] = await db.select().from(guardians).where(and(eq(guardians.familyId, inv.familyId), eq(guardians.isPrimary, true)));
+  const checkout = await provider.createCheckout({
+    paymentId,
+    amountCents: balance,
+    description: inv.description ? inv.description.slice(0, 120) : `Yalla invoice ${inv.number}`,
+    details,
+    customerEmail: g?.email,
+    successUrl: `${baseUrl}${invoiceStatusPath(inv.number)}`,
+    cancelUrl: `${baseUrl}${invoiceStatusPath(inv.number, { cancelled: "1" })}`,
+    expiresAt: linkExpires,
+    idempotencyKey: idem,
+  });
+  await db.insert(payments).values({
+    id: paymentId,
+    invoiceId: inv.id,
+    familyId: inv.familyId,
+    amountCents: balance,
+    method: "card",
+    status: "pending",
+    provider: provider.name,
+    checkoutRef: checkout.checkoutRef,
+    providerRef: provider.name === "stripe" ? checkout.url : null,
+    idempotencyKey: idem,
+  });
+  return { url: provider.name === "test" ? `${baseUrl}${checkout.url}` : checkout.url, provider: provider.name };
+}
+
+/**
+ * A family paying an open invoice themselves (Family Portal, or "try again" after leaving checkout).
+ * Returns the checkout to send them to, or paidInFull when their balances covered it.
+ */
+export async function payInvoiceOnline(db: DB, actor: Actor, invoiceId: string, baseUrl: string) {
+  const { inv, t, fromWallet, holdUntil } = await prepareInvoiceForCard(db, actor, invoiceId);
+  if (t.balance <= 0) return { url: null, walletCents: fromWallet, paidInFull: true as const, invoiceNumber: inv.number };
+  const { paymentRequestVars } = await import("./receipts");
+  const summary = await paymentRequestVars(db, invoiceId);
+  const { url } = await invoiceCheckout(db, inv, t.balance, holdUntil, baseUrl, summary.balance_note ? `Invoice ${inv.number} · ${summary.balance_note}` : `Invoice ${inv.number}`);
+  return { url, walletCents: fromWallet, paidInFull: false as const, invoiceNumber: inv.number };
+}
+
+/**
+ * Emails the family a checkout link for what's left on an invoice. `note` is an optional personal message from staff,
+ * shown first (e.g. "We've added extra discounts to your booking"). A booking whose spots are still on hold says so.
+ */
+export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: string, baseUrl: string, opts: { note?: string | null } = {}) {
+  const { inv, t, fromWallet, holdUntil } = await prepareInvoiceForCard(db, actor, invoiceId);
+  if (t.balance <= 0) {
+    if (fromWallet) return { url: "", provider: "wallet" as const, walletCents: fromWallet, paidInFull: true };
+    throw new OpsError("invalid", "This invoice has no balance due.");
+  }
+  // Itemized, with anything already taken from their wallet said up front (email and payment page).
+  const { paymentRequestVars } = await import("./receipts");
+  const summary = await paymentRequestVars(db, invoiceId);
   // How many different days the booking covers ("your preferred day" or "days").
   const heldDays = holdUntil
     ? new Set(
@@ -469,41 +565,7 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
       ).size
     : 0;
   const note = opts.note?.trim().slice(0, 1000) ?? "";
-  const idem = `invoice-link:${inv.id}:${t.balance}:${new Date().toISOString().slice(0, 10)}`;
-  const [existing] = await db.select().from(payments).where(eq(payments.idempotencyKey, idem));
-  let url: string;
-  if (existing && existing.status === "pending" && existing.checkoutRef) {
-    url = existing.provider === "test" ? `${baseUrl}/pay/test/${existing.checkoutRef}` : (existing.providerRef ?? "");
-  } else if (existing) {
-    throw new OpsError("invalid", "Today’s payment link for this amount was already used. Try again tomorrow or record the payment.");
-  } else {
-    const paymentId = crypto.randomUUID();
-    const [g] = await db.select().from(guardians).where(and(eq(guardians.familyId, inv.familyId), eq(guardians.isPrimary, true)));
-    const checkout = await provider.createCheckout({
-      paymentId,
-      amountCents: t.balance,
-      description: inv.description ? inv.description.slice(0, 120) : `Yalla invoice ${inv.number}`,
-      details: summary.balance_note ? `Invoice ${inv.number} · ${summary.balance_note}` : `Invoice ${inv.number}`,
-      customerEmail: g?.email,
-      successUrl: `${baseUrl}${invoiceStatusPath(inv.number)}`,
-      cancelUrl: `${baseUrl}${invoiceStatusPath(inv.number, { cancelled: "1" })}`,
-      expiresAt: new Date(Date.now() + 23 * 3600 * 1000),
-      idempotencyKey: idem,
-    });
-    await db.insert(payments).values({
-      id: paymentId,
-      invoiceId: inv.id,
-      familyId: inv.familyId,
-      amountCents: t.balance,
-      method: "card",
-      status: "pending",
-      provider: provider.name,
-      checkoutRef: checkout.checkoutRef,
-      providerRef: provider.name === "stripe" ? checkout.url : null,
-      idempotencyKey: idem,
-    });
-    url = provider.name === "test" ? `${baseUrl}${checkout.url}` : checkout.url;
-  }
+  const { url, provider } = await invoiceCheckout(db, inv, t.balance, holdUntil, baseUrl, summary.balance_note ? `Invoice ${inv.number} · ${summary.balance_note}` : `Invoice ${inv.number}`);
   await notifyFamily(db, {
     key: "payment_request",
     familyId: inv.familyId,
@@ -527,7 +589,7 @@ export async function sendInvoicePaymentLink(db: DB, actor: Actor, invoiceId: st
     createdBy: actor.name,
   });
   await audit(db, actor, { action: "billing.payment_link", entityType: "invoice", entityId: inv.id, summary: `Sent a payment link for ${usd(t.balance)} on ${inv.number}` });
-  return { url, provider: provider.name, walletCents: fromWallet, paidInFull: false };
+  return { url, provider, walletCents: fromWallet, paidInFull: false };
 }
 
 /* ── Discounts & promo codes ── */

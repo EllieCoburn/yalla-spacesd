@@ -327,7 +327,7 @@ export function NewBookingForm({
             {[
               { v: "invoice", l: "Confirm now and invoice the family (pay later)" },
               { v: "noinvoice", l: "Confirm now without an invoice" },
-              { v: "link", l: "Hold the spots and send a payment link (confirms when paid)" },
+              { v: "link", l: "Hold the spots and email a payment link (held up to 23 hours; confirms when paid)" },
             ].map((o, i) => (
               <label key={o.v} className="flex items-start gap-2.5">
                 <input type="radio" name="mode" value={o.v} defaultChecked={i === 0} className="mt-0.5" />
