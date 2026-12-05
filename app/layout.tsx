@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { SiteAnalytics } from "@/components/site/SiteAnalytics";
+import { GoogleTag } from "@/components/site/GoogleTag";
 import { DM_Sans, Lora } from "next/font/google";
 import "./globals.css";
 
@@ -33,6 +34,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         {/* Vercel Web Analytics and Speed Insights, public pages only (no admin, portal or private links). */}
         <SiteAnalytics />
+        {/* Google tag for Google Ads measurement, public pages only. */}
+        <GoogleTag />
       </body>
     </html>
   );
