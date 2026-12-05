@@ -41,7 +41,7 @@ The working list of known engineering issues, from the December 2026 engineering
 
 ## Deployment protection (F-14, owner action needed)
 
-**What exists (verified):** `.github/workflows/ci.yml` runs on every push and pull request. Its GitHub check is named **Typecheck and tests** (shown as "CI / Typecheck and tests" on pull requests). On December 5, 2026 a deliberately failing test was pushed to a temporary branch: CI failed at the test step as expected, and Vercel started a preview deployment of that same commit before CI had finished. The temporary branch was then deleted.
+**What exists (verified):** `.github/workflows/ci.yml` runs on every push and pull request. Its GitHub check is named **Typecheck and tests** (shown as "CI / Typecheck and tests" on pull requests). On December 5, 2026 a deliberately failing test was pushed to a temporary branch: CI failed at the test step as expected, and Vercel started a preview deployment of that same commit before CI had finished. The failing test was then removed. The branch `claude/ci-failure-check-1796441717` still exists, now identical to working code, and can be deleted in GitHub (Code → Branches).
 
 **What does not exist yet:** nothing stops a commit that fails CI from deploying. Vercel builds every push independently of GitHub Actions (observed above), and `npm run build` runs database migrations before the app build. As of December 5, 2026 the production branch has no branch protection and the repository has no rulesets.
 
