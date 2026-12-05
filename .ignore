@@ -1,0 +1,14 @@
+# Search exclusions for ripgrep-based tools (rg, Claude Code's Grep and Glob).
+# This file does NOT affect Git: everything listed here stays tracked and committed.
+# To search these paths on purpose, use `rg --no-ignore-dot <pattern> <path>`.
+
+# Generated Drizzle migration snapshots (large JSON). The SQL migrations and _journal.json stay searchable.
+lib/db/migrations/meta/*_snapshot.json
+
+# Reference material, not application source. docs/design-references/README.md stays searchable.
+docs/design-references/library/
+docs/handoff/screenshots/
+.claude/skills/
+
+# Logs
+*.log
